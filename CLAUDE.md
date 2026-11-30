@@ -68,9 +68,11 @@ Shared rules (language, contract, deployment order, VPS, permission pitfalls): `
 
 ## Build & test
 - JDK 25 is on the PATH (Corretto); run `./mvnw` as is.
-- `./mvnw verify` – unit + integration tests (Testcontainers, needs a running Docker). In the Claude Code sandbox add
-  `"-DargLine=-Djava.io.tmpdir=$TMPDIR"` (the system temp dir is not writable); Docker is reached through
-  `DOCKER_HOST` and `allowUnixSockets` in the user's settings.
+- `scripts/test.sh [TestClass[#method] …]` – unit + integration tests (Testcontainers, needs a running Docker) with
+  the sandbox flag, printing only a summary (failed tests + first lines; full log in `target/test-run.log`); no
+  argument = whole `./mvnw verify` (several minutes: run it in the background). The raw command needs
+  `"-DargLine=-Djava.io.tmpdir=$TMPDIR"` in the Claude Code sandbox (the system temp dir is not writable); Docker is
+  reached through `DOCKER_HOST` and `allowUnixSockets` in the user's settings.
 - Local stack smoke test: copy `target/recipedealer.jar` next to the Dockerfile, create `.env` with
   `DATA_DIR=./local-data`, `docker compose up -d --build postgres app` (publish 8080 with an override file).
   In the Claude Code sandbox `--build` and image pulls fail (buildx cannot write `~/.docker/buildx`, pulls hit the

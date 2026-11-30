@@ -12,7 +12,7 @@ Shared rules (language, contract, deployment order, VPS, permission pitfalls): `
 - API documentation: `docs/api.md`, one `### METHOD /path` heading per endpoint, spelled like the Spring mapping.
   Update it in the same commit as any API change; `ApiDocumentationTest` fails on missing or extra endpoints.
   The Postman collection `docs/RecipeDealer.postman_collection.json` (v2.1, no secrets in it) follows the same
-  changes; no test checks it. Checklist: `api-change` skill.
+  changes; no test checks it. Checklist: `api-change` skill (`../.claude/skills/`).
 - Where knowledge goes: rules, cross-cutting invariants and pitfalls here; notes for one area in `.claude/rules/`
   (loaded when matching files are read or edited). Keep this file short.
 

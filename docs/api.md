@@ -346,7 +346,8 @@ The token's user, device and household:
 Sets the caller's e-mail address. Body `{"email": "ania@example.org"}`; `null` or `""` removes it.
 
 - **200** as `GET /v1/me`.
-- **400** `invalid_request`: wrong shape.
+- **400** `invalid_request`: malformed body, or an address that does not look like `name@domain.tld` (at most 254
+  characters; the shape is checked, the address is not verified).
 - **409** `email_exists`; `email_required`: an owner removing its address.
 
 ### DELETE /v1/me

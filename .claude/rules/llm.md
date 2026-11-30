@@ -1,0 +1,78 @@
+---
+paths:
+  - "src/main/java/com/gatar/recipedealer/llm/**"
+  - "src/main/java/com/gatar/recipedealer/processing/**"
+  - "src/main/java/com/gatar/recipedealer/recipe/CandidateService.java"
+  - "src/main/java/com/gatar/recipedealer/recipe/RevisionService.java"
+  - "src/main/java/com/gatar/recipedealer/recipe/ResolutionService.java"
+  - "src/main/java/com/gatar/recipedealer/admin/LlmAdminController.java"
+  - "src/test/java/com/gatar/recipedealer/llm/**"
+  - "src/test/java/com/gatar/recipedealer/processing/**"
+  - "docs/add-llm-prompt.txt"
+---
+
+# Processing and LLM extraction
+
+## LLM extraction (agreed 2026-10-28; task prompt `docs/add-llm-prompt.txt`)
+- Cascade heuristic (`PassthroughExtractor`) → Claude Haiku → Claude Sonnet (`ExtractionCascade`, steps
+  `heuristic | haiku | sonnet`); the next step runs only when the previous one fails validation
+  (`ExtractionValidator`: title, ≥1 ingredient, ≥1 step, schema-conforming output, `stop_reason` not `max_tokens` /
+  `refusal`, `recipeFound` not false). The same validation applies to the heuristic: a partial result goes to Haiku.
+- One job = one step = one `processing_run` (purpose `pipeline | forced | comparison`, `cascade_id` groups a pass);
+  the next step is enqueued in the transaction that finishes the previous one. A run failing validation is
+  `rejected` (candidates kept, `needs_review` true). All steps fail → the best non-empty run of the cascade is
+  applied (promoted to `succeeded`, later steps win ties); all empty → `AWAITING_EXTRACTION`. A forced cascade
+  without a valid result never replaces what a capture already applied.
+- Transient API errors (5xx, 529, 429, timeouts) retry the same step (SDK `max-retries` 2, then job backoff); auth /
+  permission / credit (401/402/403) end the job at once (`NonRetryableProcessingException`, capture
+  `needs_attention` / `LLM_UNAVAILABLE`); other 4xx → `LLM_REQUEST_REJECTED`. SDK timeout 150 s × 3 < lease 10 min.
+- Recipes without an ingredient list (ingredients only named in the steps): Haiku returns no ingredients and the
+  cascade escalates to Sonnet, which lists them. Do not add a prompt rule to derive ingredients from the steps
+  (user, 2026-10-28: it would push the model to make ingredients up); Sonnet handles these.
+- Refusals: no server-side refusal fallback (`fallbacks` param); a refusal is a validation failure
+  (`refusal:<category>`) and escalates.
+- SDK `com.anthropic:anthropic-java` (3.3.0) behind `ClaudeClient` (`AnthropicClaudeClient`; tests use a stub, the
+  real API only in the opt-in `ClaudeApiTest` with `CLAUDE_IT=true`). It uses Jackson 2 (Boot-managed 2.21.x) next
+  to Jackson 3. SDK 3.x sends the key as `Authorization: Bearer`.
+- Input text also carries the phone's own recipe fields (`LlmInputBuilder.phoneRecipe`, 2026-11-03): Readability
+  leaves the recipe card out on some sites (allrecipes: no steps in `readableText`), so a re-read found nothing.
+- Request: static English system prompt (`RecipePrompt.SYSTEM_PROMPT`, version `p5` in the extractor version) with
+  `cache_control` ephemeral on it, no top-level caching; structured output schema (internal, from `$defs/recipe`,
+  no `images`, plus `recipeFound` and `dishPhoto`); effort `medium` for both models, thinking left at the model
+  default; max_tokens 16000. Input: attachments (images, PDFs base64) then the phone's text (`raw.text`, `pdfText`,
+  `ocr.text`, `web.readableText`). Images > 2000 px are downscaled, tall screenshots cut into 2000 px tiles; a PDF
+  that does not fit into one request (~23 MiB) is left out (no Files API).
+- LLM output has provenance stage `llm`, a weak stage in `ReviewPolicy`: every LLM result `needsReview`.
+- `POST /v1/captures/{captureId}/llm-extraction`: any device forces the cascade from Haiku (no limits for now).
+- Usage per run on `processing_run` (model, stop_reason, tokens incl. cache, latency, `cost_usd` with the configured
+  prices at finish time; Haiku 5.5 has long-context prices above 100k prompt tokens). Per recipe:
+  `GET /v1/recipes/{recipeId}/extraction-stats`, aggregated from the run rows on every request.
+- Admin: comparison runs (`/v1/admin/llm-comparisons`) are never applied and never change `capture_state`;
+  `latestCompletedRun` ignores them. Reprocessing: `/v1/admin/llm-extractions` (capture ids or a state reason).
+- API key dead man's switch: daily `max_tokens: 0` request to Haiku (`ApiKeyCheck`, own schedule, not the job
+  queue), recorded in `api_key_check`, pings `DEADMAN_API_KEY_URL` only on success; `POST /v1/admin/api-key-check`
+  runs it now. The provider's `/fail` endpoint is not used.
+
+## Auto-NEW (agreed 2026-10-27)
+Processing stores NEW (capture's user/device, no tags) for a candidate without a decision that matches no live recipe
+(`CandidateService.hasMatch`: identity key, URL or similar title); otherwise `needs_decision`. Switch:
+`recipedealer.processing.auto-new` (off in tests, `AutoNewTest` runs its own service).
+
+## Dish photos from photos / screenshots (2026-10-28)
+The LLM step also returns `dishPhoto` (image number from the labels "Image N, name:", box in thousandths of that
+image, not pixels: the API may downscale internally); `DishPhotoCropper` cuts it out of the original attachment
+(tiles mapped back), WebP ≤ 1280 px, shorter edge ≥ 200 px, into `dish_photo` (one row per LLM run that saw images; no
+blob = no dish). The first box is rough (tested on cookbook photos: often too tall or cut), so the same model takes a
+second look (`RecipePrompt.DISH_PHOTO_PROMPT`, the box + 50 % margin on each side) and gives the exact edges; its
+usage is added to the run; if it fails, the first box stays (not turned); a refined box far from the first one is
+ignored. Rotation (pages photographed sideways or upside down): the second look also gets the whole page turned
+0/90/180/270° (A–D, 768 px) and picks the version whose text reads normally. Asked for the rotation in degrees or for
+the direction of the letters instead, Haiku and Sonnet both got sideways pages wrong (Sonnet: 2 of 2 on one page). The
+newest succeeded (non-comparison) LLM run of a capture that found a dish gives the cut-out; a later run that finds
+none keeps it (user, 2026-10-28); no run found one → no thumbnail (a photo of only text), refreshed after every such
+run even without a new revision; captures no LLM run judged (heuristic) keep the raw attachment.
+
+## Photos in the content (user, 2026-10-28: a new reading must not lose the photo)
+LLM answers have no `images`, so a single candidate keeps the capture's own `recipe.images` (the page photo;
+`ProcessingService.candidates`), and a machine revision without `images` keeps the head's
+(`RevisionService.addRevision`).

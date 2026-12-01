@@ -129,6 +129,7 @@ class StageRegressionTest {
         JsonNode stats;
         String lastStep;
         double costUsd;
+        boolean decidedNew;
         final List<String> failures = new ArrayList<>();
         final List<String> differences = new ArrayList<>();
 
@@ -202,6 +203,11 @@ class StageRegressionTest {
                 c.capture = device("GET", "/v1/captures/" + c.captureId);
                 String status = c.capture.path("status").asString();
                 pending |= status.equals("accepted") || status.equals("processing");
+                if (status.equals("needs_decision") && !c.decidedNew
+                        && c.expect.path("outcome").asString("recipe").equals("recipe")) {
+                    decideNew(c);
+                    pending = true;
+                }
             }
             if (!pending) {
                 return;
@@ -214,6 +220,21 @@ class StageRegressionTest {
                 return;
             }
             Thread.sleep(5000);
+        }
+    }
+
+    /**
+     * Cases share one household, so a case can find the recipe of another one (two bigos recipes) and wait for a
+     * decision. The test decides NEW like the user would; the report notes it.
+     */
+    private void decideNew(Case c) throws IOException, InterruptedException {
+        c.decidedNew = true;
+        c.differences.add("decided NEW: similar recipe already in the run household");
+        for (int i = 0; i < c.capture.path("candidates").size(); i++) {
+            if (!c.capture.path("candidates").path(i).has("resolution")) {
+                call("PUT", "/v1/captures/" + c.captureId + "/extracted/" + i + "/resolution",
+                        JSON.createObjectNode().put("action", "NEW"), deviceAuth);
+            }
         }
     }
 

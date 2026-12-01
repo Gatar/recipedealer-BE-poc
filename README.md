@@ -122,7 +122,7 @@ processing ends and checks the hard expectations:
 
 | `expect.json` field | Check |
 |---|---|
-| `outcome` | `recipe` (status `done` with a recipe), `no_recipe` (`AWAITING_EXTRACTION`), `needs_decision` |
+| `outcome` | `recipe` (status `done` with a recipe; a case that waits for a decision because another case's recipe looks similar is decided NEW by the test and noted in the report), `no_recipe` (`AWAITING_EXTRACTION`), `needs_decision` |
 | `noRecipeReason` | with `no_recipe`: `only_title`, `elsewhere`, `incomplete`, `not_food` |
 | `lastStep` | `{"equals": "heuristic"}` or `{"max": "haiku"}`: the cascade step whose result was applied |
 | `title.containsAny` | words, case-insensitive |

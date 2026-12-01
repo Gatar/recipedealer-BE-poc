@@ -116,7 +116,8 @@ class RecipePromptTest {
                 .contains("Never invent a recipe. A recipe is something a person can cook from")
                 .contains("\n\nSource kinds.").contains("\n\nSocial video (").contains("\n\nAI chat (")
                 .doesNotContain("\\");
-        assertThat(RecipePrompt.CURRENT.version()).isEqualTo("p6");
+        assertThat(RecipePrompt.CURRENT.version()).isEqualTo("p7");
+        assertThat(RecipePrompt.DRAFT).isNull();
         assertThat(RecipePrompt.CURRENT.sourceKind()).isTrue();
         @SuppressWarnings("unchecked")
         var properties = (java.util.Map<String, Object>) RecipePrompt.schema().get("properties");
@@ -144,13 +145,10 @@ class RecipePromptTest {
     }
 
     @Test
-    void draftSevenAppliesMissingIngredientsInAiChats() {
-        assertThat(RecipePrompt.DRAFT.version()).isEqualTo("p7");
-        assertThat(RecipePrompt.DRAFT.sourceKind()).isTrue();
-        assertThat(RecipePrompt.DRAFT.systemPrompt())
-                .startsWith(RecipePrompt.SYSTEM_PROMPT.substring(0, RecipePrompt.SYSTEM_PROMPT.indexOf("Turns may")))
+    void promptSevenRemovesIngredientsTheUserDoesNotHave() {
+        assertThat(RecipePrompt.SYSTEM_PROMPT)
                 .contains("apply exactly those additions and changes to it. When the user says they do not have")
                 .contains("the others into the notes. Changed steps replace the steps they change. Turns may")
-                .doesNotContain("\\").doesNotContain("  ");
+                .doesNotContain("  ");
     }
 }

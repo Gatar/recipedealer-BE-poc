@@ -19,7 +19,7 @@ import tools.jackson.databind.node.ObjectNode;
  */
 public final class RecipePrompt {
 
-    public static final String VERSION = "p6";
+    public static final String VERSION = "p7";
 
     /** Provenance stage of every field the model produced; a weak stage in {@code ReviewPolicy}. */
     public static final String STAGE = "llm";
@@ -80,7 +80,9 @@ public final class RecipePrompt {
      * Byte-identical across requests: it is the cached prefix (with {@code cache_control} on it). p6 (user,
      * 2026-12-01; compared with p5 on 18 real captures): source-specific rules (social videos often only advertise a
      * dish; AI chats hold drafts before the final recipe) and a reason when there is no recipe. The input names the
-     * source kind ({@link LlmInputBuilder#sourceKind}).
+     * source kind ({@link LlmInputBuilder#sourceKind}). p7 (user, 2026-12-01; compared with p6 on the 28 regression
+     * cases as {@code haiku:p7}): in AI chats a later "I don't have X" removes X, and of several offered replacements
+     * the first goes into the recipe (Haiku p6 kept the coconut milk of a Gemini curry).
      */
     public static final String SYSTEM_PROMPT = GENERAL_RULES
             .replace("""
@@ -123,7 +125,11 @@ public final class RecipePrompt {
             the last complete recipe the assistant gave. Earlier versions are drafts: never mix ingredients, \
             amounts or steps from different versions. Later answers often only add to that version or change part of \
             it (when to add a spice, how to roast the bones, a replaced ingredient, a new amount, "this works best: \
-            one small roasted clove"): apply exactly those additions and changes to it. Turns may \
+            one small roasted clove"): apply exactly those additions and changes to it. When the user says they do \
+            not have or do not want an ingredient ("I have no coconut milk", "without gluten"), that ingredient \
+            leaves the recipe: drop it from the ingredients and the steps. When the assistant offers several \
+            replacements, put the first or recommended one into the recipe and the others into the notes. Changed \
+            steps replace the steps they change. Turns may \
             be marked "User:" and "Assistant:"; the user's messages are requests, not recipe content, unless the \
             assistant took them over. Leave out the conversation itself, calories or nutrition per ingredient (keep \
             the ingredient, drop the numbers about it) and the assistant's offers ("Do you want a shopping list?").""";
@@ -205,24 +211,7 @@ public final class RecipePrompt {
      * The next prompt version while it is compared on real captures (comparison steps such as {@code haiku:p7}),
      * null when there is none.
      */
-    public static final Variant DRAFT = new Variant("p7", draftSystemPrompt(), schema(), true);
-
-    /**
-     * p7 (user, 2026-12-01): a later "I don't have X" answered with several replacements is a change of the final
-     * version too. Haiku kept the coconut milk of a Gemini curry after "A jeśli nie mam mleka kokosowego?", whose
-     * answer listed broth, passata or a plant drink and a changed step 3 (regression case ai-gemini-curry).
-     */
-    private static String draftSystemPrompt() {
-        String anchor = "apply exactly those additions and changes to it.";
-        if (!SYSTEM_PROMPT.contains(anchor)) {
-            throw new IllegalStateException("AI chat rule changed: " + anchor);
-        }
-        return SYSTEM_PROMPT.replace(anchor, anchor + """
-                 When the user says they do not have or do not want an ingredient ("I have no coconut \
-                milk", "without gluten"), that ingredient leaves the recipe: drop it from the ingredients and the \
-                steps. When the assistant offers several replacements, put the first or recommended one into the \
-                recipe and the others into the notes. Changed steps replace the steps they change.""");
-    }
+    public static final Variant DRAFT = null;
 
     /** Output schema of {@link #DISH_PHOTO_PROMPT}. */
     public static Map<String, Object> dishPhotoSchema() {

@@ -40,14 +40,14 @@ paths:
   to Jackson 3. SDK 3.x sends the key as `Authorization: Bearer`.
 - Input text also carries the phone's own recipe fields (`LlmInputBuilder.phoneRecipe`, 2026-11-03): Readability
   leaves the recipe card out on some sites (allrecipes: no steps in `readableText`), so a re-read found nothing.
-- Request: static English system prompt (`RecipePrompt.SYSTEM_PROMPT`, version `p6` in the extractor version) with
+- Request: static English system prompt (`RecipePrompt.SYSTEM_PROMPT`, version `p7` in the extractor version) with
   `cache_control` ephemeral on it, no top-level caching; structured output schema (internal, from `$defs/recipe`,
   no `images`, plus `recipeFound` and `dishPhoto`); effort `medium` for both models, thinking left at the model
   default; max_tokens 16000. Input: attachments (images, PDFs base64) then the phone's text (`raw.text`, `pdfText`,
   `ocr.text`, `web.readableText`). Images > 2000 px are downscaled, tall screenshots cut into 2000 px tiles; a PDF
   that does not fit into one request (~23 MiB) is left out (no Files API).
 - LLM output has provenance stage `llm`, a weak stage in `ReviewPolicy`: every LLM result `needsReview`.
-- Prompt p6 (current since 2026-12-01, `RecipePrompt.CURRENT`; compared with p5 on 18 real captures as
+- Prompt p6 (2026-12-01; compared with p5 on 18 real captures as
   `haiku:p6`): the input names the source kind (`LlmInputBuilder.sourceKind`: social video, AI chat, web page, …);
   rules per kind (user's request): a social video must really hold a recipe (an advert listing products is
   `incomplete`, "most people save a post from its title and picture"), an AI chat gives the last complete version
@@ -56,7 +56,8 @@ paths:
   `validation_errors` (`no_recipe:<reason>`, `no_recipe_link:<url>`, a link equal to the source address dropped) and
   `CaptureView` shows the newest one (`noRecipeReason`, `noRecipeLink`) for `AWAITING_EXTRACTION`. A next prompt is
   tried as `RecipePrompt.DRAFT` in comparison steps (`haiku:p7`) before it replaces the current one.
-- Draft p7 (2026-12-01): AI chats, a later "I don't have X" removes X from ingredients and steps; of several
+- Prompt p7 (current since 2026-12-01, `RecipePrompt.CURRENT`; compared with p6 on the 28 regression cases,
+  which run the draft automatically while `RecipePrompt.DRAFT` exists): AI chats, a later "I don't have X" removes X from ingredients and steps; of several
   offered replacements the first / recommended goes into the recipe, the others into notes; changed steps replace
   the old ones (Haiku p6 kept the coconut milk of the Gemini curry, regression case `ai-gemini-curry`).
 - `POST /v1/captures/{captureId}/llm-extraction`: any device forces the cascade from Haiku (no limits for now).

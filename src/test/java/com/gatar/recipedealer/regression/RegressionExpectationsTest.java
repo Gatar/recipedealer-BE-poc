@@ -59,6 +59,14 @@ class RegressionExpectationsTest {
     }
 
     @Test
+    void pendingExpectationsAreOnlyReported() {
+        var c = result("""
+                {"outcome": "recipe", "pending": {"ingredientsExclude": ["c"]}}""", DONE, RECIPE, "haiku");
+        assertThat(StageRegressionTest.check(c)).isEmpty();
+        assertThat(StageRegressionTest.pending(c)).containsExactly("pending: ingredient \"c\" contains excluded \"c\"");
+    }
+
+    @Test
     void needsDecisionCountsTheFirstCandidate() {
         var c = result("""
                 {"outcome": "needs_decision", "ingredients": {"min": 9}, "steps": {"max": 4}}""", """

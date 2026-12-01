@@ -27,6 +27,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
+import com.gatar.recipedealer.llm.RecipePrompt;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -89,7 +90,9 @@ class StageRegressionTest {
         for (Case c : cases) {
             collect(c);
             c.failures.addAll(check(c));
+            c.differences.addAll(pending(c));
         }
+        compareDraft(cases, Duration.ofMinutes(10));
         JsonNode baseline = Files.exists(BASELINE) ? JSON.readTree(BASELINE.toFile()) : JSON.createObjectNode();
         for (Case c : cases) {
             c.differences.addAll(compare(c, baseline.path(c.id)));
@@ -130,6 +133,8 @@ class StageRegressionTest {
         String lastStep;
         double costUsd;
         boolean decidedNew;
+        JsonNode draftRun;
+        JsonNode draftRecipe;
         final List<String> failures = new ArrayList<>();
         final List<String> differences = new ArrayList<>();
 
@@ -335,18 +340,7 @@ class StageRegressionTest {
                     failures.add("language " + e.path("language").asString() + " expected, got " + language);
                 }
             }
-            // a later change in an AI chat ("no coconut milk") must leave the ingredient out
-            for (JsonNode word : e.path("ingredientsExclude")) {
-                String lower = word.asString().toLowerCase(Locale.ROOT);
-                for (JsonNode group : c.recipe.path("recipe").path("ingredientGroups")) {
-                    for (JsonNode item : group.path("items")) {
-                        if (item.asString("").toLowerCase(Locale.ROOT).contains(lower)) {
-                            failures.add("ingredient \"" + item.asString() + "\" contains excluded \""
-                                    + word.asString() + "\"");
-                        }
-                    }
-                }
-            }
+            failures.addAll(excluded(c.recipe.path("recipe"), e.path("ingredientsExclude")));
             int tags = c.recipe.path("tags").size();
             if (e.path("tags").has("min") && tags < e.path("tags").path("min").asInt()) {
                 failures.add("at least " + e.path("tags").path("min").asInt() + " tags expected, got " + tags);
@@ -356,6 +350,118 @@ class StageRegressionTest {
             failures.add(String.format(Locale.ROOT, "cost $%.4f over $%.4f", c.costUsd, e.path("maxCostUsd").asDouble()));
         }
         return failures;
+    }
+
+    /** A later change in an AI chat ("no coconut milk") must leave the ingredient out: lines with an excluded word. */
+    static List<String> excluded(JsonNode recipe, JsonNode words) {
+        List<String> found = new ArrayList<>();
+        for (JsonNode word : words) {
+            String lower = word.asString().toLowerCase(Locale.ROOT);
+            for (JsonNode group : recipe.path("ingredientGroups")) {
+                for (JsonNode item : group.path("items")) {
+                    if (item.asString("").toLowerCase(Locale.ROOT).contains(lower)) {
+                        found.add("ingredient \"" + item.asString() + "\" contains excluded \"" + word.asString() + "\"");
+                    }
+                }
+            }
+        }
+        return found;
+    }
+
+    /** Known gaps (`pending` in expect.json, e.g. a prompt that does not handle it yet): reported, never failures. */
+    static List<String> pending(Case c) {
+        JsonNode words = c.expect.path("pending").path("ingredientsExclude");
+        if (c.recipe == null || words.isEmpty()) {
+            return List.of();
+        }
+        return excluded(c.recipe.path("recipe"), words).stream().map(f -> "pending: " + f).toList();
+    }
+
+    /** Excluded words of a case, its pending ones included (the draft prompt is checked against both). */
+    private static JsonNode allExcluded(Case c) {
+        var all = JSON.createArrayNode();
+        c.expect.path("ingredientsExclude").forEach(all::add);
+        c.expect.path("pending").path("ingredientsExclude").forEach(all::add);
+        return all;
+    }
+
+    private static int lines(JsonNode recipe, String groups) {
+        int n = 0;
+        for (JsonNode group : recipe.path(groups)) {
+            n += group.path("items").size();
+        }
+        return n;
+    }
+
+    // --- draft prompt ---
+
+    /**
+     * While a next prompt is tried ({@link RecipePrompt#DRAFT}), every case also runs it on Haiku as an admin
+     * comparison: never applied, reported next to the pipeline's result, never a failure.
+     */
+    private void compareDraft(List<Case> cases, Duration timeout) throws IOException, InterruptedException {
+        List<Case> ran = cases.stream().filter(c -> c.capture != null).toList();
+        if (RecipePrompt.DRAFT == null || ran.isEmpty()) {
+            return;
+        }
+        String version = RecipePrompt.DRAFT.version();
+        ObjectNode body = JSON.createObjectNode();
+        ran.forEach(c -> body.withArray("captureIds").add(c.captureId.toString()));
+        body.putArray("steps").add("haiku:" + version);
+        admin("POST", "/v1/admin/llm-comparisons", body);
+        String ids = String.join(",", ran.stream().map(c -> c.captureId.toString()).toList());
+        Instant deadline = Instant.now().plus(timeout);
+        while (true) {
+            boolean pending = false;
+            for (JsonNode capture : admin("GET", "/v1/admin/llm-comparisons?captureIds=" + ids, null)) {
+                Case c = ran.stream().filter(x -> x.captureId.toString().equals(capture.path("captureId").asString()))
+                        .findFirst().orElseThrow();
+                for (JsonNode r : capture.path("runs")) {
+                    JsonNode run = r.path("run");
+                    if (run.path("purpose").asString().equals("comparison")
+                            && run.path("extractorVersion").asString("").endsWith("/" + version)) {
+                        c.draftRun = run;
+                        c.draftRecipe = r.path("candidates").path(0);
+                    }
+                }
+                pending |= c.draftRun == null || c.draftRun.path("status").asString().equals("running");
+            }
+            if (!pending || Instant.now().isAfter(deadline)) {
+                return;
+            }
+            Thread.sleep(5000);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void draftReport(List<Case> cases, StringBuilder md, ObjectNode result) {
+        if (RecipePrompt.DRAFT == null) {
+            return;
+        }
+        md.append("\n### Draft prompt ").append(RecipePrompt.DRAFT.version()).append(" (Haiku comparison runs, never "
+                + "applied, reported only)\n\n| Case | Now: step, title | Draft | Draft title | Ingr. / steps | "
+                + "Excluded ingredients | Cost |\n|---|---|---|---|---|---|---|\n");
+        double total = 0;
+        for (Case c : cases) {
+            Map<String, Object> d = new LinkedHashMap<>();
+            JsonNode recipe = c.draftRecipe == null ? JSON.createObjectNode() : c.draftRecipe;
+            d.put("status", c.draftRun == null ? "missing" : c.draftRun.path("status").asString(""));
+            d.put("title", recipe.path("title").asString(""));
+            d.put("ingredients", lines(recipe, "ingredientGroups"));
+            d.put("steps", lines(recipe, "stepGroups"));
+            d.put("excluded", excluded(recipe, allExcluded(c)));
+            double cost = c.draftRun == null ? 0 : c.draftRun.path("costUsd").asDouble(0);
+            d.put("costUsd", cost);
+            total += cost;
+            ((ObjectNode) result.path(c.id)).set("draft", JSON.valueToTree(d));
+            String now = c.recipe == null ? "" : c.lastStep + ", " + c.recipe.path("recipe").path("title").asString("");
+            md.append("| ").append(c.id).append(" | ").append(now.replace("|", "\\|")).append(" | ")
+                    .append(d.get("status")).append(" | ").append(d.get("title").toString().replace("|", "\\|"))
+                    .append(" | ").append(d.get("ingredients")).append(" / ").append(d.get("steps")).append(" | ")
+                    .append(String.join("<br>", (List<String>) d.get("excluded")).replace("|", "\\|")).append(" | ")
+                    .append(String.format(Locale.ROOT, "$%.4f", cost)).append(" |\n");
+        }
+        md.append(String.format(Locale.ROOT, "%nDraft cost $%.4f.%n", total));
     }
 
     /** Ingredient lines of the recipe (done) or the first candidate (needs_decision); null when there is neither. */
@@ -459,6 +565,7 @@ class StageRegressionTest {
         }
         md.append(String.format(Locale.ROOT, "%n%d of %d passed, cost $%.4f. Household %s%s.%n", passed,
                 cases.size(), total, householdId, passed == cases.size() ? " deleted" : " kept for analysis"));
+        draftReport(cases, md, result);
         md.append("\nItalic: differences to `regression/baseline.json` (reported only). New baseline: copy "
                 + "`result.json` of an approved run to `regression/baseline.json`.\n");
         Files.writeString(OUT.resolve("report.md"), md);

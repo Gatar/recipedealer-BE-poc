@@ -84,7 +84,7 @@ recipedealer:
   transcription:
     # Mistral API key for speech-to-text of reel audio (POST /v1/transcriptions); empty: the endpoint answers 503.
     api-key: ${MISTRAL_API_KEY:}
-    model: voxtral-mini-transcribe-latest
+    model: voxtral-mini-transcribe-3
     # USD per minute of audio, from https://docs.mistral.ai/models/voxtral-mini-transcribe-3-0 (2026-12-01).
     price-per-minute: 0.0035
   deadman:

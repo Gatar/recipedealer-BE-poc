@@ -50,7 +50,7 @@ class MistralTranscriptionClientTest {
     private MistralTranscriptionClient client() {
         return new MistralTranscriptionClient(new TranscriptionProperties("secret-key",
                 "http://127.0.0.1:" + server.getAddress().getPort() + "/v1/audio/transcriptions",
-                "voxtral-mini-transcribe-latest", new BigDecimal("0.0035"), Duration.ofSeconds(5), 1000));
+                "voxtral-mini-transcribe-3", new BigDecimal("0.0035"), Duration.ofSeconds(5), 1000));
     }
 
     private static Audio audio() {
@@ -72,7 +72,7 @@ class MistralTranscriptionClientTest {
         assertThat(result.model()).isEqualTo("voxtral-mini-transcribe-3-0");
         assertThat(auth.get()).isEqualTo("Bearer secret-key");
         assertThat(requestBody.get())
-                .contains("name=\"model\"\r\n\r\nvoxtral-mini-transcribe-latest\r\n")
+                .contains("name=\"model\"\r\n\r\nvoxtral-mini-transcribe-3\r\n")
                 .contains("name=\"language\"\r\n\r\nen\r\n")
                 .contains("name=\"file\"; filename=\"audio.m4a\"\r\nContent-Type: audio/mp4\r\n\r\nAUDIO-BYTES\r\n");
     }
@@ -86,7 +86,7 @@ class MistralTranscriptionClientTest {
 
         assertThat(requestBody.get()).doesNotContain("name=\"language\"");
         assertThat(result.audioSeconds()).isNull();
-        assertThat(result.model()).isEqualTo("voxtral-mini-transcribe-latest");
+        assertThat(result.model()).isEqualTo("voxtral-mini-transcribe-3");
     }
 
     @Test

@@ -88,8 +88,9 @@ LLM answers have no `images`, so a single candidate keeps the capture's own `rec
   phone leaves ingredients and steps empty when it has a transcript, so the heuristic fails and Haiku reads both.
   TikTok and YouTube Shorts need no call (the phone takes their auto-captions).
 - Provider: Mistral `POST https://api.mistral.ai/v1/audio/transcriptions` (multipart `model`, `file`, `language`),
-  model `voxtral-mini-transcribe-latest`, 0.0035 USD/min (model card, 2026-12-01). Key `MISTRAL_API_KEY`; without
-  it 503 `transcription_unavailable`. Accepted audio formats are not documented beyond mp3/wav examples: the app
+  model `voxtral-mini-transcribe-3` (alias of `-3-0`; the model card's `voxtral-mini-transcribe-latest` is 400
+  `invalid_model` in the API, `GET /v1/models` lists the real ids), 0.0035 USD/min (model card, 2026-12-01). Key
+  `MISTRAL_API_KEY`; without it 503 `transcription_unavailable`. Accepted audio formats are not documented beyond mp3/wav examples: the app
   sends AAC in MP4 (`audio/mp4`), unverified against the real API until the first production call.
 - Nothing is stored but a `transcription` row (status, model, bytes, seconds, latency, `cost_usd`); `LlmBudget`
   adds it to the household's month, a used-up budget is 429 `llm_budget_exceeded` before the call. Purged with the

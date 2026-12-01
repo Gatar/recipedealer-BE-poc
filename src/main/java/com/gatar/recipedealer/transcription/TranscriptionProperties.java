@@ -16,7 +16,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 public record TranscriptionProperties(
         String apiKey,
         @DefaultValue("https://api.mistral.ai/v1/audio/transcriptions") String url,
-        @DefaultValue("voxtral-mini-transcribe-latest") String model,
+        @DefaultValue("voxtral-mini-transcribe-3") String model,
         @DefaultValue("0.0035") BigDecimal pricePerMinute,
         @DefaultValue("90s") Duration timeout,
         @DefaultValue("15000000") long maxBytes) {

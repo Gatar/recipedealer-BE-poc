@@ -7,10 +7,10 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 /**
- * Monthly Claude API budget of a household ({@code household.llm_budget_usd}, null = no limit). Spending is the cost
- * of the household's extraction runs (admin comparisons excluded), taggings and translations since the start of the
- * current calendar month (UTC, database clock). A call starts only while spending is below the budget, so the last
- * call of a month may go a little over it.
+ * Monthly AI budget of a household ({@code household.llm_budget_usd}, null = no limit). Spending is the cost of the
+ * household's Claude extraction runs (admin comparisons excluded), taggings, translations and speech-to-text calls
+ * ({@code transcription}) since the start of the current calendar month (UTC, database clock). A call starts only
+ * while spending is below the budget, so the last call of a month may go a little over it.
  */
 @Component
 public class LlmBudget {
@@ -32,7 +32,9 @@ public class LlmBudget {
                              + coalesce((SELECT sum(t.cost_usd) FROM auto_tagging t JOIN capture c ON c.id = t.capture_id
                                          WHERE c.household_id = :household AND t.created_at >= %1$s), 0)
                              + coalesce((SELECT sum(t.cost_usd) FROM auto_translation t JOIN capture c ON c.id = t.capture_id
-                                         WHERE c.household_id = :household AND t.created_at >= %1$s), 0)"""
+                                         WHERE c.household_id = :household AND t.created_at >= %1$s), 0)
+                             + coalesce((SELECT sum(t.cost_usd) FROM transcription t
+                                         WHERE t.household_id = :household AND t.created_at >= %1$s), 0)"""
                         .formatted(MONTH))
                 .param("household", householdId).query(BigDecimal.class).single();
     }

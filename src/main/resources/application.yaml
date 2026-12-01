@@ -81,6 +81,12 @@ recipedealer:
     enabled: true
     model: claude-haiku-5-5
     effort: high
+  transcription:
+    # Mistral API key for speech-to-text of reel audio (POST /v1/transcriptions); empty: the endpoint answers 503.
+    api-key: ${MISTRAL_API_KEY:}
+    model: voxtral-mini-transcribe-latest
+    # USD per minute of audio, from https://docs.mistral.ai/models/voxtral-mini-transcribe-3-0 (2026-12-01).
+    price-per-minute: 0.0035
   deadman:
     api-key:
       # e.g. a healthchecks.io check URL, pinged after each successful API key check; empty disables the check.

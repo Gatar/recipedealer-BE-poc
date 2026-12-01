@@ -45,6 +45,8 @@ services:
       DEFAULT_LLM_BUDGET_USD: ${DEFAULT_LLM_BUDGET_USD:-1.00}
       # Claude API key for LLM extraction; empty disables the LLM steps (the cascade stops after the heuristic).
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      # Mistral API key for speech-to-text of reel audio (POST /v1/transcriptions); empty: that endpoint answers 503.
+      MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}
       # Dead man's switch pinged after each successful daily API key check; empty disables the check.
       DEADMAN_API_KEY_URL: ${DEADMAN_API_KEY_URL:-}
     volumes:

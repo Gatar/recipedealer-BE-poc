@@ -10,7 +10,7 @@
 <header><a class="home" href="/">RecipeDealer</a></header>
 <main>
     <h1>Polityka prywatności</h1>
-    <p class="meta">Obowiązuje od 27 listopada 2026 r.</p>
+    <p class="meta">Obowiązuje od 1 grudnia 2026 r.</p>
 
     <p>RecipeDealer to aplikacja na Androida z serwerem, która zbiera przepisy z udostępnionych stron, tekstów,
         zdjęć i plików PDF w jedną wspólną książkę przepisów domu (kilku osób i urządzeń). Ta polityka opisuje, jakie
@@ -56,6 +56,9 @@
     <ul>
         <li>Strony z udostępnionych linków telefon otwiera sam, w niewidocznym oknie przeglądarki; strona widzi wtedy
             adres IP telefonu, tak jak przy zwykłym otwarciu w przeglądarce.</li>
+        <li>Przy linku do rolki z Instagrama lub Facebooka telefon pobiera ścieżkę dźwiękową filmu, aby wysłać ją do
+            zamiany mowy na tekst (punkt 5); przy filmach z TikToka i YouTube pobiera automatyczne napisy filmu, a gdy
+            film z TikToka ich nie ma – też jego ścieżkę dźwiękową.</li>
         <li>Tekst ze zdjęć i plików PDF rozpoznaje na telefonie biblioteka Google ML Kit. Zdjęcia i rozpoznany tekst
             nie są przy tym wysyłane do Google; ML Kit może wysyłać do Google ogólne dane o działaniu i wydajności
             biblioteki.</li>
@@ -83,6 +86,11 @@
             adresu e-mail czy danych urządzenia. Anthropic przetwarza dane poza Europejskim Obszarem Gospodarczym na
             podstawie swoich warunków dla usług API (z klauzulami umownymi zatwierdzonymi przez Komisję Europejską)
             i nie wykorzystuje ich do trenowania modeli.</li>
+        <li><strong>Mistral AI</strong> (Francja, model Voxtral) – ścieżka dźwiękowa udostępnionej rolki z Instagrama
+            lub Facebooka (albo filmu z TikToka bez napisów) jest wysyłana do Mistral AI, aby zamienić mowę na tekst, gdy przepis jest w filmie
+            mówiony. Przekazujemy tylko nagranie, bez nazwy konta, adresu e-mail czy danych urządzenia. Nasz serwer
+            nie przechowuje ani nagrania, ani tekstu (tekst trafia do przepisu tak jak opis posta), tylko czas
+            nagrania i koszt, do rozliczenia limitu domu.</li>
         <li><strong>Strony z przepisami</strong> – serwer pobiera zdjęcie przepisu ze strony, z której pochodzi link;
             ta strona widzi adres serwera, a nie Twój.</li>
         <li><strong>Cloudflare</strong> obsługuje tylko adresy domeny (DNS); ruch aplikacji przez Cloudflare nie

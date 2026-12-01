@@ -17,7 +17,8 @@ Shared rules (language, contract, deployment order, VPS, permission pitfalls): `
   (loaded when matching files are read or edited). Keep this file short.
 
 ## Area notes (`.claude/rules/`, read the file when working on the area)
-- `llm.md`: extraction cascade, Claude requests and errors, auto-NEW, dish photo cut-out, photos kept in content.
+- `llm.md`: extraction cascade, Claude requests and errors, auto-NEW, dish photo cut-out, photos kept in content,
+  speech-to-text of reels (Mistral).
 - `tags-translation.md`: tag catalog, automatic tagging (prompt `t2`, effort comparison), translation (`r2`).
 - `accounts-households.md`: accounts, devices and tokens, households, limits, Claude budget, invitations, roles,
   e-mail, login codes, admin dashboard.
@@ -47,8 +48,9 @@ Shared rules (language, contract, deployment order, VPS, permission pitfalls): `
   `HouseholdIsolationTest` covers every device endpoint and fails when a new one is added without a case.
 - **Immutable history**: capture tables and revisions are append-only; deleting needs the transaction-local switch
   `set_config('rd.delete_capture', 'on', true)` (V15, V24). Deletion is permanent (purge in the background).
-- **Claude costs**: a household's Claude calls (extraction, tagging, translation) record usage and `cost_usd` and
-  check the household's monthly budget before they start (`LlmBudget`; admin comparisons are not counted).
+- **AI costs**: a household's Claude calls (extraction, tagging, translation) and speech-to-text calls (Mistral,
+  `transcription`) record usage and `cost_usd` and check the household's monthly budget before they start
+  (`LlmBudget`; admin comparisons are not counted).
 - **Photos**: new photos are stored as WebP ≤ 1280 px (`Images.photo`; exceptions in `data-lifecycle.md`); only
   current photos are kept.
 - Data collected, processors, retention or deletion changed → `www/privacy.html` in the same commit.

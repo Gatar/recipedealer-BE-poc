@@ -143,6 +143,19 @@ class LlmExtractionTest {
     }
 
     @Test
+    void heuristicWithOneIngredientOrOneStepGoesToHaiku() {
+        claude.willAnswer(HAIKU, StubClaudeClient.recipe(HAIKU, "Herbata z Haiku " + suffix, 1000, 500, 0, 200));
+
+        UUID captureId = processNew(capture("jedenkrok", c -> {
+            c.withObject("recipe").putArray("ingredientGroups").addObject().putArray("items").add("woda");
+            c.withObject("recipe").putArray("stepGroups").addObject().putArray("items").add("Zagotuj.");
+        }));
+
+        assertThat(runs(captureId)).extracting(run -> run.get("step") + ":" + run.get("status") + ":" + run.get("errors"))
+                .containsExactly("heuristic:rejected:too_few_ingredients,too_few_steps", "haiku:succeeded:null");
+    }
+
+    @Test
     void partialHeuristicGoesToHaikuWhoseValidResultIsApplied() {
         claude.willAnswer(HAIKU, StubClaudeClient.recipe(HAIKU, "Szarlotka z Haiku " + suffix, 1000, 500, 0, 200));
 

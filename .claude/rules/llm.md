@@ -1,6 +1,8 @@
 ---
 paths:
   - "src/main/java/com/gatar/recipedealer/llm/**"
+  - "src/main/java/com/gatar/recipedealer/transcription/**"
+  - "src/test/java/com/gatar/recipedealer/transcription/**"
   - "src/main/java/com/gatar/recipedealer/processing/**"
   - "src/main/java/com/gatar/recipedealer/recipe/CandidateService.java"
   - "src/main/java/com/gatar/recipedealer/recipe/RevisionService.java"
@@ -17,7 +19,9 @@ paths:
 - Cascade heuristic (`PassthroughExtractor`) → Claude Haiku → Claude Sonnet (`ExtractionCascade`, steps
   `heuristic | haiku | sonnet`); the next step runs only when the previous one fails validation
   (`ExtractionValidator`: title, ≥1 ingredient, ≥1 step, schema-conforming output, `stop_reason` not `max_tokens` /
-  `refusal`, `recipeFound` not false). The same validation applies to the heuristic: a partial result goes to Haiku.
+  `refusal`, `recipeFound` not false). The heuristic needs ≥2 ingredients and ≥2 steps (user, 2026-12-01: one of
+  each is a misread, "even tea takes water and tea"; `too_few_ingredients` / `too_few_steps`): a partial result
+  goes to Haiku.
 - One job = one step = one `processing_run` (purpose `pipeline | forced | comparison`, `cascade_id` groups a pass);
   the next step is enqueued in the transaction that finishes the previous one. A run failing validation is
   `rejected` (candidates kept, `needs_review` true). All steps fail → the best non-empty run of the cascade is
@@ -76,3 +80,17 @@ run even without a new revision; captures no LLM run judged (heuristic) keep the
 LLM answers have no `images`, so a single candidate keeps the capture's own `recipe.images` (the page photo;
 `ProcessingService.candidates`), and a machine revision without `images` keeps the head's
 (`RevisionService.addRevision`).
+
+## Speech-to-text of reels (user, 2026-12-01: Mistral Voxtral over Groq / self-hosted whisper.cpp)
+- `POST /v1/transcriptions` (`TranscriptionService`): the phone sends the audio of an Instagram / Facebook reel
+  (part `audio`, ≤ 15 MB, optional `language`), gets the text back synchronously and puts it into `raw.text` next to
+  the caption before the upload. No capture contract change, no job: the capture's normal LLM cascade reads it. The
+  phone leaves ingredients and steps empty when it has a transcript, so the heuristic fails and Haiku reads both.
+  TikTok and YouTube Shorts need no call (the phone takes their auto-captions).
+- Provider: Mistral `POST https://api.mistral.ai/v1/audio/transcriptions` (multipart `model`, `file`, `language`),
+  model `voxtral-mini-transcribe-latest`, 0.0035 USD/min (model card, 2026-12-01). Key `MISTRAL_API_KEY`; without
+  it 503 `transcription_unavailable`. Accepted audio formats are not documented beyond mp3/wav examples: the app
+  sends AAC in MP4 (`audio/mp4`), unverified against the real API until the first production call.
+- Nothing is stored but a `transcription` row (status, model, bytes, seconds, latency, `cost_usd`); `LlmBudget`
+  adds it to the household's month, a used-up budget is 429 `llm_budget_exceeded` before the call. Purged with the
+  household. Provider 401/403/429/5xx/timeout → 503, other 4xx → 422 `transcription_rejected`.

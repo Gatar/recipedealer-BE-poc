@@ -63,9 +63,10 @@ export RECIPEDEALER_ADMIN_PASSWORD_HASH="$(docker run --rm caddy:2.11.7 caddy ha
 
 Configuration (environment variables): `DB_URL`, `DB_USER`, `DB_PASSWORD`, `BLOB_DIR`, `BACKUP_DIR`,
 `RECIPEDEALER_ADMIN_USERNAME`, `RECIPEDEALER_ADMIN_PASSWORD_HASH` (bcrypt), `REGISTRATION_CODE`, `MAX_USERS`
-(default 10), `ANTHROPIC_API_KEY`, `DEADMAN_API_KEY_URL`. The admin credentials never live in the database; without
+(default 10), `ANTHROPIC_API_KEY`, `MISTRAL_API_KEY`, `DEADMAN_API_KEY_URL`. The admin credentials never live in the database; without
 them the admin endpoints answer 401. Without `REGISTRATION_CODE` self-service registration is disabled. Without
-`ANTHROPIC_API_KEY` the LLM extraction steps are disabled (one WARN at startup).
+`ANTHROPIC_API_KEY` the LLM extraction steps are disabled (one WARN at startup); without `MISTRAL_API_KEY`
+`POST /v1/transcriptions` answers 503.
 
 Tests never call the Claude API (a stubbed client). The opt-in test against the real API costs a fraction of a cent:
 

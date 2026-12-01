@@ -1730,6 +1730,40 @@
           }
         },
         {
+          "name": "Transcribe audio",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "audio",
+                  "type": "file",
+                  "src": []
+                },
+                {
+                  "key": "language",
+                  "value": "pl",
+                  "type": "text",
+                  "disabled": true
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/transcriptions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "transcriptions"
+              ]
+            },
+            "description": "Speech-to-text of a reel's audio (audio/* or video/mp4, at most 15 MB; optional ISO 639-1 language hint). Mistral Voxtral; costs count towards the household's AI budget. 503 without MISTRAL_API_KEY."
+          }
+        },
+        {
           "name": "Blob",
           "request": {
             "method": "GET",

@@ -167,6 +167,7 @@ public class PurgeService {
             for (String sql : List.of(
                     "DELETE FROM user_photo WHERE household_id = :id",
                     "DELETE FROM household_invitation WHERE household_id = :id",
+                    "DELETE FROM transcription WHERE household_id = :id",
                     """
                     DELETE FROM login_code WHERE user_id IN (SELECT id FROM app_user WHERE household_id = :id)
                                               OR created_by IN (SELECT id FROM app_user WHERE household_id = :id)""",

@@ -775,6 +775,23 @@ household, by its SHA-256 (e.g. `thumbnailBlob`). Another household's blob answe
 - **304** with `If-None-Match`.
 - **404**.
 
+### POST /v1/transcriptions
+
+Speech-to-text of a social video's audio (Instagram / Facebook reel, a TikTok video without subtitles), so a recipe that is only spoken reaches the
+capture: the app puts the text into `raw.text` next to the post's caption before the upload. Body:
+`multipart/form-data` with part `audio` (`audio/*`, e.g. `audio/mp4` AAC; `video/mp4` and `video/webm` are accepted
+too; at most 15 MB) and optional form field `language` (ISO 639-1 hint, e.g. `pl`; without it the model detects
+the language). The provider is Mistral (Voxtral); neither the audio nor the text is stored, only the usage and its
+cost, which count towards the household's monthly AI budget like Claude calls.
+
+- **200** `{"text": "…", "language": "pl", "audioSeconds": 25.8}`; `language` and `audioSeconds` may be null
+  (the provider does not always say).
+- **400** `invalid_request`: no part `audio`, an empty one, a type that is not audio, a malformed `language`.
+- **413** `audio_too_large` (over 15 MB), `payload_too_large` (over the upload limits).
+- **422** `transcription_rejected`: the provider could not transcribe this audio (format, length).
+- **429** `llm_budget_exceeded`: the household's monthly AI budget is used up.
+- **503** `transcription_unavailable`: no API key configured, the provider is down, overloaded or timed out (90 s).
+
 ### GET /v1/health
 
 **200** `{"status": "ok"}`. It needs a valid token, so the app uses it to check both the base URL and the token.

@@ -81,6 +81,8 @@ class HouseholdIsolationTest {
             "POST /v1/blobs",
             "GET /v1/blobs/{sha256}",
             "PUT /v1/me/password",
+            // TranscriptionTest: takes no ids, records the usage for the caller's household only
+            "POST /v1/transcriptions",
             // HouseholdAccountsTest: these act on the caller or its household, ids of another household are 404
             "GET /v1/me",
             "PATCH /v1/me",

@@ -76,9 +76,12 @@ Shared rules (language, contract, deployment order, VPS, permission pitfalls): `
   `"-DargLine=-Djava.io.tmpdir=$TMPDIR"` in the Claude Code sandbox (the system temp dir is not writable); Docker is
   reached through `DOCKER_HOST` and `allowUnixSockets` in the user's settings.
 - Local stack smoke test: copy `target/recipedealer.jar` next to the Dockerfile, create `.env` with
-  `DATA_DIR=./local-data`, `docker compose up -d --build postgres app` (publish 8080 with an override file).
+  `DATA_DIR=./local-data`, `docker network create edge` once (the app joins that external network),
+  `docker compose up -d --build postgres app` (publish 8080 with an override file).
   In the Claude Code sandbox `--build` and image pulls fail (buildx cannot write `~/.docker/buildx`, pulls hit the
   keychain): use an override with `build: !reset null`, `image: recipedealer-app:latest`, `pull_policy: never` and
   the new JAR mounted over `/app/recipedealer.jar`; the user rebuilds the image outside the sandbox when the
   Dockerfile changes.
-- Deploy: push to `main` (`deploy-backend` skill).
+- Deploy: push to `main` deploys **stage** and runs the regression corpus there (`regression/`, README "Regression
+  corpus"); **production only through `promote.yml`, started by the user by hand**. Claude never starts it
+  (`deploy-backend` skill).

@@ -1,19 +1,21 @@
 # Domains on the user's Cloudflare account, DNS only (proxy off), so Let's Encrypt reaches Caddy directly and Caddy
 # gets and renews the certificates itself. api.recipedealer.com is the app's API (releases from 1.1.1);
-# recipedealer.com is the website (www/) plus the admin dashboard; www.recipedealer.com redirects to it.
+# recipedealer.com is the website (www/) plus the admin dashboard; www.recipedealer.com redirects to it;
+# stage.recipedealer.com is the stage stack (API and admin dashboard, no website).
 # The server's IP address is not served any more (releases up to 1.1.0 called https://2.31.66.200; dropped 2026-11-27).
+# Upstreams are the apps' aliases on the shared "edge" network: prod-app, stage-app.
 
 (backend) {
 	# Keep in sync with spring.servlet.multipart (25 MiB per file, 50 MiB per request; Spring "MB" means MiB); larger bodies get 413.
 	request_body {
 		max_size 50MiB
 	}
-	reverse_proxy app:8080
+	reverse_proxy {args[0]}:8080
 }
 
 api.recipedealer.com {
 	encode zstd gzip
-	import backend
+	import backend prod-app
 	log
 }
 
@@ -23,7 +25,7 @@ recipedealer.com {
 	encode zstd gzip
 	@backend path /admin /admin/* /v1/admin/*
 	handle @backend {
-		import backend
+		import backend prod-app
 	}
 	handle {
 		root * /srv/www
@@ -34,4 +36,12 @@ recipedealer.com {
 
 www.recipedealer.com {
 	redir https://recipedealer.com{uri} permanent
+}
+
+# Stage: everything goes to the stage app (API at /v1, admin dashboard at /admin/); not for search engines.
+stage.recipedealer.com {
+	encode zstd gzip
+	header X-Robots-Tag "noindex, nofollow"
+	import backend stage-app
+	log
 }

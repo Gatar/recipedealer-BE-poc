@@ -1,0 +1,43 @@
+name: SSH to the server
+description: Configures the SSH host alias "server" from the deploy secrets; fails when they are missing.
+inputs:
+  host:
+    required: true
+  user:
+    required: true
+  private-key:
+    required: true
+  known-hosts:
+    required: false
+    default: ""
+runs:
+  using: composite
+  steps:
+    - name: Check deploy configuration
+      shell: bash
+      env:
+        SSH_HOST: ${{ inputs.host }}
+        SSH_PRIVATE_KEY: ${{ inputs.private-key }}
+      run: |
+        if [ -z "$SSH_HOST" ] || [ -z "$SSH_PRIVATE_KEY" ]; then
+          echo "::error::Cannot deploy: set the SSH_HOST and SSH_PRIVATE_KEY Actions secrets."
+          exit 1
+        fi
+    - name: Configure SSH
+      shell: bash
+      env:
+        SSH_HOST: ${{ inputs.host }}
+        SSH_USER: ${{ inputs.user }}
+        SSH_PRIVATE_KEY: ${{ inputs.private-key }}
+        SSH_KNOWN_HOSTS: ${{ inputs.known-hosts }}
+      run: |
+        install -m 700 -d ~/.ssh
+        printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_deploy
+        chmod 600 ~/.ssh/id_deploy
+        if [ -n "$SSH_KNOWN_HOSTS" ]; then
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+        else
+          ssh-keyscan -T 15 "$SSH_HOST" > ~/.ssh/known_hosts
+        fi
+        printf 'Host server\n  HostName %s\n  User %s\n  IdentityFile ~/.ssh/id_deploy\n  IdentitiesOnly yes\n' \
+          "$SSH_HOST" "$SSH_USER" > ~/.ssh/config

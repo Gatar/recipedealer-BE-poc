@@ -1,4 +1,7 @@
-# Production stack on the VPS (/srv/recipedealer/app). Secrets come from .env next to this file (see README).
+# App stack on the VPS. Production: /srv/recipedealer/app. Stage: /srv/recipedealer-stage/app, whose .env sets
+# COMPOSE_PROJECT_NAME=recipedealer-stage, COMPOSE_FILE=compose.yaml:compose.stage.yaml, DATA_DIR and APP_ALIAS.
+# Secrets come from .env next to this file (see README). Caddy runs in its own project (deploy/edge/, /srv/edge) and
+# reaches the app over the external network "edge" by its alias (prod-app, stage-app).
 name: recipedealer
 
 services:
@@ -55,19 +58,14 @@ services:
       - ${DATA_DIR:-/srv/recipedealer}/backups:/data/backups
     expose:
       - "8080"
+    networks:
+      default:
+      edge:
+        # Caddy's upstream name; never give two stacks the same alias (Caddy would mix them).
+        aliases:
+          - ${APP_ALIAS:-prod-app}
 
-  caddy:
-    image: caddy:2.11.7
-    restart: unless-stopped
-    depends_on:
-      - app
-    ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      # website (www/ in the repository); the deploy replaces its content in place, keeping the mounted directory
-      - ./www:/srv/www:ro
-      - ${DATA_DIR:-/srv/recipedealer}/caddy/data:/data
-      - ${DATA_DIR:-/srv/recipedealer}/caddy/config:/config
+networks:
+  # Shared with the Caddy project; created once on the server: docker network create edge
+  edge:
+    external: true

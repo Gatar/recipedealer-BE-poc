@@ -76,28 +76,69 @@ CLAUDE_IT=true ANTHROPIC_API_KEY=sk-ant-... ./mvnw test -Dtest=ClaudeApiTest
 
 ## Deployment
 
-Target: Hetzner CAX11 (ARM64, Ubuntu, Docker + Compose). Everything lives on the server disk, which Hetzner
-Backups cover:
+Target: Hetzner CAX11 (ARM64, Ubuntu, Docker + Compose). Two stacks share the server since 2026-12-01: **production**
+and **stage** (tests, the regression corpus), each its own compose project with its own database, blobs and secrets,
+behind one Caddy in the `edge` project. Everything lives on the server disk, which Hetzner Backups cover:
 
 | Path | Content |
 |---|---|
-| `/srv/recipedealer/app` | `compose.yaml`, `Caddyfile`, `Dockerfile`, JAR, scripts, `.env` (secrets) |
+| `/srv/edge` | `compose.yaml` and `Caddyfile` of the shared Caddy (from `deploy/edge/`) |
+| `/srv/edge/caddy` | Caddy certificates and ACME account (moved from `/srv/recipedealer/caddy` on 2026-12-01) |
+| `/srv/recipedealer/app` | production: `compose.yaml`, `Dockerfile`, JAR, scripts, `www/`, `.env` (secrets) |
 | `/srv/recipedealer/postgres` | PostgreSQL data |
 | `/srv/recipedealer/blobs` | Capture bodies and attachments (content-addressed) |
 | `/srv/recipedealer/dumps` | Nightly `pg_dump` files (last 7), `pre-restore-*.dump` written by `restore.sh` |
 | `/srv/recipedealer/backups` | On-request backups (`POST /v1/admin/backups`), kept until deleted |
-| `/srv/recipedealer/caddy` | Caddy certificates and ACME account |
+| `/srv/recipedealer-stage/{app,postgres,blobs,backups}` | stage, same layout; no nightly dumps, no backups needed |
 
-GitHub Actions (`.github/workflows/ci.yml`) builds and tests on every push. On `main` it copies the JAR and the
-deployment files to the server with `scp` and runs `docker compose up -d --build` over SSH; the server builds the
-small application image itself (no registry).
+The stacks reach Caddy over the external Docker network `edge` (created once: `docker network create edge`) by the
+aliases `prod-app` and `stage-app` (`APP_ALIAS`). Stage's `.env` (template `deploy/env.stage.example`) also sets
+`COMPOSE_PROJECT_NAME=recipedealer-stage` and `COMPOSE_FILE=compose.yaml:compose.stage.yaml` (own image tag
+`recipedealer-app:stage`, memory caps), so plain `docker compose …` in `/srv/recipedealer-stage/app` acts on stage.
+
+**Pipeline.** `.github/workflows/ci.yml` builds and tests on every push. On `main` it deploys to **stage** (copies
+the JAR and stack files with `scp`, `docker compose up -d --build`; the server builds the small image itself, no
+registry) and then runs the **regression corpus** on stage (`regression/`, below). **Production is deployed only by
+`.github/workflows/promote.yml`**, started by hand (Actions → Promote to production → Run workflow, optional commit
+SHA): it takes the commit's JAR from its CI run, requires a green stage regression (input `force` skips that for an
+urgent fix), deploys the app stack and Caddy, and tags the commit `prod-YYYY-MM-DD-HHMM`. Re-running an old CI run
+can only redeploy stage. Rollback: promote the SHA of an earlier `prod-…` tag (its JAR artifact is kept 30 days;
+Flyway migrations only go forward).
+
+### Regression corpus
+
+`regression/cases/<id>/` holds frozen captures exactly as a phone sent them: `capture.json` (contract body;
+`captureId` and `capturedAt` are replaced on every run), `attachments/` (files named like `attachments[].name`) and
+`expect.json`. `StageRegressionTest` (opt-in with `REGRESSION_URL`; the CI job sets it with the secrets
+`STAGE_ADMIN_USERNAME` / `STAGE_ADMIN_PASSWORD`) creates a fresh household on stage, uploads every case, waits until
+processing ends and checks the hard expectations:
+
+| `expect.json` field | Check |
+|---|---|
+| `outcome` | `recipe` (status `done` with a recipe), `no_recipe` (`AWAITING_EXTRACTION`), `needs_decision` |
+| `noRecipeReason` | with `no_recipe`: `only_title`, `elsewhere`, `incomplete`, `not_food` |
+| `lastStep` | `{"equals": "heuristic"}` or `{"max": "haiku"}`: the cascade step whose result was applied |
+| `title.containsAny` | words, case-insensitive |
+| `ingredients`, `steps` | `{"min": …, "max": …}` on the first candidate's counts |
+| `needsReview`, `photo` | booleans (`photo`: the recipe has a thumbnail) |
+| `language`, `tags.min` | the recipe's language (after `translateTo`), number of tags |
+| `translateTo` | sent as the `Translate-To` header |
+| `maxCostUsd` | extraction, tagging and translation cost of the recipe |
+
+Differences to `regression/baseline.json` (title, counts, step, cost more than doubled) are only reported. The report
+lands in the job summary and the `regression-report` artifact (`report.md`, `result.json`); copy an approved
+`result.json` to `regression/baseline.json` to make it the new baseline. A green run deletes its household, a red one
+keeps it for analysis (the next run deletes it). Locally (outside the Claude Code sandbox, which cannot reach the
+server): `REGRESSION_URL=https://stage.recipedealer.com REGRESSION_ADMIN_USER=… REGRESSION_ADMIN_PASSWORD=…
+./mvnw test -Dtest=StageRegressionTest`, optionally `REGRESSION_CASES=id1,id2`.
 
 ### First deployment
 
 1. **Server directories and secrets** (as root on the server):
 
    ```bash
-   mkdir -p /srv/recipedealer/{app,postgres,blobs,backups,dumps,caddy}
+   mkdir -p /srv/recipedealer/{app,postgres,blobs,backups,dumps} /srv/edge/caddy
+   docker network create edge
    chown 10001:10001 /srv/recipedealer/{blobs,backups}   # the app container runs as uid 10001
    ```
 
@@ -119,9 +160,10 @@ small application image itself (no registry).
    - optional `SSH_KNOWN_HOSTS`: output of `ssh-keyscan <host>` (otherwise the workflow scans the key on each run)
    - optional `SSH_USER` (default `root`)
 
-4. **Push to `main`** (or run the workflow manually). The deploy job also installs the backup cron entry and
-   waits until the app answers. Caddy then requests the certificate; check with
-   `docker compose -f /srv/recipedealer/app/compose.yaml logs caddy`.
+4. **Push to `main`**, then promote the commit (Promote to production). The promotion also installs the backup cron
+   entry, starts Caddy in `/srv/edge` and waits until the app answers. Caddy then requests the certificates; check
+   with `docker compose -f /srv/edge/compose.yaml logs caddy`. Stage: the same directories under
+   `/srv/recipedealer-stage` and its `.env` from `deploy/env.stage.example`.
 
 5. **The app** has the server address built in (`SERVER_URL` in the app's `build.gradle.kts`); devices log in
    from the app or get a device token (next section).
@@ -141,10 +183,12 @@ with the Cloudflare proxy on, issuing fails).
   `/admin/*` and `/v1/admin/*` are proxied to the app, so the admin dashboard opens at
   `https://recipedealer.com/admin/` (it works on `api.recipedealer.com` too).
 - `www.recipedealer.com` (A record): redirects permanently to `https://recipedealer.com` with the same path.
+- `stage.recipedealer.com` (A and AAAA): the stage stack, API and admin dashboard (`/admin/`), `X-Robots-Tag:
+  noindex`. The debug app and the app's environment switch use it.
 
-The build job validates the Caddyfile (`caddy validate`); the deploy job runs `caddy reload` after
-`docker compose up`: Caddy does not watch the mounted Caddyfile, and the container is not recreated when only its
-content changes. An invalid Caddyfile fails the reload (and the deploy step) while the old configuration keeps
+The Caddyfile is `deploy/edge/Caddyfile`. The build job validates it (`caddy validate`); only the promotion deploys
+it (a stage deploy never changes how production is served) and runs `caddy reload` after `docker compose up`:
+Caddy does not watch the mounted Caddyfile, and the container is not recreated when only its content changes. An invalid Caddyfile fails the reload (and the deploy step) while the old configuration keeps
 running.
 
 ### Enroll a device

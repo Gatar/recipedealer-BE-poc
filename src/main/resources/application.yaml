@@ -10,7 +10,7 @@ spring:
       enabled: true
   servlet:
     multipart:
-      # Keep in sync with request_body max_size in the Caddyfile.
+      # Keep in sync with request_body max_size in deploy/edge/Caddyfile.
       max-file-size: 25MB
       max-request-size: 50MB
 

@@ -1,0 +1,11 @@
+# Stage override (/srv/recipedealer-stage/app, listed in COMPOSE_FILE of the stage .env). Own image tag, so building
+# stage never replaces the image production runs; memory caps, so stage cannot starve production on the shared VPS.
+services:
+  postgres:
+    mem_limit: 384m
+
+  app:
+    image: recipedealer-app:stage
+    mem_limit: 900m
+    environment:
+      JAVA_OPTS: "-Xmx512m -XX:+ExitOnOutOfMemoryError"

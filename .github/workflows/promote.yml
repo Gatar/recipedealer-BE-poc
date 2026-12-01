@@ -1,0 +1,130 @@
+name: Promote to production
+
+# The only way to production, started by the user by hand (Actions → Promote to production → Run workflow).
+# Deploys the JAR that CI built and tested on stage for the chosen commit of main, after its stage regression passed.
+# Claude's GitHub token has Actions read-only access, so it cannot start this workflow (docs/stage-environment.md in
+# the meta-repo).
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "Commit of main to promote (empty: the newest commit with a fully green CI run on stage)"
+        required: false
+        default: ""
+      force:
+        description: "Promote without a green stage regression (urgent fix; the build must still be green)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write # the prod-… tag
+  actions: read   # CI runs, their jobs and the JAR artifact
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    runs-on: ubuntu-24.04
+    env:
+      APP_DIR: /srv/recipedealer/app
+      EDGE_DIR: /srv/edge
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Find the CI run of the commit
+        id: run
+        env:
+          INPUT_SHA: ${{ inputs.sha }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          set -euo pipefail
+          runs=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?branch=main&status=completed&per_page=100" \
+            --jq '.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch") | "\(.id) \(.head_sha) \(.conclusion)"')
+          if [ -z "$INPUT_SHA" ]; then
+            sha=$(echo "$runs" | awk '$3 == "success" { print $2; exit }')
+            [ -n "$sha" ] || { echo "::error::No commit of main with a fully green CI run."; exit 1; }
+          else
+            sha=$(git rev-parse --verify "$INPUT_SHA^{commit}")
+          fi
+          git merge-base --is-ancestor "$sha" origin/main || { echo "::error::$sha is not on main."; exit 1; }
+          chosen=""
+          for id in $(echo "$runs" | awk -v s="$sha" '$2 == s { print $1 }'); do
+            jobs=$(gh api "repos/$REPO/actions/runs/$id/jobs" --jq '.jobs[] | "\(.name)=\(.conclusion)"')
+            if echo "$jobs" | grep -qx 'build=success' && echo "$jobs" | grep -qx 'deploy-stage=success'; then
+              if echo "$jobs" | grep -qx 'regression=success' || [ "$FORCE" = "true" ]; then
+                chosen=$id
+                break
+              fi
+            fi
+          done
+          if [ -z "$chosen" ]; then
+            echo "::error::No CI run of $sha with build, stage deploy and regression green (force skips the regression)."
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "run=$chosen" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Promote to production"
+            echo "Commit \`$sha\`, CI run [$chosen](https://github.com/$REPO/actions/runs/$chosen), force: $FORCE"
+            echo
+            git log -1 --format='%h %s' "$sha"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Check out the promoted commit
+        run: git checkout --detach "${{ steps.run.outputs.sha }}"
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: recipedealer-jar
+          path: target
+          run-id: ${{ steps.run.outputs.run }}
+          github-token: ${{ github.token }}
+
+      - uses: ./.github/actions/ssh-server
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          user: ${{ secrets.SSH_USER || 'root' }}
+          private-key: ${{ secrets.SSH_PRIVATE_KEY }}
+          known-hosts: ${{ secrets.SSH_KNOWN_HOSTS }}
+
+      - name: Copy JAR, stack files and website
+        run: |
+          ssh server "mkdir -p $APP_DIR $EDGE_DIR"
+          scp target/recipedealer.jar Dockerfile compose.yaml deploy/backup.sh deploy/restore.sh \
+            deploy/wait-healthy.sh deploy/recipedealer-backup.cron \
+            server:$APP_DIR/
+          scp deploy/edge/compose.yaml deploy/edge/Caddyfile server:$EDGE_DIR/
+          # emptied, not recreated: Caddy's bind mount would keep showing a replaced directory
+          ssh server "mkdir -p $APP_DIR/www && find $APP_DIR/www -mindepth 1 -delete"
+          scp -r www/* server:$APP_DIR/www/
+
+      - name: Build image and restart production
+        run: |
+          ssh server "cd $APP_DIR && chmod +x backup.sh restore.sh wait-healthy.sh \
+            && install -d -o 10001 -g 10001 /srv/recipedealer/backups \
+            && install -m 644 recipedealer-backup.cron /etc/cron.d/recipedealer-backup \
+            && docker compose up -d --build --remove-orphans && docker image prune -f"
+
+      # Caddy does not watch the mounted Caddyfile: reload it (an invalid one fails here, the old one keeps serving)
+      - name: Update Caddy
+        run: |
+          ssh server "cd $EDGE_DIR && docker compose up -d \
+            && docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile"
+
+      - name: Wait until the app answers
+        run: ssh server "$APP_DIR/wait-healthy.sh"
+
+      - name: Tag the release
+        run: |
+          tag="prod-$(date -u +%Y-%m-%d-%H%M)"
+          git tag "$tag" "${{ steps.run.outputs.sha }}"
+          git push origin "$tag"
+          echo "Tagged \`$tag\`." >> "$GITHUB_STEP_SUMMARY"

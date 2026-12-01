@@ -1,0 +1,449 @@
+package com.gatar.recipedealer.regression;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+import java.util.stream.Stream;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * Regression run against a deployed stage server (never production): uploads every frozen capture of
+ * {@code regression/cases/<id>/} into a fresh household, waits until processing ends and checks {@code expect.json}.
+ * Opt-in: runs only with {@code REGRESSION_URL} set (CI job {@code regression} after the stage deploy). Costs Claude
+ * calls on the stage key.
+ *
+ * <p>Environment: {@code REGRESSION_URL}, {@code REGRESSION_ADMIN_USER}, {@code REGRESSION_ADMIN_PASSWORD}; optional
+ * {@code REGRESSION_CASES} (case filter, comma-separated ids), {@code REGRESSION_TIMEOUT_MINUTES} (default 15),
+ * {@code REGRESSION_LABEL} (commit, in the household name). Writes {@code target/regression/report.md} and
+ * {@code result.json}, and the report to {@code GITHUB_STEP_SUMMARY} when set.
+ *
+ * <p>Hard expectations fail the run; differences to {@code regression/baseline.json} are only reported. The household
+ * is deleted after a green run and kept after a red one (for analysis); the next run deletes older regression
+ * households.
+ */
+@EnabledIfEnvironmentVariable(named = "REGRESSION_URL", matches = ".+")
+class StageRegressionTest {
+
+    static final String HOUSEHOLD_PREFIX = "regression ";
+    private static final Path CASES = Path.of("regression/cases");
+    private static final Path BASELINE = Path.of("regression/baseline.json");
+    private static final Path OUT = Path.of("target/regression");
+    private static final List<String> STEPS = List.of("heuristic", "haiku", "sonnet");
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    private final String base = env("REGRESSION_URL", null).replaceAll("/+$", "");
+    private final String adminAuth = "Basic " + Base64.getEncoder().encodeToString(
+            (env("REGRESSION_ADMIN_USER", null) + ":" + env("REGRESSION_ADMIN_PASSWORD", null))
+                    .getBytes(StandardCharsets.UTF_8));
+    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(20)).build();
+    private String deviceAuth;
+
+    @Test
+    void corpusOnStage() throws Exception {
+        assertThat(base).as("REGRESSION_URL must not point to production").doesNotContain("api.recipedealer.com");
+        List<Case> cases = loadCases();
+        assertThat(cases).as("regression cases in " + CASES).isNotEmpty();
+
+        deleteOldHouseholds();
+        String label = env("REGRESSION_LABEL", "local");
+        String stamp = Instant.now().truncatedTo(ChronoUnit.SECONDS).toString();
+        JsonNode household = admin("POST", "/v1/admin/households", JSON.createObjectNode()
+                .put("name", HOUSEHOLD_PREFIX + stamp + " " + label).putNull("recipeLimit").put("llmBudgetUsd", 10));
+        String householdId = household.path("householdId").asString();
+        JsonNode enrollment = admin("POST", "/v1/admin/enrollments", JSON.createObjectNode()
+                .put("userName", "regression-" + UUID.randomUUID().toString().substring(0, 8))
+                .put("deviceName", "regression runner").put("householdId", householdId));
+        deviceAuth = "Bearer " + enrollment.path("token").asString();
+
+        for (Case c : cases) {
+            upload(c);
+        }
+        waitForAll(cases, Duration.ofMinutes(Long.parseLong(env("REGRESSION_TIMEOUT_MINUTES", "15"))));
+        for (Case c : cases) {
+            collect(c);
+            c.failures.addAll(check(c));
+        }
+        JsonNode baseline = Files.exists(BASELINE) ? JSON.readTree(BASELINE.toFile()) : JSON.createObjectNode();
+        for (Case c : cases) {
+            c.differences.addAll(compare(c, baseline.path(c.id)));
+        }
+        writeReport(cases, householdId);
+
+        List<String> failed = cases.stream().filter(c -> !c.failures.isEmpty())
+                .map(c -> c.id + ": " + String.join("; ", c.failures)).toList();
+        if (failed.isEmpty()) {
+            admin("DELETE", "/v1/admin/households/" + householdId, null);
+        }
+        assertThat(failed).as("failed regression cases (household " + householdId + " kept)").isEmpty();
+    }
+
+    // --- cases ---
+
+    static final class Case {
+        final String id;
+        final Path dir;
+        final JsonNode expect;
+        final UUID captureId = UUID.randomUUID();
+        JsonNode capture;
+        JsonNode recipe;
+        JsonNode stats;
+        String lastStep;
+        double costUsd;
+        final List<String> failures = new ArrayList<>();
+        final List<String> differences = new ArrayList<>();
+
+        Case(String id, Path dir, JsonNode expect) {
+            this.id = id;
+            this.dir = dir;
+            this.expect = expect;
+        }
+    }
+
+    private static List<Case> loadCases() throws IOException {
+        String filter = env("REGRESSION_CASES", "");
+        List<String> only = filter.isBlank() ? List.of() : List.of(filter.split("\\s*,\\s*"));
+        try (Stream<Path> dirs = Files.list(CASES)) {
+            List<Case> cases = new ArrayList<>();
+            for (Path dir : dirs.filter(Files::isDirectory).sorted().toList()) {
+                String id = dir.getFileName().toString();
+                if (only.isEmpty() || only.contains(id)) {
+                    cases.add(new Case(id, dir, JSON.readTree(dir.resolve("expect.json").toFile())));
+                }
+            }
+            return cases;
+        }
+    }
+
+    private void upload(Case c) throws IOException, InterruptedException {
+        ObjectNode capture = (ObjectNode) JSON.readTree(c.dir.resolve("capture.json").toFile());
+        capture.put("captureId", c.captureId.toString());
+        capture.put("capturedAt", Instant.now().truncatedTo(ChronoUnit.SECONDS).toString());
+        String boundary = "regression-" + UUID.randomUUID();
+        ByteArrayOutputStream body = new ByteArrayOutputStream();
+        part(body, boundary, "capture", null, "application/json", JSON.writeValueAsBytes(capture));
+        for (JsonNode attachment : capture.path("attachments")) {
+            String name = attachment.path("name").asString();
+            part(body, boundary, name, name, attachment.path("mimeType").asString("application/octet-stream"),
+                    Files.readAllBytes(c.dir.resolve("attachments").resolve(name)));
+        }
+        body.write(("--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(base + "/v1/captures/" + c.captureId))
+                .timeout(Duration.ofMinutes(2)).header("Authorization", deviceAuth)
+                .header("Content-Type", "multipart/form-data; boundary=" + boundary)
+                .PUT(HttpRequest.BodyPublishers.ofByteArray(body.toByteArray()));
+        String translateTo = c.expect.path("translateTo").asString("");
+        if (!translateTo.isBlank()) {
+            request.header("Translate-To", translateTo);
+        }
+        HttpResponse<String> response = http.send(request.build(), HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() != 201 && response.statusCode() != 200) {
+            c.failures.add("upload: HTTP " + response.statusCode() + " " + response.body());
+        }
+    }
+
+    private static void part(ByteArrayOutputStream body, String boundary, String name, String fileName, String type,
+            byte[] content) throws IOException {
+        String header = "--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + name + "\""
+                + (fileName == null ? "" : "; filename=\"" + fileName + "\"") + "\r\nContent-Type: " + type
+                + "\r\n\r\n";
+        body.write(header.getBytes(StandardCharsets.UTF_8));
+        body.write(content);
+        body.write("\r\n".getBytes(StandardCharsets.UTF_8));
+    }
+
+    private void waitForAll(List<Case> cases, Duration timeout) throws IOException, InterruptedException {
+        Instant deadline = Instant.now().plus(timeout);
+        while (true) {
+            boolean pending = false;
+            for (Case c : cases) {
+                if (!c.failures.isEmpty() && c.capture == null) {
+                    continue; // upload failed
+                }
+                c.capture = device("GET", "/v1/captures/" + c.captureId);
+                String status = c.capture.path("status").asString();
+                pending |= status.equals("accepted") || status.equals("processing");
+            }
+            if (!pending) {
+                return;
+            }
+            if (Instant.now().isAfter(deadline)) {
+                cases.stream().filter(c -> c.capture != null
+                                && List.of("accepted", "processing").contains(c.capture.path("status").asString()))
+                        .forEach(c -> c.failures.add("still " + c.capture.path("status").asString() + " after "
+                                + timeout.toMinutes() + " min"));
+                return;
+            }
+            Thread.sleep(5000);
+        }
+    }
+
+    private void collect(Case c) throws IOException, InterruptedException {
+        if (c.capture == null) {
+            return;
+        }
+        JsonNode recipes = c.capture.path("recipes");
+        if (recipes.isArray() && !recipes.isEmpty()) {
+            String recipeId = recipes.get(0).path("recipeId").asString();
+            c.recipe = device("GET", "/v1/recipes/" + recipeId);
+            c.stats = device("GET", "/v1/recipes/" + recipeId + "/extraction-stats");
+            c.costUsd = c.stats.path("totals").path("costUsd").asDouble(0);
+            for (JsonNode run : c.stats.path("runs")) {
+                String step = run.path("step").asString();
+                if (run.path("captureId").asString().equals(c.captureId.toString()) && STEPS.contains(step)
+                        && run.path("applied").asBoolean(false)) {
+                    c.lastStep = step;
+                }
+            }
+        }
+    }
+
+    // --- expectations ---
+
+    static List<String> check(Case c) {
+        List<String> failures = new ArrayList<>();
+        JsonNode e = c.expect;
+        JsonNode view = c.capture;
+        if (view == null) {
+            return failures;
+        }
+        String status = view.path("status").asString();
+        String reason = view.path("reason").asString("");
+        String outcome = e.path("outcome").asString("recipe");
+        switch (outcome) {
+            case "recipe" -> {
+                if (!status.equals("done") || c.recipe == null) {
+                    failures.add("expected a recipe, got " + status + (reason.isBlank() ? "" : " " + reason));
+                }
+            }
+            case "no_recipe" -> {
+                if (!reason.equals("AWAITING_EXTRACTION")) {
+                    failures.add("expected no recipe (AWAITING_EXTRACTION), got " + status + " " + reason);
+                }
+                String expectedReason = e.path("noRecipeReason").asString("");
+                if (!expectedReason.isBlank() && !expectedReason.equals(view.path("noRecipeReason").asString(""))) {
+                    failures.add("noRecipeReason " + expectedReason + " expected, got "
+                            + view.path("noRecipeReason").asString("none"));
+                }
+            }
+            case "needs_decision" -> {
+                if (!status.equals("needs_decision")) {
+                    failures.add("expected needs_decision, got " + status);
+                }
+            }
+            default -> failures.add("unknown outcome in expect.json: " + outcome);
+        }
+        JsonNode candidate = view.path("candidates").path(0);
+        String title = c.recipe != null ? c.recipe.path("recipe").path("title").asString("")
+                : candidate.path("title").asString("");
+        JsonNode lastStep = e.path("lastStep");
+        if (!lastStep.isMissingNode() && outcome.equals("recipe")) {
+            String actual = c.lastStep;
+            if (lastStep.has("equals") && !lastStep.path("equals").asString().equals(actual)) {
+                failures.add("last step " + lastStep.path("equals").asString() + " expected, got " + actual);
+            }
+            if (lastStep.has("max") && (actual == null
+                    || STEPS.indexOf(actual) > STEPS.indexOf(lastStep.path("max").asString()))) {
+                failures.add("last step at most " + lastStep.path("max").asString() + " expected, got " + actual);
+            }
+        }
+        JsonNode words = e.path("title").path("containsAny");
+        if (words.isArray() && !words.isEmpty()) {
+            String lower = title.toLowerCase(Locale.ROOT);
+            boolean found = false;
+            for (JsonNode word : words) {
+                found |= lower.contains(word.asString().toLowerCase(Locale.ROOT));
+            }
+            if (!found) {
+                failures.add("title \"" + title + "\" contains none of " + words);
+            }
+        }
+        range(failures, "ingredients", e.path("ingredients"), candidate.path("ingredientCount"));
+        range(failures, "steps", e.path("steps"), candidate.path("stepCount"));
+        if (e.has("needsReview") && candidate.has("needsReview")
+                && e.path("needsReview").asBoolean() != candidate.path("needsReview").asBoolean()) {
+            failures.add("needsReview " + e.path("needsReview").asBoolean() + " expected");
+        }
+        if (c.recipe != null) {
+            if (e.has("photo") && e.path("photo").asBoolean() == c.recipe.path("thumbnailBlob").isNull()) {
+                failures.add(e.path("photo").asBoolean() ? "photo expected, none" : "no photo expected, got one");
+            }
+            if (e.has("language")) {
+                String language = c.recipe.path("recipe").path("language").asString("");
+                if (!e.path("language").asString().equals(language)) {
+                    failures.add("language " + e.path("language").asString() + " expected, got " + language);
+                }
+            }
+            int tags = c.recipe.path("tags").size();
+            if (e.path("tags").has("min") && tags < e.path("tags").path("min").asInt()) {
+                failures.add("at least " + e.path("tags").path("min").asInt() + " tags expected, got " + tags);
+            }
+        }
+        if (e.has("maxCostUsd") && c.costUsd > e.path("maxCostUsd").asDouble()) {
+            failures.add(String.format(Locale.ROOT, "cost $%.4f over $%.4f", c.costUsd, e.path("maxCostUsd").asDouble()));
+        }
+        return failures;
+    }
+
+    private static void range(List<String> failures, String what, JsonNode expected, JsonNode actual) {
+        if (expected.isMissingNode()) {
+            return;
+        }
+        if (actual.isMissingNode() || actual.isNull()) {
+            failures.add(what + ": no candidate");
+            return;
+        }
+        int value = actual.asInt();
+        if (expected.has("min") && value < expected.path("min").asInt()
+                || expected.has("max") && value > expected.path("max").asInt()) {
+            failures.add(what + " " + value + " outside " + expected.path("min").asString("…") + "–"
+                    + expected.path("max").asString("…"));
+        }
+    }
+
+    // --- report ---
+
+    private static Map<String, Object> summary(Case c) {
+        Map<String, Object> s = new LinkedHashMap<>();
+        JsonNode view = c.capture == null ? JSON.createObjectNode() : c.capture;
+        JsonNode candidate = view.path("candidates").path(0);
+        s.put("status", view.path("status").asString(""));
+        s.put("reason", view.path("reason").asString(""));
+        s.put("noRecipeReason", view.path("noRecipeReason").asString(""));
+        s.put("title", c.recipe != null ? c.recipe.path("recipe").path("title").asString("")
+                : candidate.path("title").asString(""));
+        s.put("ingredients", candidate.path("ingredientCount").asInt(0));
+        s.put("steps", candidate.path("stepCount").asInt(0));
+        s.put("lastStep", c.lastStep == null ? "" : c.lastStep);
+        s.put("tags", c.recipe == null ? List.of() : JSON.convertValue(c.recipe.path("tags"), List.class));
+        s.put("costUsd", c.costUsd);
+        return s;
+    }
+
+    static List<String> compare(Case c, JsonNode before) {
+        List<String> differences = new ArrayList<>();
+        if (before.isMissingNode() || before.isEmpty()) {
+            return differences;
+        }
+        Map<String, Object> now = summary(c);
+        for (String key : List.of("status", "reason", "noRecipeReason", "title", "ingredients", "steps", "lastStep")) {
+            String was = before.path(key).asString("");
+            String is = String.valueOf(now.get(key));
+            if (!was.equals(is)) {
+                differences.add(key + ": " + was + " → " + is);
+            }
+        }
+        double cost = before.path("costUsd").asDouble(0);
+        if (cost > 0 && c.costUsd > 2 * cost) {
+            differences.add(String.format(Locale.ROOT, "cost $%.4f → $%.4f", cost, c.costUsd));
+        }
+        return differences;
+    }
+
+    private static void writeReport(List<Case> cases, String householdId) throws IOException {
+        Files.createDirectories(OUT);
+        ObjectNode result = JSON.createObjectNode();
+        StringBuilder md = new StringBuilder("## Stage regression\n\n| Case | Result | Outcome | Step | Ingr. / steps "
+                + "| Cost | Failures and differences |\n|---|---|---|---|---|---|---|\n");
+        double total = 0;
+        int passed = 0;
+        for (Case c : cases) {
+            Map<String, Object> s = summary(c);
+            result.set(c.id, JSON.valueToTree(s));
+            total += c.costUsd;
+            boolean ok = c.failures.isEmpty();
+            passed += ok ? 1 : 0;
+            List<String> notes = new ArrayList<>(c.failures);
+            c.differences.forEach(d -> notes.add("_" + d + "_"));
+            md.append("| ").append(c.id).append(" | ").append(ok ? "✅" : "❌").append(" | ")
+                    .append(s.get("status")).append(s.get("reason").toString().isBlank() ? "" : " " + s.get("reason"))
+                    .append(" | ").append(s.get("lastStep")).append(" | ").append(s.get("ingredients")).append(" / ")
+                    .append(s.get("steps")).append(" | ").append(String.format(Locale.ROOT, "$%.4f", c.costUsd))
+                    .append(" | ").append(String.join("<br>", notes).replace("|", "\\|")).append(" |\n");
+        }
+        md.append(String.format(Locale.ROOT, "%n%d of %d passed, cost $%.4f. Household %s%s.%n", passed,
+                cases.size(), total, householdId, passed == cases.size() ? " deleted" : " kept for analysis"));
+        md.append("\nItalic: differences to `regression/baseline.json` (reported only). New baseline: copy "
+                + "`result.json` of an approved run to `regression/baseline.json`.\n");
+        Files.writeString(OUT.resolve("report.md"), md);
+        JSON.writerWithDefaultPrettyPrinter().writeValue(OUT.resolve("result.json").toFile(), result);
+        String summaryFile = System.getenv("GITHUB_STEP_SUMMARY");
+        if (summaryFile != null && !summaryFile.isBlank()) {
+            Files.writeString(Path.of(summaryFile), md, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+        }
+        System.out.println(md);
+    }
+
+    // --- HTTP ---
+
+    /** Deletes regression households of earlier runs (kept after a red run). */
+    private void deleteOldHouseholds() throws IOException, InterruptedException {
+        JsonNode households = admin("GET", "/v1/admin/households", null);
+        for (JsonNode h : households) {
+            if (h.path("name").asString("").startsWith(HOUSEHOLD_PREFIX) && h.path("deletedAt").isNull()) {
+                admin("DELETE", "/v1/admin/households/" + h.path("householdId").asString(), null);
+            }
+        }
+    }
+
+    private JsonNode admin(String method, String path, ObjectNode body) throws IOException, InterruptedException {
+        return call(method, path, body, adminAuth);
+    }
+
+    private JsonNode device(String method, String path) throws IOException, InterruptedException {
+        return call(method, path, null, deviceAuth);
+    }
+
+    private JsonNode call(String method, String path, ObjectNode body, String auth)
+            throws IOException, InterruptedException {
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(base + path)).timeout(Duration.ofSeconds(60))
+                .header("Authorization", auth).header("Accept", "application/json");
+        if (body != null) {
+            request.header("Content-Type", "application/json")
+                    .method(method, HttpRequest.BodyPublishers.ofByteArray(JSON.writeValueAsBytes(body)));
+        } else {
+            request.method(method, HttpRequest.BodyPublishers.noBody());
+        }
+        HttpResponse<String> response = http.send(request.build(), HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() >= 300) {
+            throw new IllegalStateException(method + " " + path + ": HTTP " + response.statusCode() + " "
+                    + response.body());
+        }
+        return response.body().isBlank() ? JSON.createObjectNode() : JSON.readTree(response.body());
+    }
+
+    private static String env(String name, String fallback) {
+        String value = System.getenv(name);
+        if (value == null || value.isBlank()) {
+            if (fallback == null) {
+                throw new IllegalStateException(name + " is not set");
+            }
+            return fallback;
+        }
+        return value;
+    }
+}

@@ -1,0 +1,10 @@
+{
+  "description": "Web page with JSON-LD read completely on the phone: the heuristic step is enough, no LLM extraction.",
+  "outcome": "recipe",
+  "lastStep": {"equals": "heuristic"},
+  "title": {"containsAny": ["szarlotka"]},
+  "ingredients": {"min": 6, "max": 6},
+  "steps": {"min": 3, "max": 3},
+  "language": "pl",
+  "tags": {"min": 1}
+}

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Waits until the app answers inside the compose network (401 from /v1/health without a token means it is up).
+# Waits until the app of the stack in this directory answers (401 from /v1/health without a token means it is up).
+# Asks the app container itself (the image has curl), so it works for production and stage alike.
 set -uo pipefail
 cd "$(dirname "$0")"
 for _ in $(seq 1 30); do
-    code=$(docker compose exec -T caddy sh -c \
-        "wget -qO- --server-response http://app:8080/v1/health 2>&1 | grep -oE 'HTTP/[0-9.]+ [0-9]{3}' | tail -1 | cut -d' ' -f2")
+    code=$(docker compose exec -T app curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/v1/health)
     if [[ "$code" == "401" ]]; then
         echo "app is up"
         exit 0

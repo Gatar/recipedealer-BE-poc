@@ -1,5 +1,8 @@
 name: CI
 
+# Push to main: build, test, deploy to STAGE, then the regression corpus runs on stage. Production is never deployed
+# from here: the user promotes a commit with a green regression by hand (promote.yml).
+
 on:
   push:
     branches: [main]
@@ -23,73 +26,80 @@ jobs:
         # update fails when any of the runner's third-party repositories does (packages.microsoft.com answered 403
         # on 2026-11-27); the Ubuntu lists are refreshed anyway, and a real problem fails the install
         run: (sudo apt-get update || true) && sudo apt-get install -y --no-install-recommends webp
-      # A broken Caddyfile would stop the whole server when the deploy recreates the Caddy container.
+      # A broken Caddyfile would stop both stacks when the promotion reloads Caddy.
       - name: Validate Caddyfile
-        run: docker run --rm -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2.11.7 caddy validate --config /etc/caddy/Caddyfile
+        run: docker run --rm -v "$PWD/deploy/edge/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2.11.7 caddy validate --config /etc/caddy/Caddyfile
       - name: Build and test (Testcontainers with PostgreSQL)
         run: ./mvnw -B verify
+      # promote.yml deploys exactly this JAR to production, so it is kept long enough for a later promotion
       - uses: actions/upload-artifact@v7
         with:
           name: recipedealer-jar
           path: target/recipedealer.jar
-          retention-days: 7
+          retention-days: 30
 
-  deploy:
+  deploy-stage:
     needs: build
     if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     concurrency:
-      group: deploy-production
+      group: deploy-stage
       cancel-in-progress: false
     env:
-      SSH_HOST: ${{ secrets.SSH_HOST }}
-      SSH_USER: ${{ secrets.SSH_USER || 'root' }}
-      APP_DIR: /srv/recipedealer/app
+      APP_DIR: /srv/recipedealer-stage/app
     steps:
-      # A deployment that cannot run fails the pipeline instead of passing silently.
-      - name: Check deploy configuration
-        env:
-          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
-        run: |
-          if [ -z "$SSH_HOST" ] || [ -z "$SSH_PRIVATE_KEY" ]; then
-            echo "::error::Cannot deploy: set the SSH_HOST and SSH_PRIVATE_KEY Actions secrets."
-            exit 1
-          fi
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           name: recipedealer-jar
           path: target
-      - name: Configure SSH
-        env:
-          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
-          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+      - uses: ./.github/actions/ssh-server
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          user: ${{ secrets.SSH_USER || 'root' }}
+          private-key: ${{ secrets.SSH_PRIVATE_KEY }}
+          known-hosts: ${{ secrets.SSH_KNOWN_HOSTS }}
+      - name: Check the stage configuration on the server
         run: |
-          install -m 700 -d ~/.ssh
-          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_deploy
-          chmod 600 ~/.ssh/id_deploy
-          if [ -n "$SSH_KNOWN_HOSTS" ]; then
-            printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
-          else
-            ssh-keyscan -T 15 "$SSH_HOST" > ~/.ssh/known_hosts
-          fi
-          printf 'Host server\n  HostName %s\n  User %s\n  IdentityFile ~/.ssh/id_deploy\n  IdentitiesOnly yes\n' \
-            "$SSH_HOST" "$SSH_USER" > ~/.ssh/config
-      - name: Copy JAR and deployment files
+          ssh server "test -f $APP_DIR/.env" || {
+            echo "::error::$APP_DIR/.env is missing (copy env.stage.example and fill in the secrets)."
+            exit 1
+          }
+      - name: Copy JAR and stack files
         run: |
-          ssh server "mkdir -p $APP_DIR"
-          scp target/recipedealer.jar Dockerfile compose.yaml Caddyfile deploy/backup.sh deploy/restore.sh \
-            deploy/wait-healthy.sh deploy/recipedealer-backup.cron \
+          scp target/recipedealer.jar Dockerfile compose.yaml compose.stage.yaml deploy/wait-healthy.sh \
             server:$APP_DIR/
-          # emptied, not recreated: Caddy's bind mount would keep showing a replaced directory
-          ssh server "mkdir -p $APP_DIR/www && find $APP_DIR/www -mindepth 1 -delete"
-          scp -r www/* server:$APP_DIR/www/
-      - name: Build image and restart
+      - name: Build image and restart stage
         run: |
-          ssh server "cd $APP_DIR && chmod +x backup.sh restore.sh wait-healthy.sh \
-            && install -d -o 10001 -g 10001 /srv/recipedealer/backups \
-            && install -m 644 recipedealer-backup.cron /etc/cron.d/recipedealer-backup \
-            && docker compose up -d --build --remove-orphans && docker image prune -f \
-            && docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile"
-      - name: Wait until the app answers
+          ssh server "cd $APP_DIR && chmod +x wait-healthy.sh \
+            && docker compose up -d --build --remove-orphans && docker image prune -f"
+      - name: Wait until the stage app answers
         run: ssh server "$APP_DIR/wait-healthy.sh"
+
+  regression:
+    needs: deploy-stage
+    runs-on: ubuntu-24.04
+    # a newer push replaces a running regression; promotion needs a finished green one for its commit
+    concurrency:
+      group: regression
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      - name: Regression corpus on stage
+        env:
+          REGRESSION_URL: https://stage.recipedealer.com
+          REGRESSION_ADMIN_USER: ${{ secrets.STAGE_ADMIN_USERNAME }}
+          REGRESSION_ADMIN_PASSWORD: ${{ secrets.STAGE_ADMIN_PASSWORD }}
+          REGRESSION_LABEL: ${{ github.sha }}
+        run: ./mvnw -B test -Dtest=StageRegressionTest -Dsurefire.failIfNoSpecifiedTests=false
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: regression-report
+          path: target/regression/
+          retention-days: 30

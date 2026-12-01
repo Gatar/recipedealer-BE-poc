@@ -1,0 +1,26 @@
+# Caddy in front of both stacks (/srv/edge on the VPS). Deployed only with production (promote.yml), so a stage
+# deploy never changes how production is served. Certificates stay in /srv/edge/caddy (moved from
+# /srv/recipedealer/caddy on 2026-12-01).
+name: edge
+
+services:
+  caddy:
+    image: caddy:2.11.7
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # production website (www/ in the repository); the deploy replaces its content in place, keeping the directory
+      - /srv/recipedealer/app/www:/srv/www:ro
+      - /srv/edge/caddy/data:/data
+      - /srv/edge/caddy/config:/config
+    networks:
+      - edge
+
+networks:
+  # created once on the server: docker network create edge
+  edge:
+    external: true

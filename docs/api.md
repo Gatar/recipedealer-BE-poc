@@ -90,7 +90,8 @@ A recipe whose thumbnail arrives later comes again in the sync feed.
   "recipes": [{"recipeId": "…", "title": "…"}],
   "candidates": [{"index": 0, "title": "…", "ingredientCount": 9, "stepCount": 5, "needsReview": false,
                   "urls": ["https://…"], "resolution": "NEW | UPDATE", "targetRecipeId": "…"}],
-  "receivedAt": "…", "capturedAt": "…", "sourceType": "…", "sourceUrl": "…", "title": "…"
+  "receivedAt": "…", "capturedAt": "…", "sourceType": "…", "sourceUrl": "…", "title": "…",
+  "noRecipeReason": "only_title | elsewhere | incomplete | not_food", "noRecipeLink": "https://…"
 }
 ```
 
@@ -98,7 +99,11 @@ A recipe whose thumbnail arrives later comes again in the sync feed.
 - `candidates`: the extracted recipes. `resolution` and `targetRecipeId` are *omitted when empty* (no decision yet).
 - `reason`:
   - `AWAITING_EXTRACTION`: no step could read a recipe (no ingredients or steps). The server does not try again by
-    itself: force extraction again, or delete the capture if it is not a recipe.
+    itself: force extraction again, or delete the capture if it is not a recipe. When Claude judged the source,
+    `noRecipeReason` says why (*omitted otherwise*): `only_title` (nothing but a dish's name, hashtags, greetings),
+    `elsewhere` (the source points to the recipe somewhere else; `noRecipeLink` is that address when it gives one),
+    `incomplete` (a dish or its ingredients are named, but amounts and the way of preparing are missing; typical of
+    social video posts that only advertise a dish), `not_food`.
   - `PROCESSING_FAILED`: processing failed after its retries.
   - `LLM_UNAVAILABLE`: automatic extraction could not run (the server's Claude API key is missing or invalid, or the
     account has no credit). Not retried; force extraction again once it is fixed.
@@ -991,9 +996,9 @@ never applied, they never change the capture's state, and later decisions and re
 {"captureIds": ["…"], "steps": ["haiku", "sonnet"]}
 ```
 
-`steps` may also name a step with the draft prompt, `haiku:p6` / `sonnet:p6` (the next prompt version, tried on
-real captures before it replaces the current one). Without a recipe its run's `validationErrors` also hold
-`no_recipe:<reason>` (`only_title`, `elsewhere`, `incomplete`, `not_food`) and `no_recipe_link:<url>`.
+While a next prompt version is being tried, `steps` may also name it, e.g. `haiku:p7` (none at the moment; p6 was
+compared as `haiku:p6` before it became the current prompt on 2026-12-01). Without a recipe a run's
+`validationErrors` also hold `no_recipe:<reason>` and `no_recipe_link:<url>`.
 
 - **202** `{"queued": [{"captureId": "…", "step": "haiku", "jobId": "…"}]}`; the runs follow within seconds.
 - **400** `invalid_request`: empty lists, more than 200 captures, or an unknown step.

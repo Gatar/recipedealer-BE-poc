@@ -522,24 +522,20 @@ class LlmExtractionTest {
     }
 
     @Test
-    void comparisonWithTheDraftPromptSendsItAndRecordsTheReasonForNoRecipe() {
-        UUID captureId = processNew(capture("szkic-promptu", c -> { }));
-        claude.willAnswer(HAIKU, new ClaudeClient.Response("""
-                {"recipeFound": false, "noRecipe": {"reason": "incomplete", "link": null}}""",
-                new LlmUsage(HAIKU, "end_turn", 100, 0, 0, 10, 50), null));
+    void withoutARecipeTheCaptureSaysWhyAndWhereTheRecipeIs() {
+        var noRecipe = new ClaudeClient.Response("""
+                {"recipeFound": false, "noRecipe": {"reason": "elsewhere", "link": "https://youtu.be/z_Oo9VzdVlc"}}""",
+                new LlmUsage(HAIKU, "end_turn", 100, 0, 0, 10, 50), null);
+        claude.willAnswer(HAIKU, noRecipe);
+        claude.willAnswer(SONNET, new ClaudeClient.Response(noRecipe.text(), new LlmUsage(SONNET, "end_turn", 100, 0, 0, 10, 50), null));
 
-        var queued = admin(mvc.post().uri("/v1/admin/llm-comparisons").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"captureIds\": [\"" + captureId + "\"], \"steps\": [\"haiku:p6\"]}"));
-        assertThat(queued).hasStatus(202);
-        worker.drain();
+        UUID captureId = processNew(capture("bez-przepisu", LlmExtractionTest::empty));
 
-        var request = claude.requests.getLast();
-        assertThat(request.systemPrompt()).isEqualTo(RecipePrompt.DRAFT_SYSTEM_PROMPT);
-        assertThat(((ClaudeClient.Text) request.parts().getLast()).text()).contains("Source kind: ");
-        String report = TestAuth.body(admin(mvc.get().uri("/v1/admin/llm-comparisons?captureIds={id}", captureId)));
-        assertThat(JsonPath.<List<String>>read(report, "$[0].runs[1].run.validationErrors"))
-                .contains("no_recipe_found", "no_recipe:incomplete");
-        assertThat(JsonPath.<String>read(report, "$[0].runs[1].run.step")).isEqualTo("haiku:p6");
+        assertThat(((ClaudeClient.Text) claude.requests.getFirst().parts().getLast()).text()).contains("Source kind: ");
+        String view = status(captureId);
+        assertThat(JsonPath.<String>read(view, "$.reason")).isEqualTo("AWAITING_EXTRACTION");
+        assertThat(JsonPath.<String>read(view, "$.noRecipeReason")).isEqualTo("elsewhere");
+        assertThat(JsonPath.<String>read(view, "$.noRecipeLink")).isEqualTo("https://youtu.be/z_Oo9VzdVlc");
     }
 
     @Test

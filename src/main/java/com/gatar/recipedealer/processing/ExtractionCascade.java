@@ -25,7 +25,7 @@ public class ExtractionCascade {
 
     private final PassthroughExtractor heuristic;
     private final List<ClaudeExtractor> llmSteps = new ArrayList<>();
-    /** The same models with the draft prompt, for comparison runs only ({@code haiku:p6}). */
+    /** The same models with the draft prompt, for comparison runs only ({@code haiku:p7}); none without a draft. */
     private final List<ClaudeExtractor> draftSteps = new ArrayList<>();
     private final LlmInputBuilder inputs;
 
@@ -36,7 +36,9 @@ public class ExtractionCascade {
         if (properties.enabled()) {
             properties.steps().forEach(step -> {
                 llmSteps.add(new ClaudeExtractor(step, client, inputs, photos));
-                draftSteps.add(new ClaudeExtractor(step, RecipePrompt.DRAFT, client, inputs, photos));
+                if (RecipePrompt.DRAFT != null) {
+                    draftSteps.add(new ClaudeExtractor(step, RecipePrompt.DRAFT, client, inputs, photos));
+                }
             });
         }
     }
@@ -57,7 +59,7 @@ public class ExtractionCascade {
     }
 
     private static String draftName(ClaudeExtractor extractor) {
-        return extractor.step().name() + ":" + RecipePrompt.DRAFT.version();
+        return extractor.step().name() + ":" + extractor.promptVersion();
     }
 
     public String firstLlmStep() {

@@ -14,7 +14,7 @@ import tools.jackson.databind.node.JsonNodeFactory;
 
 /**
  * One LLM step of the cascade: one model and a prompt version ({@link RecipePrompt#CURRENT}; comparison steps such as
- * {@code haiku:p6} use {@link RecipePrompt#DRAFT}). The version names the model and the prompt version.
+ * {@code haiku:p7} use {@link RecipePrompt#DRAFT}). The version names the model and the prompt version.
  */
 public class ClaudeExtractor implements RecipeExtractor {
 
@@ -41,6 +41,10 @@ public class ClaudeExtractor implements RecipeExtractor {
 
     public LlmProperties.Step step() {
         return step;
+    }
+
+    public String promptVersion() {
+        return prompt.version();
     }
 
     @Override

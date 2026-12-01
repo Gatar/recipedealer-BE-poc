@@ -19,13 +19,16 @@ import tools.jackson.databind.node.ObjectNode;
  */
 public final class RecipePrompt {
 
-    public static final String VERSION = "p5";
+    public static final String VERSION = "p6";
 
     /** Provenance stage of every field the model produced; a weak stage in {@code ReviewPolicy}. */
     public static final String STAGE = "llm";
 
-    /** Byte-identical across requests: it is the cached prefix (with {@code cache_control} on it). */
-    public static final String SYSTEM_PROMPT = """
+    /** Reasons for {@code recipeFound: false} (rule 13); "none" when there is a recipe. */
+    public static final List<String> NO_RECIPE_REASONS = List.of("none", "only_title", "elsewhere", "incomplete", "not_food");
+
+    /** The general rules (p5 until 2026-12-01); {@link #SYSTEM_PROMPT} changes rules 12 and 13 and adds source kinds. */
+    private static final String GENERAL_RULES = """
             You extract cooking recipes for a private household recipe collection. The input is what a family member \
             saved on their phone: photos of cookbook pages or handwritten recipe cards, screenshots, PDF documents, \
             and text that the phone already read from them (OCR, PDF text, the readable text of a web page). Return \
@@ -74,14 +77,12 @@ public final class RecipePrompt {
             numbers to 0.""";
 
     /**
-     * Draft of the next prompt (user, 2026-12-01), only for comparison steps ({@code haiku:p6}) until it replaces
-     * {@link #SYSTEM_PROMPT}: source-specific rules (social videos often only advertise a dish; AI chats hold drafts
-     * before the final recipe) and a reason when there is no recipe. The input names the source kind
-     * ({@link LlmInputBuilder#sourceKind}).
+     * Byte-identical across requests: it is the cached prefix (with {@code cache_control} on it). p6 (user,
+     * 2026-12-01; compared with p5 on 18 real captures): source-specific rules (social videos often only advertise a
+     * dish; AI chats hold drafts before the final recipe) and a reason when there is no recipe. The input names the
+     * source kind ({@link LlmInputBuilder#sourceKind}).
      */
-    public static final String DRAFT_VERSION = "p6";
-
-    public static final String DRAFT_SYSTEM_PROMPT = SYSTEM_PROMPT
+    public static final String SYSTEM_PROMPT = GENERAL_RULES
             .replace("""
                     12. When the source contains several recipes, extract the main one: the one the source is about, or the \
                     first complete one.""", """
@@ -184,26 +185,13 @@ public final class RecipePrompt {
         dishPhoto.put("right", integer);
         dishPhoto.put("bottom", integer);
         properties.put("dishPhoto", object(dishPhoto));
-
-        Map<String, Object> schema = new LinkedHashMap<>(object(properties));
-        schema.put("$defs", Map.of("group", group));
-        return schema;
-    }
-
-    /** Reasons for {@code recipeFound: false} in {@link #DRAFT_SYSTEM_PROMPT}; "none" when there is a recipe. */
-    public static final List<String> NO_RECIPE_REASONS = List.of("none", "only_title", "elsewhere", "incomplete", "not_food");
-
-    /** {@link #schema()} plus {@code noRecipe} (reason and link). */
-    public static Map<String, Object> draftSchema() {
-        Map<String, Object> schema = new LinkedHashMap<>(schema());
-        @SuppressWarnings("unchecked")
-        Map<String, Object> properties = new LinkedHashMap<>((Map<String, Object>) schema.get("properties"));
         Map<String, Object> noRecipe = new LinkedHashMap<>();
         noRecipe.put("reason", Map.of("type", "string", "enum", NO_RECIPE_REASONS));
         noRecipe.put("link", Map.of("type", List.of("string", "null")));
         properties.put("noRecipe", object(noRecipe));
-        schema.put("properties", properties);
-        schema.put("required", List.copyOf(properties.keySet()));
+
+        Map<String, Object> schema = new LinkedHashMap<>(object(properties));
+        schema.put("$defs", Map.of("group", group));
         return schema;
     }
 
@@ -211,8 +199,13 @@ public final class RecipePrompt {
     public record Variant(String version, String systemPrompt, Map<String, Object> schema, boolean sourceKind) {
     }
 
-    public static final Variant CURRENT = new Variant(VERSION, SYSTEM_PROMPT, schema(), false);
-    public static final Variant DRAFT = new Variant(DRAFT_VERSION, DRAFT_SYSTEM_PROMPT, draftSchema(), true);
+    public static final Variant CURRENT = new Variant(VERSION, SYSTEM_PROMPT, schema(), true);
+
+    /**
+     * The next prompt version while it is compared on real captures (comparison steps such as {@code haiku:p7}),
+     * null when there is none.
+     */
+    public static final Variant DRAFT = null;
 
     /** Output schema of {@link #DISH_PHOTO_PROMPT}. */
     public static Map<String, Object> dishPhotoSchema() {

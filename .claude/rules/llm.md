@@ -40,18 +40,22 @@ paths:
   to Jackson 3. SDK 3.x sends the key as `Authorization: Bearer`.
 - Input text also carries the phone's own recipe fields (`LlmInputBuilder.phoneRecipe`, 2026-11-03): Readability
   leaves the recipe card out on some sites (allrecipes: no steps in `readableText`), so a re-read found nothing.
-- Request: static English system prompt (`RecipePrompt.SYSTEM_PROMPT`, version `p5` in the extractor version) with
+- Request: static English system prompt (`RecipePrompt.SYSTEM_PROMPT`, version `p6` in the extractor version) with
   `cache_control` ephemeral on it, no top-level caching; structured output schema (internal, from `$defs/recipe`,
   no `images`, plus `recipeFound` and `dishPhoto`); effort `medium` for both models, thinking left at the model
   default; max_tokens 16000. Input: attachments (images, PDFs base64) then the phone's text (`raw.text`, `pdfText`,
   `ocr.text`, `web.readableText`). Images > 2000 px are downscaled, tall screenshots cut into 2000 px tiles; a PDF
   that does not fit into one request (~23 MiB) is left out (no Files API).
 - LLM output has provenance stage `llm`, a weak stage in `ReviewPolicy`: every LLM result `needsReview`.
-- Prompt versions: `RecipePrompt.CURRENT` (p5) runs the cascade; `RecipePrompt.DRAFT` (p6, 2026-12-01) only in
-  comparison steps `haiku:p6` / `sonnet:p6` until it is compared on real captures and switched. p6 (user's request):
-  the input names the source kind (`LlmInputBuilder.sourceKind`: social video, AI chat, web page, …); social videos
-  must really hold a recipe (adverts listing products are `incomplete`), AI chats give the last complete version, not
-  the first; `noRecipe.reason` (`only_title | elsewhere | incomplete | not_food`) + `link` for a proper message.
+- Prompt p6 (current since 2026-12-01, `RecipePrompt.CURRENT`; compared with p5 on 18 real captures as
+  `haiku:p6`): the input names the source kind (`LlmInputBuilder.sourceKind`: social video, AI chat, web page, …);
+  rules per kind (user's request): a social video must really hold a recipe (an advert listing products is
+  `incomplete`, "most people save a post from its title and picture"), an AI chat gives the last complete version
+  plus the later additions and changes, never mixed drafts. Without a recipe the model returns `noRecipe.reason`
+  (`only_title | elsewhere | incomplete | not_food`) and `link`; `ClaudeExtractor` records them in the run's
+  `validation_errors` (`no_recipe:<reason>`, `no_recipe_link:<url>`, a link equal to the source address dropped) and
+  `CaptureView` shows the newest one (`noRecipeReason`, `noRecipeLink`) for `AWAITING_EXTRACTION`. A next prompt is
+  tried as `RecipePrompt.DRAFT` in comparison steps (`haiku:p7`) before it replaces the current one.
 - `POST /v1/captures/{captureId}/llm-extraction`: any device forces the cascade from Haiku (no limits for now).
 - Usage per run on `processing_run` (model, stop_reason, tokens incl. cache, latency, `cost_usd` with the configured
   prices at finish time; Haiku 5.5 has long-context prices above 100k prompt tokens). Per recipe:

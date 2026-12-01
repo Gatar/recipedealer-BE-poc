@@ -39,7 +39,8 @@ public class CaptureQueryService {
     }
 
     private record Row(UUID captureId, CaptureStatus status, String reason, String message, java.time.Instant receivedAt,
-                       java.time.Instant capturedAt, String sourceType, String sourceUrl, String title) {
+                       java.time.Instant capturedAt, String sourceType, String sourceUrl, String title,
+                       String noRecipeReason, String noRecipeLink) {
     }
 
     public CaptureView view(UUID captureId) {
@@ -61,8 +62,21 @@ public class CaptureQueryService {
     private List<Row> rows(String condition, Map<String, ?> params) {
         return jdbc.sql("""
                         SELECT c.id, s.status, s.reason, s.message, c.received_at, c.captured_at, c.source_type, c.source_url,
-                               nullif(btrim(c.body->'recipe'->>'title'), '') AS title
+                               nullif(btrim(c.body->'recipe'->>'title'), '') AS title,
+                               nr.no_recipe_reason, nr.no_recipe_link
                         FROM capture c JOIN capture_state s ON s.capture_id = c.id
+                        -- why the LLM found no recipe: the newest non-comparison run that says so (ClaudeExtractor
+                        -- records it in validation_errors as no_recipe:<reason> and no_recipe_link:<url>)
+                        LEFT JOIN LATERAL (
+                            SELECT (SELECT substr(e, 11) FROM unnest(r.validation_errors) e
+                                    WHERE starts_with(e, 'no_recipe:') LIMIT 1) AS no_recipe_reason,
+                                   (SELECT substr(e, 16) FROM unnest(r.validation_errors) e
+                                    WHERE starts_with(e, 'no_recipe_link:') LIMIT 1) AS no_recipe_link
+                            FROM processing_run r
+                            WHERE r.capture_id = c.id AND r.purpose <> 'comparison'
+                              AND EXISTS (SELECT 1 FROM unnest(r.validation_errors) e WHERE starts_with(e, 'no_recipe:'))
+                            ORDER BY r.started_at DESC LIMIT 1
+                        ) nr ON s.reason = 'AWAITING_EXTRACTION'
                         WHERE %s
                         ORDER BY c.received_at DESC
                         LIMIT %d""".formatted(condition, INBOX_LIMIT))
@@ -70,7 +84,7 @@ public class CaptureQueryService {
                 .query((rs, n) -> new Row(Jdbc.uuid(rs, "id"), CaptureStatus.of(rs.getString("status")),
                         rs.getString("reason"), rs.getString("message"), Jdbc.instant(rs, "received_at"),
                         Jdbc.instant(rs, "captured_at"), rs.getString("source_type"), rs.getString("source_url"),
-                        rs.getString("title")))
+                        rs.getString("title"), rs.getString("no_recipe_reason"), rs.getString("no_recipe_link")))
                 .list();
     }
 
@@ -86,7 +100,8 @@ public class CaptureQueryService {
         List<CandidateSummary> candidates = row.status() == CaptureStatus.NEEDS_DECISION
                 ? candidates(row.captureId(), decisions) : null;
         return new CaptureView(row.captureId(), row.status().value(), row.reason(), row.message(), recipes, candidates,
-                row.receivedAt(), row.capturedAt(), row.sourceType(), row.sourceUrl(), row.title());
+                row.receivedAt(), row.capturedAt(), row.sourceType(), row.sourceUrl(), row.title(), row.noRecipeReason(),
+                row.noRecipeLink());
     }
 
     private List<CandidateSummary> candidates(UUID captureId, List<Resolution> decisions) {

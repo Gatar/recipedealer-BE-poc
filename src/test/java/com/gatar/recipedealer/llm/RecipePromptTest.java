@@ -110,20 +110,20 @@ class RecipePromptTest {
     }
 
     @Test
-    void draftPromptChangesRulesTwelveAndThirteenAndAddsSourceKinds() {
-        assertThat(RecipePrompt.DRAFT_SYSTEM_PROMPT).startsWith(RecipePrompt.SYSTEM_PROMPT.substring(0, 200))
+    void promptSixChangesRulesTwelveAndThirteenAndAddsSourceKinds() {
+        assertThat(RecipePrompt.SYSTEM_PROMPT).startsWith("You extract cooking recipes for a private household")
                 .contains("first complete one. AI chats are different, see below.")
                 .contains("Never invent a recipe. A recipe is something a person can cook from")
                 .contains("\n\nSource kinds.").contains("\n\nSocial video (").contains("\n\nAI chat (")
                 .doesNotContain("\\");
-        assertThat(RecipePrompt.CURRENT.version()).isEqualTo("p5");
-        assertThat(RecipePrompt.DRAFT.version()).isEqualTo("p6");
+        assertThat(RecipePrompt.CURRENT.version()).isEqualTo("p6");
+        assertThat(RecipePrompt.CURRENT.sourceKind()).isTrue();
+        assertThat(RecipePrompt.DRAFT).isNull();
         @SuppressWarnings("unchecked")
-        var properties = (java.util.Map<String, Object>) RecipePrompt.draftSchema().get("properties");
+        var properties = (java.util.Map<String, Object>) RecipePrompt.schema().get("properties");
         assertThat(properties).containsKey("noRecipe");
-        assertThat(RecipePrompt.draftSchema().get("required")).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.LIST)
+        assertThat(RecipePrompt.schema().get("required")).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.LIST)
                 .contains("noRecipe", "recipeFound");
-        assertThat(RecipePrompt.schema().toString()).doesNotContain("noRecipe");
     }
 
     @Test

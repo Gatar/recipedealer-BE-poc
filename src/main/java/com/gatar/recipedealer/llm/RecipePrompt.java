@@ -97,7 +97,8 @@ public final class RecipePrompt {
                     greetings or calls to like and follow), "elsewhere" (the source points to the recipe somewhere else: a \
                     link, "link in bio", the comments, a longer video, an app, a book), "incomplete" (a dish or its \
                     ingredients are named, but amounts and the way of preparing are missing), "not_food" (the source is \
-                    not about cooking). When the source gives an address of the recipe (a URL), put it in noRecipe.link. \
+                    not about cooking). When the text gives an address where the recipe is (a URL to another page or \
+                    video, never the address of the source itself), put it in noRecipe.link, otherwise null. \
                     With a recipe, set noRecipe.reason to "none" and noRecipe.link to null.""")
             + """
 
@@ -119,8 +120,9 @@ public final class RecipePrompt {
             worked the recipe out with the assistant, so the conversation may hold drafts, alternatives, questions \
             and changes ("without sugar", "for 6 people", "make it in the air fryer"). Extract the final version: \
             the last complete recipe the assistant gave. Earlier versions are drafts: never mix ingredients, \
-            amounts or steps from different versions. When after the last complete recipe the assistant states only \
-            a change (a replaced ingredient, a new amount, another time), apply exactly that change to it. Turns may \
+            amounts or steps from different versions. Later answers often only add to that version or change part of \
+            it (when to add a spice, how to roast the bones, a replaced ingredient, a new amount, "this works best: \
+            one small roasted clove"): apply exactly those additions and changes to it. Turns may \
             be marked "User:" and "Assistant:"; the user's messages are requests, not recipe content, unless the \
             assistant took them over. Leave out the conversation itself, calories or nutrition per ingredient (keep \
             the ingredient, drop the numbers about it) and the assistant's offers ("Do you want a shopping list?").""";

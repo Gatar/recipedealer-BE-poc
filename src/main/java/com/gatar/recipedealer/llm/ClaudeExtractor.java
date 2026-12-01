@@ -87,7 +87,8 @@ public class ClaudeExtractor implements RecipeExtractor {
                     if (parsed.noRecipeReason() != null) {
                         problems.add("no_recipe:" + parsed.noRecipeReason());
                     }
-                    if (parsed.noRecipeLink() != null) {
+                    if (parsed.noRecipeLink() != null && !sameAddress(parsed.noRecipeLink(),
+                            capture.body().path("source").path("url").asString(""))) {
                         problems.add("no_recipe_link:" + parsed.noRecipeLink());
                     }
                 }
@@ -97,5 +98,17 @@ public class ClaudeExtractor implements RecipeExtractor {
             }
         }
         return new ExtractionResult(List.of(candidate), usage, problems, dishPhoto);
+    }
+
+    /** The model sometimes gives the source's own address as "where the recipe is"; query and trailing slash ignored. */
+    static boolean sameAddress(String a, String b) {
+        return normalized(a).equals(normalized(b));
+    }
+
+    private static String normalized(String url) {
+        String u = url.strip().toLowerCase(java.util.Locale.ROOT).replaceFirst("^https?://(www\\.|m\\.)?", "");
+        int cut = u.indexOf('?');
+        u = cut >= 0 ? u.substring(0, cut) : u;
+        return u.endsWith("/") ? u.substring(0, u.length() - 1) : u;
     }
 }

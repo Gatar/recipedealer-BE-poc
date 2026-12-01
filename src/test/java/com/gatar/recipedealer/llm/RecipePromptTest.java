@@ -135,4 +135,12 @@ class RecipePromptTest {
         assertThat(RecipePrompt.parse("{\"recipeFound\": true, \"noRecipe\": {\"reason\": \"none\"}}").noRecipeReason()).isNull();
         assertThat(RecipePrompt.parse("{\"recipeFound\": true}").noRecipeReason()).isNull();
     }
+
+    @Test
+    void theSourcesOwnAddressIsNoLinkToTheRecipe() {
+        assertThat(ClaudeExtractor.sameAddress("https://www.instagram.com/reel/DT1D2WJDGrc/",
+                "https://instagram.com/reel/DT1D2WJDGrc?igsh=x")).isTrue();
+        assertThat(ClaudeExtractor.sameAddress("https://youtu.be/z_Oo9VzdVlc", "https://www.youtube.com/shorts/RxPCFXSuAZI"))
+                .isFalse();
+    }
 }

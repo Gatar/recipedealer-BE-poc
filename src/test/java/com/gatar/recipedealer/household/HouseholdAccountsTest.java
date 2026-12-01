@@ -82,6 +82,7 @@ class HouseholdAccountsTest {
         assertThat(JsonPath.<Integer>read(me, "$.household.userCount")).isEqualTo(1);
         assertThat(JsonPath.<Double>read(me, "$.household.llmBudgetUsd")).isEqualTo(1.0);
         assertThat(JsonPath.<Integer>read(me, "$.household.llmSpentUsd")).isZero();
+        assertThat(JsonPath.<Boolean>read(me, "$.environmentSwitch")).isFalse();
 
         var renamed = patch(ownerToken, "/v1/household", "{\"name\": \"Nowa nazwa " + sfx + "\"}");
         assertThat(renamed).hasStatusOk();
@@ -92,6 +93,13 @@ class HouseholdAccountsTest {
                 {"householdName": "Inny", "userName": "owner-%s", "password": "x", "deviceName": "Pixel",
                  "email": "inny-%s@example.org"}"""
                 .formatted(sfx, sfx)))).isEqualTo("user_exists");
+    }
+
+    @Test
+    void onlyTheDefaultHouseholdGetsTheEnvironmentSwitch() {
+        String defaultToken = TestAuth.enroll(mvc, "Default-" + sfx, "Pixel");
+        assertThat(JsonPath.<Boolean>read(TestAuth.body(get(defaultToken, "/v1/me")), "$.environmentSwitch")).isTrue();
+        assertThat(JsonPath.<Boolean>read(TestAuth.body(get(ownerToken, "/v1/me")), "$.environmentSwitch")).isFalse();
     }
 
     @Test

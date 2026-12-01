@@ -341,10 +341,11 @@ The token's user, device and household:
 
 ```json
 {"userId": "…", "userName": "Ania", "role": "owner | member", "hasPassword": true, "email": "ania@example.org",
- "deviceId": "…", "deviceName": "Pixel 9", "household": HouseholdView}
+ "deviceId": "…", "deviceName": "Pixel 9", "household": HouseholdView, "environmentSwitch": false}
 ```
 
-`email` is `null` without an address.
+`email` is `null` without an address. `environmentSwitch` (added 2026-12-01): `true` for users of the default
+household, the only ones the app shows its production / stage switch to (on stage too, so they can switch back).
 
 ### PATCH /v1/me
 

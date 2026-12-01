@@ -82,10 +82,13 @@ public class HouseholdService {
                                 int userCount, BigDecimal llmBudgetUsd, BigDecimal llmSpentUsd, Instant createdAt) {
     }
 
-    /** {@code email} null when the user has none (an owner without one must set it before owner actions). */
+    /**
+     * {@code email} null when the user has none (an owner without one must set it before owner actions).
+     * {@code environmentSwitch}: the app may offer its production / stage switch (users of the default household).
+     */
     @JsonInclude(JsonInclude.Include.ALWAYS)
     public record MeView(UUID userId, String userName, String role, boolean hasPassword, String email, UUID deviceId,
-                         String deviceName, HouseholdView household) {
+                         String deviceName, HouseholdView household, boolean environmentSwitch) {
     }
 
     public record DeviceView(UUID deviceId, String deviceName, Instant createdAt, Instant lastUsedAt, boolean current) {
@@ -179,7 +182,8 @@ public class HouseholdService {
                 .query((rs, n) -> new User(rs.getString("role"), rs.getBoolean("has_password"), rs.getString("email")))
                 .single();
         return new MeView(caller.userId(), caller.userName(), user.role(), user.hasPassword(), user.email(),
-                caller.deviceId(), caller.deviceName(), household(caller.householdId()));
+                caller.deviceId(), caller.deviceName(), household(caller.householdId()),
+                Households.DEFAULT_ID.equals(caller.householdId()));
     }
 
     /**

@@ -110,7 +110,8 @@ Flyway migrations only go forward).
 `regression/cases/<id>/` holds frozen captures exactly as a phone sent them: `capture.json` (contract body;
 `captureId` and `capturedAt` are replaced on every run), `attachments/` (files named like `attachments[].name`) and
 `expect.json`. `StageRegressionTest` (opt-in with `REGRESSION_URL`; the CI job sets it with the secrets
-`STAGE_ADMIN_USERNAME` / `STAGE_ADMIN_PASSWORD`) creates a fresh household on stage, uploads every case, waits until
+`STAGE_ADMIN_USERNAME` / `STAGE_ADMIN_PASSWORD`) creates a fresh household on stage, gives it the tag catalog of `regression/tags.json` (a copy of production's;
+automatic tagging only uses catalog tags), uploads every case, waits until
 processing ends and checks the hard expectations:
 
 | `expect.json` field | Check |
@@ -119,7 +120,7 @@ processing ends and checks the hard expectations:
 | `noRecipeReason` | with `no_recipe`: `only_title`, `elsewhere`, `incomplete`, `not_food` |
 | `lastStep` | `{"equals": "heuristic"}` or `{"max": "haiku"}`: the cascade step whose result was applied |
 | `title.containsAny` | words, case-insensitive |
-| `ingredients`, `steps` | `{"min": …, "max": …}` on the first candidate's counts |
+| `ingredients`, `steps` | `{"min": …, "max": …}` on the recipe's ingredient / step lines (`needs_decision`: the first candidate's) |
 | `needsReview`, `photo` | booleans (`photo`: the recipe has a thumbnail) |
 | `language`, `tags.min` | the recipe's language (after `translateTo`), number of tags |
 | `translateTo` | sent as the `Translate-To` header |

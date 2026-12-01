@@ -52,6 +52,7 @@ class StageRegressionTest {
     static final String HOUSEHOLD_PREFIX = "regression ";
     private static final Path CASES = Path.of("regression/cases");
     private static final Path BASELINE = Path.of("regression/baseline.json");
+    private static final Path TAGS = Path.of("regression/tags.json");
     private static final Path OUT = Path.of("target/regression");
     private static final List<String> STEPS = List.of("heuristic", "haiku", "sonnet");
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -79,6 +80,7 @@ class StageRegressionTest {
                 .put("userName", "regression-" + UUID.randomUUID().toString().substring(0, 8))
                 .put("deviceName", "regression runner").put("householdId", householdId));
         deviceAuth = "Bearer " + enrollment.path("token").asString();
+        seedTagCatalog();
 
         for (Case c : cases) {
             upload(c);
@@ -100,6 +102,19 @@ class StageRegressionTest {
             admin("DELETE", "/v1/admin/households/" + householdId, null);
         }
         assertThat(failed).as("failed regression cases (household " + householdId + " kept)").isEmpty();
+    }
+
+    /** A new household has an empty catalog, and automatic tagging only uses catalog tags. */
+    private void seedTagCatalog() throws IOException, InterruptedException {
+        for (JsonNode category : JSON.readTree(TAGS.toFile()).path("categories")) {
+            String name = category.path("name").asString();
+            call("POST", "/v1/tags/categories", JSON.createObjectNode().put("name", name)
+                    .put("title", category.path("title").asString()), deviceAuth);
+            for (JsonNode tag : category.path("tags")) {
+                call("POST", "/v1/tags/categories/" + name + "/tags", JSON.createObjectNode()
+                        .put("name", tag.path("name").asString()).put("title", tag.path("title").asString()), deviceAuth);
+            }
+        }
     }
 
     // --- cases ---
@@ -282,10 +297,11 @@ class StageRegressionTest {
                 failures.add("title \"" + title + "\" contains none of " + words);
             }
         }
-        range(failures, "ingredients", e.path("ingredients"), candidate.path("ingredientCount"));
-        range(failures, "steps", e.path("steps"), candidate.path("stepCount"));
-        if (e.has("needsReview") && candidate.has("needsReview")
-                && e.path("needsReview").asBoolean() != candidate.path("needsReview").asBoolean()) {
+        range(failures, "ingredients", e.path("ingredients"), ingredients(c));
+        range(failures, "steps", e.path("steps"), steps(c));
+        JsonNode needsReview = c.recipe != null ? c.recipe.path("needsReview") : candidate.path("needsReview");
+        if (e.has("needsReview") && !needsReview.isMissingNode()
+                && e.path("needsReview").asBoolean() != needsReview.asBoolean()) {
             failures.add("needsReview " + e.path("needsReview").asBoolean() + " expected");
         }
         if (c.recipe != null) {
@@ -309,15 +325,36 @@ class StageRegressionTest {
         return failures;
     }
 
-    private static void range(List<String> failures, String what, JsonNode expected, JsonNode actual) {
+    /** Ingredient lines of the recipe (done) or the first candidate (needs_decision); null when there is neither. */
+    static Integer ingredients(Case c) {
+        return count(c, "ingredientGroups", "ingredientCount");
+    }
+
+    static Integer steps(Case c) {
+        return count(c, "stepGroups", "stepCount");
+    }
+
+    private static Integer count(Case c, String groups, String candidateField) {
+        if (c.recipe != null) {
+            int n = 0;
+            for (JsonNode group : c.recipe.path("recipe").path(groups)) {
+                n += group.path("items").size();
+            }
+            return n;
+        }
+        JsonNode candidate = c.capture == null ? null : c.capture.path("candidates").path(0);
+        return candidate == null || !candidate.has(candidateField) ? null : candidate.path(candidateField).asInt();
+    }
+
+    private static void range(List<String> failures, String what, JsonNode expected, Integer actual) {
         if (expected.isMissingNode()) {
             return;
         }
-        if (actual.isMissingNode() || actual.isNull()) {
-            failures.add(what + ": no candidate");
+        if (actual == null) {
+            failures.add(what + ": no recipe or candidate");
             return;
         }
-        int value = actual.asInt();
+        int value = actual;
         if (expected.has("min") && value < expected.path("min").asInt()
                 || expected.has("max") && value > expected.path("max").asInt()) {
             failures.add(what + " " + value + " outside " + expected.path("min").asString("…") + "–"
@@ -336,8 +373,10 @@ class StageRegressionTest {
         s.put("noRecipeReason", view.path("noRecipeReason").asString(""));
         s.put("title", c.recipe != null ? c.recipe.path("recipe").path("title").asString("")
                 : candidate.path("title").asString(""));
-        s.put("ingredients", candidate.path("ingredientCount").asInt(0));
-        s.put("steps", candidate.path("stepCount").asInt(0));
+        Integer ingredients = ingredients(c);
+        Integer steps = steps(c);
+        s.put("ingredients", ingredients == null ? 0 : ingredients);
+        s.put("steps", steps == null ? 0 : steps);
         s.put("lastStep", c.lastStep == null ? "" : c.lastStep);
         s.put("tags", c.recipe == null ? List.of() : JSON.convertValue(c.recipe.path("tags"), List.class));
         s.put("costUsd", c.costUsd);

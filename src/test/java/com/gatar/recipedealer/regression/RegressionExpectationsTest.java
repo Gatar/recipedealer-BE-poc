@@ -24,11 +24,14 @@ class RegressionExpectationsTest {
         return c;
     }
 
+    /** A done capture lists its recipes but no candidates (those are only shown for needs_decision). */
     private static final String DONE = """
-            {"status": "done", "reason": null, "recipes": [{"recipeId": "r"}],
-             "candidates": [{"title": "Szarlotka", "ingredientCount": 6, "stepCount": 3, "needsReview": false}]}""";
+            {"status": "done", "reason": null, "recipes": [{"recipeId": "r"}]}""";
     private static final String RECIPE = """
-            {"recipe": {"title": "Szarlotka", "language": "pl"}, "tags": ["meal:dessert"], "thumbnailBlob": "abc"}""";
+            {"needsReview": false, "tags": ["slodkie:ciasto"], "thumbnailBlob": "abc",
+             "recipe": {"title": "Szarlotka", "language": "pl",
+                        "ingredientGroups": [{"name": "Ciasto", "items": ["a", "b", "c", "d"]}, {"items": ["e", "f"]}],
+                        "stepGroups": [{"items": ["1", "2", "3"]}]}}""";
 
     @Test
     void passingRecipe() {
@@ -46,6 +49,16 @@ class RegressionExpectationsTest {
                  "ingredients": {"min": 8}, "language": "en", "tags": {"min": 2}, "photo": false}""",
                 DONE, RECIPE, "sonnet");
         assertThat(StageRegressionTest.check(c)).hasSize(6);
+    }
+
+    @Test
+    void needsDecisionCountsTheFirstCandidate() {
+        var c = result("""
+                {"outcome": "needs_decision", "ingredients": {"min": 9}, "steps": {"max": 4}}""", """
+                {"status": "needs_decision", "recipes": [],
+                 "candidates": [{"title": "Sernik", "ingredientCount": 9, "stepCount": 5, "needsReview": true}]}""",
+                null, null);
+        assertThat(StageRegressionTest.check(c)).containsExactly("steps 5 outside …–4");
     }
 
     @Test

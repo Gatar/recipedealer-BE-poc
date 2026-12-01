@@ -107,6 +107,12 @@ Flyway migrations only go forward).
 
 ### Regression corpus
 
+The corpus lives in two places. Real captures (household data: pages, photos, PDFs) stay on the server in
+`/srv/recipedealer-stage/regression/{cases,baseline.json}`, because this repository is public; the CI job copies them
+into `regression/` over SSH before the run. The repository keeps only public fixtures (`web-jsonld-szarlotka`).
+New cases are recorded with the app on stage and exported from the stage database (body blob + attachments) into
+that directory; the baseline is approved by copying a run's `result.json` there.
+
 `regression/cases/<id>/` holds frozen captures exactly as a phone sent them: `capture.json` (contract body;
 `captureId` and `capturedAt` are replaced on every run), `attachments/` (files named like `attachments[].name`) and
 `expect.json`. `StageRegressionTest` (opt-in with `REGRESSION_URL`; the CI job sets it with the secrets
@@ -128,7 +134,7 @@ processing ends and checks the hard expectations:
 
 Differences to `regression/baseline.json` (title, counts, step, cost more than doubled) are only reported. The report
 lands in the job summary and the `regression-report` artifact (`report.md`, `result.json`); copy an approved
-`result.json` to `regression/baseline.json` to make it the new baseline. A green run deletes its household, a red one
+`result.json` to the server's `baseline.json` (above) to make it the new baseline. A green run deletes its household, a red one
 keeps it for analysis (the next run deletes it). Locally (outside the Claude Code sandbox, which cannot reach the
 server): `REGRESSION_URL=https://stage.recipedealer.com REGRESSION_ADMIN_USER=… REGRESSION_ADMIN_PASSWORD=…
 ./mvnw test -Dtest=StageRegressionTest`, optionally `REGRESSION_CASES=id1,id2`.

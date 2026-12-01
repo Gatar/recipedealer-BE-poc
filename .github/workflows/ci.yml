@@ -90,6 +90,19 @@ jobs:
           distribution: temurin
           java-version: "25"
           cache: maven
+      - uses: ./.github/actions/ssh-server
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          user: ${{ secrets.SSH_USER || 'root' }}
+          private-key: ${{ secrets.SSH_PRIVATE_KEY }}
+          known-hosts: ${{ secrets.SSH_KNOWN_HOSTS }}
+      # real captures (household data) stay on the server, this repository is public: README "Regression corpus"
+      - name: Private corpus from the server
+        run: |
+          ssh server 'tar -C /srv/recipedealer-stage/regression -cf - cases' | tar -C regression -xf -
+          ssh server 'cat /srv/recipedealer-stage/regression/baseline.json 2>/dev/null || true' > baseline.tmp
+          if [ -s baseline.tmp ]; then mv baseline.tmp regression/baseline.json; else rm baseline.tmp; echo "no baseline yet"; fi
+          echo "cases: $(ls regression/cases | wc -l)"
       - name: Regression corpus on stage
         env:
           REGRESSION_URL: https://stage.recipedealer.com

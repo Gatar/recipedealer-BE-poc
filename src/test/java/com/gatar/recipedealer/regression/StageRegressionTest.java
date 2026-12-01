@@ -335,6 +335,18 @@ class StageRegressionTest {
                     failures.add("language " + e.path("language").asString() + " expected, got " + language);
                 }
             }
+            // a later change in an AI chat ("no coconut milk") must leave the ingredient out
+            for (JsonNode word : e.path("ingredientsExclude")) {
+                String lower = word.asString().toLowerCase(Locale.ROOT);
+                for (JsonNode group : c.recipe.path("recipe").path("ingredientGroups")) {
+                    for (JsonNode item : group.path("items")) {
+                        if (item.asString("").toLowerCase(Locale.ROOT).contains(lower)) {
+                            failures.add("ingredient \"" + item.asString() + "\" contains excluded \""
+                                    + word.asString() + "\"");
+                        }
+                    }
+                }
+            }
             int tags = c.recipe.path("tags").size();
             if (e.path("tags").has("min") && tags < e.path("tags").path("min").asInt()) {
                 failures.add("at least " + e.path("tags").path("min").asInt() + " tags expected, got " + tags);

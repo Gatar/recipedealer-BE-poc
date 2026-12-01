@@ -205,7 +205,24 @@ public final class RecipePrompt {
      * The next prompt version while it is compared on real captures (comparison steps such as {@code haiku:p7}),
      * null when there is none.
      */
-    public static final Variant DRAFT = null;
+    public static final Variant DRAFT = new Variant("p7", draftSystemPrompt(), schema(), true);
+
+    /**
+     * p7 (user, 2026-12-01): a later "I don't have X" answered with several replacements is a change of the final
+     * version too. Haiku kept the coconut milk of a Gemini curry after "A jeśli nie mam mleka kokosowego?", whose
+     * answer listed broth, passata or a plant drink and a changed step 3 (regression case ai-gemini-curry).
+     */
+    private static String draftSystemPrompt() {
+        String anchor = "apply exactly those additions and changes to it.";
+        if (!SYSTEM_PROMPT.contains(anchor)) {
+            throw new IllegalStateException("AI chat rule changed: " + anchor);
+        }
+        return SYSTEM_PROMPT.replace(anchor, anchor + """
+                 When the user says they do not have or do not want an ingredient ("I have no coconut \
+                milk", "without gluten"), that ingredient leaves the recipe: drop it from the ingredients and the \
+                steps. When the assistant offers several replacements, put the first or recommended one into the \
+                recipe and the others into the notes. Changed steps replace the steps they change.""");
+    }
 
     /** Output schema of {@link #DISH_PHOTO_PROMPT}. */
     public static Map<String, Object> dishPhotoSchema() {

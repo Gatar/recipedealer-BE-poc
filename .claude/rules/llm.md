@@ -56,6 +56,9 @@ paths:
   `validation_errors` (`no_recipe:<reason>`, `no_recipe_link:<url>`, a link equal to the source address dropped) and
   `CaptureView` shows the newest one (`noRecipeReason`, `noRecipeLink`) for `AWAITING_EXTRACTION`. A next prompt is
   tried as `RecipePrompt.DRAFT` in comparison steps (`haiku:p7`) before it replaces the current one.
+- Draft p7 (2026-12-01): AI chats, a later "I don't have X" removes X from ingredients and steps; of several
+  offered replacements the first / recommended goes into the recipe, the others into notes; changed steps replace
+  the old ones (Haiku p6 kept the coconut milk of the Gemini curry, regression case `ai-gemini-curry`).
 - `POST /v1/captures/{captureId}/llm-extraction`: any device forces the cascade from Haiku (no limits for now).
 - Usage per run on `processing_run` (model, stop_reason, tokens incl. cache, latency, `cost_usd` with the configured
   prices at finish time; Haiku 5.5 has long-context prices above 100k prompt tokens). Per recipe:

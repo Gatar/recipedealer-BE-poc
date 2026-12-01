@@ -126,6 +126,7 @@ processing ends and checks the hard expectations:
 | `noRecipeReason` | with `no_recipe`: `only_title`, `elsewhere`, `incomplete`, `not_food` |
 | `lastStep` | `{"equals": "heuristic"}` or `{"max": "haiku"}`: the cascade step whose result was applied |
 | `title.containsAny` | words, case-insensitive |
+| `ingredientsExclude` | words no ingredient line of the recipe may contain, case-insensitive (`["kokos"]`: an AI chat's later "no coconut milk") |
 | `ingredients`, `steps` | `{"min": …, "max": …}` on the recipe's ingredient / step lines (`needs_decision`: the first candidate's) |
 | `needsReview`, `photo` | booleans (`photo`: the recipe has a thumbnail) |
 | `language`, `tags.min` | the recipe's language (after `translateTo`), number of tags |

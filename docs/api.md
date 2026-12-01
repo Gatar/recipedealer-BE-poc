@@ -997,7 +997,7 @@ never applied, they never change the capture's state, and later decisions and re
 {"captureIds": ["…"], "steps": ["haiku", "sonnet"]}
 ```
 
-While a next prompt version is being tried, `steps` may also name it, e.g. `haiku:p7` (none at the moment; p6 was
+While a next prompt version is being tried, `steps` may also name it: now `haiku:p7` and `sonnet:p7` (p6 was
 compared as `haiku:p6` before it became the current prompt on 2026-12-01). Without a recipe a run's
 `validationErrors` also hold `no_recipe:<reason>` and `no_recipe_link:<url>`.
 

@@ -52,6 +52,13 @@ class RegressionExpectationsTest {
     }
 
     @Test
+    void excludedIngredientFails() {
+        var c = result("""
+                {"outcome": "recipe", "ingredientsExclude": ["B", "kokos"]}""", DONE, RECIPE, "haiku");
+        assertThat(StageRegressionTest.check(c)).containsExactly("ingredient \"b\" contains excluded \"B\"");
+    }
+
+    @Test
     void needsDecisionCountsTheFirstCandidate() {
         var c = result("""
                 {"outcome": "needs_decision", "ingredients": {"min": 9}, "steps": {"max": 4}}""", """

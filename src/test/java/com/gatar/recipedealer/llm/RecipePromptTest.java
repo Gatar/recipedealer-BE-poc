@@ -118,7 +118,6 @@ class RecipePromptTest {
                 .doesNotContain("\\");
         assertThat(RecipePrompt.CURRENT.version()).isEqualTo("p6");
         assertThat(RecipePrompt.CURRENT.sourceKind()).isTrue();
-        assertThat(RecipePrompt.DRAFT).isNull();
         @SuppressWarnings("unchecked")
         var properties = (java.util.Map<String, Object>) RecipePrompt.schema().get("properties");
         assertThat(properties).containsKey("noRecipe");
@@ -142,5 +141,16 @@ class RecipePromptTest {
                 "https://instagram.com/reel/DT1D2WJDGrc?igsh=x")).isTrue();
         assertThat(ClaudeExtractor.sameAddress("https://youtu.be/z_Oo9VzdVlc", "https://www.youtube.com/shorts/RxPCFXSuAZI"))
                 .isFalse();
+    }
+
+    @Test
+    void draftSevenAppliesMissingIngredientsInAiChats() {
+        assertThat(RecipePrompt.DRAFT.version()).isEqualTo("p7");
+        assertThat(RecipePrompt.DRAFT.sourceKind()).isTrue();
+        assertThat(RecipePrompt.DRAFT.systemPrompt())
+                .startsWith(RecipePrompt.SYSTEM_PROMPT.substring(0, RecipePrompt.SYSTEM_PROMPT.indexOf("Turns may")))
+                .contains("apply exactly those additions and changes to it. When the user says they do not have")
+                .contains("the others into the notes. Changed steps replace the steps they change. Turns may")
+                .doesNotContain("\\").doesNotContain("  ");
     }
 }

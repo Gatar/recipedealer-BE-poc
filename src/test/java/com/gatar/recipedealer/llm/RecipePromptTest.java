@@ -108,4 +108,31 @@ class RecipePromptTest {
         assertThat(RecipePrompt.SYSTEM_PROMPT.length()).isGreaterThan(512 * 4);
         assertThat(RecipePrompt.SYSTEM_PROMPT).doesNotContain("%s").doesNotContainPattern("\\d{4}-\\d{2}-\\d{2}");
     }
+
+    @Test
+    void draftPromptChangesRulesTwelveAndThirteenAndAddsSourceKinds() {
+        assertThat(RecipePrompt.DRAFT_SYSTEM_PROMPT).startsWith(RecipePrompt.SYSTEM_PROMPT.substring(0, 200))
+                .contains("first complete one. AI chats are different, see below.")
+                .contains("Never invent a recipe. A recipe is something a person can cook from")
+                .contains("\n\nSource kinds.").contains("\n\nSocial video (").contains("\n\nAI chat (")
+                .doesNotContain("\\");
+        assertThat(RecipePrompt.CURRENT.version()).isEqualTo("p5");
+        assertThat(RecipePrompt.DRAFT.version()).isEqualTo("p6");
+        @SuppressWarnings("unchecked")
+        var properties = (java.util.Map<String, Object>) RecipePrompt.draftSchema().get("properties");
+        assertThat(properties).containsKey("noRecipe");
+        assertThat(RecipePrompt.draftSchema().get("required")).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.LIST)
+                .contains("noRecipe", "recipeFound");
+        assertThat(RecipePrompt.schema().toString()).doesNotContain("noRecipe");
+    }
+
+    @Test
+    void noRecipeReasonAndLink() {
+        var parsed = RecipePrompt.parse("""
+                {"recipeFound": false, "noRecipe": {"reason": "elsewhere", "link": "https://youtu.be/z_Oo9VzdVlc"}}""");
+        assertThat(parsed.noRecipeReason()).isEqualTo("elsewhere");
+        assertThat(parsed.noRecipeLink()).isEqualTo("https://youtu.be/z_Oo9VzdVlc");
+        assertThat(RecipePrompt.parse("{\"recipeFound\": true, \"noRecipe\": {\"reason\": \"none\"}}").noRecipeReason()).isNull();
+        assertThat(RecipePrompt.parse("{\"recipeFound\": true}").noRecipeReason()).isNull();
+    }
 }

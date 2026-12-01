@@ -991,6 +991,10 @@ never applied, they never change the capture's state, and later decisions and re
 {"captureIds": ["…"], "steps": ["haiku", "sonnet"]}
 ```
 
+`steps` may also name a step with the draft prompt, `haiku:p6` / `sonnet:p6` (the next prompt version, tried on
+real captures before it replaces the current one). Without a recipe its run's `validationErrors` also hold
+`no_recipe:<reason>` (`only_title`, `elsewhere`, `incomplete`, `not_food`) and `no_recipe_link:<url>`.
+
 - **202** `{"queued": [{"captureId": "…", "step": "haiku", "jobId": "…"}]}`; the runs follow within seconds.
 - **400** `invalid_request`: empty lists, more than 200 captures, or an unknown step.
 - **404** `not_found`: a capture does not exist (nothing is queued).

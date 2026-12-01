@@ -522,6 +522,27 @@ class LlmExtractionTest {
     }
 
     @Test
+    void comparisonWithTheDraftPromptSendsItAndRecordsTheReasonForNoRecipe() {
+        UUID captureId = processNew(capture("szkic-promptu", c -> { }));
+        claude.willAnswer(HAIKU, new ClaudeClient.Response("""
+                {"recipeFound": false, "noRecipe": {"reason": "incomplete", "link": null}}""",
+                new LlmUsage(HAIKU, "end_turn", 100, 0, 0, 10, 50), null));
+
+        var queued = admin(mvc.post().uri("/v1/admin/llm-comparisons").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"captureIds\": [\"" + captureId + "\"], \"steps\": [\"haiku:p6\"]}"));
+        assertThat(queued).hasStatus(202);
+        worker.drain();
+
+        var request = claude.requests.getLast();
+        assertThat(request.systemPrompt()).isEqualTo(RecipePrompt.DRAFT_SYSTEM_PROMPT);
+        assertThat(((ClaudeClient.Text) request.parts().getLast()).text()).contains("Source kind: ");
+        String report = TestAuth.body(admin(mvc.get().uri("/v1/admin/llm-comparisons?captureIds={id}", captureId)));
+        assertThat(JsonPath.<List<String>>read(report, "$[0].runs[1].run.validationErrors"))
+                .contains("no_recipe_found", "no_recipe:incomplete");
+        assertThat(JsonPath.<String>read(report, "$[0].runs[1].run.step")).isEqualTo("haiku:p6");
+    }
+
+    @Test
     void adminReprocessesCapturesWaitingForExtraction() {
         claude.willAnswer(HAIKU, StubClaudeClient.response(HAIKU, "end_turn", "{\"recipeFound\": false}", 10, 0, 0, 5));
         claude.willAnswer(SONNET, StubClaudeClient.response(SONNET, "end_turn", "{\"recipeFound\": false}", 10, 0, 0, 5));

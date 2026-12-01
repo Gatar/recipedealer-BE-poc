@@ -12,7 +12,10 @@ import com.gatar.recipedealer.processing.RecipeExtractor;
 
 import tools.jackson.databind.node.JsonNodeFactory;
 
-/** One LLM step of the cascade: one model, the shared prompt. The version names the model and the prompt version. */
+/**
+ * One LLM step of the cascade: one model and a prompt version ({@link RecipePrompt#CURRENT}; comparison steps such as
+ * {@code haiku:p6} use {@link RecipePrompt#DRAFT}). The version names the model and the prompt version.
+ */
 public class ClaudeExtractor implements RecipeExtractor {
 
     public static final String NAME = "claude";
@@ -21,9 +24,16 @@ public class ClaudeExtractor implements RecipeExtractor {
     private final ClaudeClient client;
     private final LlmInputBuilder inputs;
     private final DishPhotoCropper photos;
+    private final RecipePrompt.Variant prompt;
 
     public ClaudeExtractor(LlmProperties.Step step, ClaudeClient client, LlmInputBuilder inputs, DishPhotoCropper photos) {
+        this(step, RecipePrompt.CURRENT, client, inputs, photos);
+    }
+
+    public ClaudeExtractor(LlmProperties.Step step, RecipePrompt.Variant prompt, ClaudeClient client,
+                           LlmInputBuilder inputs, DishPhotoCropper photos) {
         this.step = step;
+        this.prompt = prompt;
         this.client = client;
         this.inputs = inputs;
         this.photos = photos;
@@ -40,15 +50,15 @@ public class ClaudeExtractor implements RecipeExtractor {
 
     @Override
     public String version() {
-        return step.model() + "/" + RecipePrompt.VERSION;
+        return step.model() + "/" + prompt.version();
     }
 
     /** @throws LlmException when the API call fails (see {@link LlmException.Kind}) */
     @Override
     public ExtractionResult extract(Capture capture) throws Exception {
-        LlmInputBuilder.Input input = inputs.build(capture);
-        var request = new ClaudeClient.Request(step.model(), step.effort(), RecipePrompt.SYSTEM_PROMPT,
-                RecipePrompt.schema(), input.parts());
+        LlmInputBuilder.Input input = inputs.build(capture, prompt.sourceKind());
+        var request = new ClaudeClient.Request(step.model(), step.effort(), prompt.systemPrompt(), prompt.schema(),
+                input.parts());
         ClaudeClient.Response response = client.extract(request);
 
         List<String> problems = new ArrayList<>();
@@ -74,6 +84,12 @@ public class ClaudeExtractor implements RecipeExtractor {
                 candidate = new RecipeCandidate(parsed.recipe(), parsed.provenance());
                 if (!parsed.recipeFound()) {
                     problems.add("no_recipe_found");
+                    if (parsed.noRecipeReason() != null) {
+                        problems.add("no_recipe:" + parsed.noRecipeReason());
+                    }
+                    if (parsed.noRecipeLink() != null) {
+                        problems.add("no_recipe_link:" + parsed.noRecipeLink());
+                    }
                 }
                 DishPhotoCropper.Result photo = photos.crop(capture, input.images(), parsed.dishPhoto(), step);
                 dishPhoto = photo.finding();

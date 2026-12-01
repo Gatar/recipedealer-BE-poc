@@ -74,6 +74,11 @@ public class LlmInputBuilder {
     }
 
     public Input build(Capture capture) throws IOException {
+        return build(capture, false);
+    }
+
+    /** @param withSourceKind name the source kind in the metadata ({@link RecipePrompt.Variant#sourceKind()}) */
+    public Input build(Capture capture, boolean withSourceKind) throws IOException {
         List<ClaudeClient.Part> parts = new ArrayList<>();
         List<SentImage> sent = new ArrayList<>();
         long budget = properties.maxRequestBytes() - 200_000;
@@ -120,17 +125,56 @@ public class LlmInputBuilder {
             text.append("\n[text truncated]\n\n");
         }
         text.append("Extract the recipe from the source above.");
-        parts.add(new ClaudeClient.Text(metadata(capture) + text));
+        parts.add(new ClaudeClient.Text(metadata(capture, withSourceKind) + text));
         return new Input(parts, sent);
     }
 
-    private static String metadata(Capture capture) {
+    private static String metadata(Capture capture, boolean withSourceKind) {
         JsonNode source = capture.body().path("source");
         StringBuilder metadata = new StringBuilder("Source type: ").append(source.path("type").asString("unknown")).append('\n');
+        if (withSourceKind) {
+            metadata.append("Source kind: ").append(sourceKind(capture)).append('\n');
+        }
         appendIfPresent(metadata, "URL", source.path("url"));
         appendIfPresent(metadata, "Site", source.path("siteName"));
         appendIfPresent(metadata, "Page title", capture.body().path("raw").path("web").path("title"));
         return metadata.append('\n').toString();
+    }
+
+    private static final java.util.regex.Pattern HOST = java.util.regex.Pattern.compile("^https?://([^/:?#]+)",
+            java.util.regex.Pattern.CASE_INSENSITIVE);
+    private static final List<String> SOCIAL_HOSTS = List.of("instagram.com", "facebook.com", "fb.watch", "fb.com",
+            "tiktok.com", "youtu.be");
+    private static final List<String> AI_CHAT_HOSTS = List.of("chatgpt.com", "chat.openai.com", "gemini.google.com",
+            "g.co", "claude.ai", "perplexity.ai", "copilot.microsoft.com", "grok.com", "chat.deepseek.com",
+            "chat.mistral.ai");
+
+    /** The kind the prompt's source rules name, from the source type and the address's host. */
+    static String sourceKind(Capture capture) {
+        JsonNode source = capture.body().path("source");
+        String type = source.path("type").asString("");
+        String url = source.path("url").asString("");
+        var matcher = HOST.matcher(url);
+        String host = matcher.find() ? matcher.group(1).toLowerCase(java.util.Locale.ROOT) : "";
+        if (on(host, SOCIAL_HOSTS)
+                || on(host, List.of("youtube.com")) && url.matches("(?i).*youtube\\.com/(shorts/|watch\\?|live/).*")) {
+            return "Social video";
+        }
+        if (on(host, AI_CHAT_HOSTS) && !"g.co".equals(host) || "g.co".equals(host) && url.contains("/gemini/")) {
+            return "AI chat";
+        }
+        return switch (type) {
+            case "WEB" -> "Web page";
+            case "TEXT" -> "Shared text";
+            case "IMAGE" -> "Photos or screenshots";
+            case "PDF" -> "PDF document";
+            case "MANUAL" -> "Typed in by the user";
+            default -> "Other";
+        };
+    }
+
+    private static boolean on(String host, List<String> domains) {
+        return domains.stream().anyMatch(domain -> host.equals(domain) || host.endsWith("." + domain));
     }
 
     private static void appendIfPresent(StringBuilder target, String label, JsonNode value) {

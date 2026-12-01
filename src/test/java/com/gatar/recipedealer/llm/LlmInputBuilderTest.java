@@ -161,4 +161,31 @@ class LlmInputBuilderTest {
         var capture = capture("{\"source\": {\"type\": \"MANUAL\"}, \"raw\": {\"text\": \"  \"}}");
         assertThat(inputs.hasInput(capture)).isFalse();
     }
+
+    @Test
+    void sourceKindComesFromTheAddress() {
+        assertThat(kind("WEB", "https://www.instagram.com/reel/DT1D2WJDGrc/")).isEqualTo("Social video");
+        assertThat(kind("WEB", "https://www.facebook.com/share/r/18fAxnwYE9/")).isEqualTo("Social video");
+        assertThat(kind("WEB", "https://www.tiktok.com/@a/video/1")).isEqualTo("Social video");
+        assertThat(kind("WEB", "https://m.youtube.com/shorts/fzEXihbwSP0")).isEqualTo("Social video");
+        assertThat(kind("WEB", "https://www.youtube.com/@channel")).isEqualTo("Web page");
+        assertThat(kind("WEB", "https://chatgpt.com/share/6ae2f5e4")).isEqualTo("AI chat");
+        assertThat(kind("WEB", "https://g.co/gemini/share/abc")).isEqualTo("AI chat");
+        assertThat(kind("WEB", "https://g.co/kgs/abc")).isEqualTo("Web page");
+        assertThat(kind("WEB", "https://www.kwestiasmaku.com/przepis/x")).isEqualTo("Web page");
+        assertThat(kind("IMAGE", null)).isEqualTo("Photos or screenshots");
+    }
+
+    @Test
+    void onlyTheDraftPromptGetsTheSourceKind() throws IOException {
+        var c = capture("""
+                {"source": {"type": "WEB", "url": "https://claude.ai/share/x"}, "raw": {"text": "a chat"}, "recipe": {}}""");
+        assertThat(((ClaudeClient.Text) inputs.build(c).parts().getLast()).text()).doesNotContain("Source kind");
+        assertThat(((ClaudeClient.Text) inputs.build(c, true).parts().getLast()).text()).contains("Source kind: AI chat\n");
+    }
+
+    private static String kind(String type, String url) {
+        return LlmInputBuilder.sourceKind(capture("{\"source\": {\"type\": \"" + type + "\""
+                + (url == null ? "" : ", \"url\": \"" + url + "\"") + "}}"));
+    }
 }

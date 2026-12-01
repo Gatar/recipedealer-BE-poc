@@ -11,6 +11,7 @@ import com.gatar.recipedealer.llm.ClaudeExtractor;
 import com.gatar.recipedealer.llm.DishPhotoCropper;
 import com.gatar.recipedealer.llm.LlmInputBuilder;
 import com.gatar.recipedealer.llm.LlmProperties;
+import com.gatar.recipedealer.llm.RecipePrompt;
 
 /**
  * The extraction steps in order: the heuristic (the phone's result), then the configured LLM steps (Claude Haiku,
@@ -24,6 +25,8 @@ public class ExtractionCascade {
 
     private final PassthroughExtractor heuristic;
     private final List<ClaudeExtractor> llmSteps = new ArrayList<>();
+    /** The same models with the draft prompt, for comparison runs only ({@code haiku:p6}). */
+    private final List<ClaudeExtractor> draftSteps = new ArrayList<>();
     private final LlmInputBuilder inputs;
 
     public ExtractionCascade(PassthroughExtractor heuristic, LlmProperties properties, ClaudeClient client,
@@ -31,7 +34,10 @@ public class ExtractionCascade {
         this.heuristic = heuristic;
         this.inputs = inputs;
         if (properties.enabled()) {
-            properties.steps().forEach(step -> llmSteps.add(new ClaudeExtractor(step, client, inputs, photos)));
+            properties.steps().forEach(step -> {
+                llmSteps.add(new ClaudeExtractor(step, client, inputs, photos));
+                draftSteps.add(new ClaudeExtractor(step, RecipePrompt.DRAFT, client, inputs, photos));
+            });
         }
     }
 
@@ -41,6 +47,17 @@ public class ExtractionCascade {
 
     public List<String> llmStepNames() {
         return llmSteps.stream().map(extractor -> extractor.step().name()).toList();
+    }
+
+    /** The pipeline's LLM steps and the draft-prompt variants a comparison may also run. */
+    public List<String> comparisonStepNames() {
+        List<String> names = new ArrayList<>(llmStepNames());
+        draftSteps.forEach(extractor -> names.add(draftName(extractor)));
+        return names;
+    }
+
+    private static String draftName(ClaudeExtractor extractor) {
+        return extractor.step().name() + ":" + RecipePrompt.DRAFT.version();
     }
 
     public String firstLlmStep() {
@@ -57,6 +74,8 @@ public class ExtractionCascade {
             return heuristic;
         }
         return llmSteps.stream().filter(extractor -> extractor.step().name().equals(step)).findFirst()
+                .or(() -> draftSteps.stream().filter(extractor -> draftName(extractor).equals(step)).findFirst())
+                .map(RecipeExtractor.class::cast)
                 .orElseThrow(() -> new IllegalArgumentException("extraction step '" + step + "' is not configured"));
     }
 

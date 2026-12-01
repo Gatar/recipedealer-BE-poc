@@ -112,7 +112,7 @@ public class LlmExtractionService {
         if (captureIds.size() > MAX_CAPTURES) {
             throw ApiException.badRequest("at most " + MAX_CAPTURES + " captures at once");
         }
-        List<String> known = cascade.llmStepNames();
+        List<String> known = cascade.comparisonStepNames();
         for (String step : steps) {
             if (!known.contains(step)) {
                 throw ApiException.badRequest("unknown step '" + step + "'; LLM steps are " + known);

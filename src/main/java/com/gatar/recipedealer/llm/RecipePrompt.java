@@ -74,6 +74,58 @@ public final class RecipePrompt {
             numbers to 0.""";
 
     /**
+     * Draft of the next prompt (user, 2026-12-01), only for comparison steps ({@code haiku:p6}) until it replaces
+     * {@link #SYSTEM_PROMPT}: source-specific rules (social videos often only advertise a dish; AI chats hold drafts
+     * before the final recipe) and a reason when there is no recipe. The input names the source kind
+     * ({@link LlmInputBuilder#sourceKind}).
+     */
+    public static final String DRAFT_VERSION = "p6";
+
+    public static final String DRAFT_SYSTEM_PROMPT = SYSTEM_PROMPT
+            .replace("""
+                    12. When the source contains several recipes, extract the main one: the one the source is about, or the \
+                    first complete one.""", """
+                    12. When the source contains several recipes, extract the main one: the one the source is about, or the \
+                    first complete one. AI chats are different, see below.""")
+            .replace("""
+                    13. Set recipeFound to false when the source contains no recipe (for example an unrelated photo or an \
+                    empty page) and leave all other fields empty. Never invent a recipe.""", """
+                    13. Set recipeFound to false when the source contains no recipe (for example an unrelated photo or an \
+                    empty page) and leave all other fields empty. Never invent a recipe. A recipe is something a person \
+                    can cook from: the ingredients are named, and amounts or the way of preparing go beyond one general \
+                    sentence. Without a recipe, set noRecipe.reason: "only_title" (nothing but a dish's name, hashtags, \
+                    greetings or calls to like and follow), "elsewhere" (the source points to the recipe somewhere else: a \
+                    link, "link in bio", the comments, a longer video, an app, a book), "incomplete" (a dish or its \
+                    ingredients are named, but amounts and the way of preparing are missing), "not_food" (the source is \
+                    not about cooking). When the source gives an address of the recipe (a URL), put it in noRecipe.link. \
+                    With a recipe, set noRecipe.reason to "none" and noRecipe.link to null.""")
+            + """
+
+
+            Source kinds. The input names its kind in the line "Source kind:". Apply the rules for that kind as well.
+
+            Social video (an Instagram, Facebook or TikTok post or a YouTube video): the text is the post's caption \
+            and, when present, an automatic transcript of what is said in the video. Most people save such a post \
+            from its title and picture alone, without watching it, and many posts only advertise a dish: a list of \
+            products without amounts and a sentence such as "put everything in the air fryer and the magic happens" \
+            is not a recipe ("incomplete"). Check carefully whether the caption and the transcript together really \
+            contain a recipe. When both describe it, combine them into one recipe; the caption is usually more \
+            exact about amounts, the transcript about the way of preparing. The transcript is made by a machine: \
+            ignore noise such as "[Music]", and fix a misheard word only when the caption shows the right one. Leave \
+            out hashtags, emoji used as decoration, greetings and calls to like, comment, follow or share. A short \
+            recipe is still a recipe: "2 eggs, a slice of cheese, 8 minutes at 180 °C in the air fryer" is one.
+
+            AI chat (a conversation shared from ChatGPT, Gemini, Claude or a similar assistant): the person often \
+            worked the recipe out with the assistant, so the conversation may hold drafts, alternatives, questions \
+            and changes ("without sugar", "for 6 people", "make it in the air fryer"). Extract the final version: \
+            the last complete recipe the assistant gave. Earlier versions are drafts: never mix ingredients, \
+            amounts or steps from different versions. When after the last complete recipe the assistant states only \
+            a change (a replaced ingredient, a new amount, another time), apply exactly that change to it. Turns may \
+            be marked "User:" and "Assistant:"; the user's messages are requests, not recipe content, unless the \
+            assistant took them over. Leave out the conversation itself, calories or nutrition per ingredient (keep \
+            the ingredient, drop the numbers about it) and the assistant's offers ("Do you want a shopping list?").""";
+
+    /**
      * Second look at the dish photo: a generous cut-out around the box of the first answer, and the whole page in
      * four orientations to pick the upright one (asked to state the rotation or the direction of the text instead,
      * Haiku and Sonnet both got sideways pages wrong; picking the readable version is recognition, not imagination).
@@ -136,6 +188,30 @@ public final class RecipePrompt {
         return schema;
     }
 
+    /** Reasons for {@code recipeFound: false} in {@link #DRAFT_SYSTEM_PROMPT}; "none" when there is a recipe. */
+    public static final List<String> NO_RECIPE_REASONS = List.of("none", "only_title", "elsewhere", "incomplete", "not_food");
+
+    /** {@link #schema()} plus {@code noRecipe} (reason and link). */
+    public static Map<String, Object> draftSchema() {
+        Map<String, Object> schema = new LinkedHashMap<>(schema());
+        @SuppressWarnings("unchecked")
+        Map<String, Object> properties = new LinkedHashMap<>((Map<String, Object>) schema.get("properties"));
+        Map<String, Object> noRecipe = new LinkedHashMap<>();
+        noRecipe.put("reason", Map.of("type", "string", "enum", NO_RECIPE_REASONS));
+        noRecipe.put("link", Map.of("type", List.of("string", "null")));
+        properties.put("noRecipe", object(noRecipe));
+        schema.put("properties", properties);
+        schema.put("required", List.copyOf(properties.keySet()));
+        return schema;
+    }
+
+    /** A prompt version: what the extractor sends and whether the input names the source kind. */
+    public record Variant(String version, String systemPrompt, Map<String, Object> schema, boolean sourceKind) {
+    }
+
+    public static final Variant CURRENT = new Variant(VERSION, SYSTEM_PROMPT, schema(), false);
+    public static final Variant DRAFT = new Variant(DRAFT_VERSION, DRAFT_SYSTEM_PROMPT, draftSchema(), true);
+
     /** Output schema of {@link #DISH_PHOTO_PROMPT}. */
     public static Map<String, Object> dishPhotoSchema() {
         Map<String, Object> integer = Map.of("type", "integer");
@@ -162,8 +238,12 @@ public final class RecipePrompt {
      * @param recipe     the recipe DTO (only fields the model filled)
      * @param provenance {@link #STAGE} for every filled field
      * @param dishPhoto  where the dish photo is, null when the model found none (or gave an impossible box)
+     * @param noRecipeReason why there is no recipe ({@link #NO_RECIPE_REASONS} without "none"), null otherwise or
+     *                       for a prompt without it
+     * @param noRecipeLink   the address of the recipe the source points to, if any
      */
-    public record Parsed(boolean recipeFound, ObjectNode recipe, Map<String, String> provenance, DishPhoto dishPhoto) {
+    public record Parsed(boolean recipeFound, ObjectNode recipe, Map<String, String> provenance, DishPhoto dishPhoto,
+                         String noRecipeReason, String noRecipeLink) {
     }
 
     /** Box of the dish photo in image {@code image}, edges in thousandths of the image's width and height. */
@@ -241,7 +321,12 @@ public final class RecipePrompt {
             notes.forEach(notesNode::add);
             provenance.put("notes", STAGE);
         }
-        return new Parsed(found, recipe, provenance, dishPhoto(root.path("dishPhoto")));
+        String reason = text(root.path("noRecipe").get("reason"));
+        if (reason != null && (reason.equals("none") || !NO_RECIPE_REASONS.contains(reason))) {
+            reason = null;
+        }
+        return new Parsed(found, recipe, provenance, dishPhoto(root.path("dishPhoto")), reason,
+                text(root.path("noRecipe").get("link")));
     }
 
     private static DishPhoto dishPhoto(JsonNode node) {

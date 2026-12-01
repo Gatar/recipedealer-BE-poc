@@ -98,7 +98,7 @@ class MistralTranscriptionClientTest {
                     assertThat(e.kind()).isEqualTo(TranscriptionException.Kind.REJECTED);
                     assertThat(e.type()).isEqualTo("http_400");
                 });
-        for (int unavailable : new int[] {401, 429, 503}) {
+        for (int unavailable : new int[] {401, 402, 429, 503}) {
             status = unavailable;
             assertThatThrownBy(() -> client().transcribe(audio(), null)).isInstanceOfSatisfying(
                     TranscriptionException.class, e -> assertThat(e.kind()).isEqualTo(TranscriptionException.Kind.UNAVAILABLE));

@@ -56,8 +56,8 @@ public class MistralTranscriptionClient implements TranscriptionClient {
         }
         int status = response.statusCode();
         if (status != 200) {
-            // 401/403: our key; 429/5xx: the provider. Both say nothing about the audio.
-            boolean ours = status == 401 || status == 403 || status == 429 || status >= 500;
+            // 401/402/403: our key or billing; 429/5xx: the provider. Both say nothing about the audio.
+            boolean ours = status == 401 || status == 402 || status == 403 || status == 429 || status >= 500;
             throw new TranscriptionException(ours ? Kind.UNAVAILABLE : Kind.REJECTED, "http_" + status,
                     "provider answered " + status + ": " + abbreviate(response.body()), null);
         }

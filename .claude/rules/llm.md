@@ -94,4 +94,4 @@ LLM answers have no `images`, so a single candidate keeps the capture's own `rec
   sends AAC in MP4 (`audio/mp4`), unverified against the real API until the first production call.
 - Nothing is stored but a `transcription` row (status, model, bytes, seconds, latency, `cost_usd`); `LlmBudget`
   adds it to the household's month, a used-up budget is 429 `llm_budget_exceeded` before the call. Purged with the
-  household. Provider 401/403/429/5xx/timeout → 503, other 4xx → 422 `transcription_rejected`.
+  household. Provider 401/402 (no billing)/403/429/5xx/timeout → 503, other 4xx → 422 `transcription_rejected`.

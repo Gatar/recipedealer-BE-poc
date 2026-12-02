@@ -46,8 +46,10 @@ jobs:
           FORCE: ${{ inputs.force }}
         run: |
           set -euo pipefail
-          runs=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?branch=main&status=completed&per_page=100" \
-            --jq '.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch") | "\(.id) \(.head_sha) \(.conclusion)"')
+          # No `branch` / `status` query filters: GitHub's filtered run lists lag behind (2026-12-02 a run finished
+          # 25 min before was still missing from them, so the promotion found no run); filter in jq instead.
+          runs=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?per_page=100" \
+            --jq '.workflow_runs[] | select(.head_branch == "main" and .status == "completed" and (.event == "push" or .event == "workflow_dispatch")) | "\(.id) \(.head_sha) \(.conclusion)"')
           if [ -z "$INPUT_SHA" ]; then
             sha=$(echo "$runs" | awk '$3 == "success" { print $2; exit }')
             [ -n "$sha" ] || { echo "::error::No commit of main with a fully green CI run."; exit 1; }

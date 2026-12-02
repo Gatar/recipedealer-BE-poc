@@ -101,9 +101,13 @@ the JAR and stack files with `scp`, `docker compose up -d --build`; the server b
 registry) and then runs the **regression corpus** on stage (`regression/`, below). **Production is deployed only by
 `.github/workflows/promote.yml`**, started by hand (Actions → Promote to production → Run workflow, optional commit
 SHA): it takes the commit's JAR from its CI run, requires a green stage regression (input `force` skips that for an
-urgent fix), deploys the app stack and Caddy, and tags the commit `prod-YYYY-MM-DD-HHMM`. Re-running an old CI run
-can only redeploy stage. Rollback: promote the SHA of an earlier `prod-…` tag (its JAR artifact is kept 30 days;
-Flyway migrations only go forward).
+urgent fix), deploys the app stack and Caddy, records the release in `/srv/recipedealer/releases.log` (one
+tab-separated line: time, tag, SHA, CI run, promote run, force, actor, commit subject) and tags the commit
+`prod-YYYY-MM-DD-HHMM`. GitHub refuses that tag when the promoted commit's `.github/workflows` differ from `main`'s
+(the workflow token has no `workflows` permission; e.g. a rollback past a workflow change): the run then ends with a
+warning and the commands to tag by hand, production is deployed. Re-running an old CI run can only redeploy stage.
+Rollback: promote the SHA of an earlier line of `releases.log` (or `prod-…` tag); its JAR artifact is kept 30 days;
+Flyway migrations only go forward.
 
 ### Regression corpus
 

@@ -124,9 +124,34 @@ jobs:
       - name: Wait until the app answers
         run: ssh server "$APP_DIR/wait-healthy.sh"
 
-      - name: Tag the release
+      # The release history that always works: one tab-separated line per promotion on the server, read for a
+      # rollback (`tail /srv/recipedealer/releases.log`). Sent on stdin, so the commit subject needs no quoting.
+      - name: Record the release
+        id: release
+        env:
+          SHA: ${{ steps.run.outputs.sha }}
+          CI_RUN: ${{ steps.run.outputs.run }}
+          FORCE: ${{ inputs.force }}
         run: |
           tag="prod-$(date -u +%Y-%m-%d-%H%M)"
-          git tag "$tag" "${{ steps.run.outputs.sha }}"
-          git push origin "$tag"
-          echo "Tagged \`$tag\`." >> "$GITHUB_STEP_SUMMARY"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          line="$(date -u +%Y-%m-%dT%H:%MZ)	$tag	$SHA	ci=$CI_RUN	promote=$GITHUB_RUN_ID	force=$FORCE	$GITHUB_ACTOR	$(git log -1 --format=%s "$SHA")"
+          printf '%s\n' "$line" | ssh server "cat >> /srv/recipedealer/releases.log"
+          echo "Recorded in \`/srv/recipedealer/releases.log\`." >> "$GITHUB_STEP_SUMMARY"
+
+      # A tag only when GitHub allows it: the workflow token may not create a ref whose .github/workflows differ from
+      # main's (an older commit promoted after a workflow change, e.g. a rollback; 2026-12-02). Production is already
+      # deployed then, so that is a warning with the commands to tag by hand, not a failed run.
+      - name: Tag the release
+        env:
+          SHA: ${{ steps.run.outputs.sha }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          git tag "$TAG" "$SHA"
+          if git push origin "$TAG"; then
+            echo "Tagged \`$TAG\`." >> "$GITHUB_STEP_SUMMARY"
+          else
+            msg="Production is deployed, but GitHub refused the tag $TAG (workflow files differ from main). Tag by hand: git tag $TAG $SHA && git push origin $TAG"
+            echo "::warning::$msg"
+            echo "⚠️ $msg" >> "$GITHUB_STEP_SUMMARY"
+          fi

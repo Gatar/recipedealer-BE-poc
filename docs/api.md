@@ -784,7 +784,10 @@ household, by its SHA-256 (e.g. `thumbnailBlob`). Another household's blob answe
 ### POST /v1/transcriptions
 
 Speech-to-text of a social video's audio (Instagram / Facebook reel, a TikTok video without subtitles), so a recipe that is only spoken reaches the
-capture: the app puts the text into `raw.text` next to the post's caption before the upload. Body:
+capture: the app puts the text into `raw.text` next to the post's caption before the upload. Also used for a recipe
+the user dictates in the app ("Podyktuj przepis", app 2026-12-02): the recording (AAC in MP4, `language` = the
+device's language) is transcribed, and the app uploads a TEXT capture with only `raw.text`
+(`Recipe dictated by the user (automatic transcript):` + the text), which the LLM cascade structures. Body:
 `multipart/form-data` with part `audio` (`audio/*`, e.g. `audio/mp4` AAC; `video/mp4` and `video/webm` are accepted
 too; at most 15 MB) and optional form field `language` (ISO 639-1 hint, e.g. `pl`; without it the model detects
 the language). The provider is Mistral (Voxtral); neither the audio nor the text is stored, only the usage and its

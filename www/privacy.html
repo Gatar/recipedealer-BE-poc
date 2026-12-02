@@ -10,10 +10,10 @@
 <header><a class="home" href="/">RecipeDealer</a></header>
 <main>
     <h1>Polityka prywatności</h1>
-    <p class="meta">Obowiązuje od 1 grudnia 2026 r.</p>
+    <p class="meta">Obowiązuje od 2 grudnia 2026 r.</p>
 
     <p>RecipeDealer to aplikacja na Androida z serwerem, która zbiera przepisy z udostępnionych stron, tekstów,
-        zdjęć i plików PDF w jedną wspólną książkę przepisów domu (kilku osób i urządzeń). Ta polityka opisuje, jakie
+        zdjęć, plików PDF i Word oraz podyktowanych przepisów w jedną wspólną książkę przepisów domu (kilku osób i urządzeń). Ta polityka opisuje, jakie
         dane przetwarza aplikacja i serwer RecipeDealer, po co, komu je przekazuje i jak je usunąć.</p>
 
     <h2>1. Administrator danych i kontakt</h2>
@@ -40,7 +40,9 @@
     </ul>
     <h3>Treści, które dodajesz</h3>
     <ul>
-        <li>to, co udostępnisz aplikacji: linki do stron, teksty, zdjęcia, zrzuty ekranu i pliki PDF,</li>
+        <li>to, co udostępnisz aplikacji: linki do stron, teksty, zdjęcia, zrzuty ekranu, pliki PDF i Word,</li>
+        <li>przepis podyktowany w aplikacji („Podyktuj przepis”): nagranie Twojego głosu służy tylko do zamiany mowy na
+            tekst (punkt 5) i nie jest przechowywane; zapisujemy rozpoznany tekst, z którego powstaje przepis,</li>
         <li>tekst rozpoznany z nich na telefonie oraz przepisy, które z nich powstały (tytuł, składniki, kroki,
             notatki, zdjęcie potrawy, tagi),</li>
         <li>historia zmian przepisu: kto, z którego urządzenia i kiedy dodał lub zmienił przepis.</li>
@@ -59,6 +61,9 @@
         <li>Przy linku do rolki z Instagrama lub Facebooka telefon pobiera ścieżkę dźwiękową filmu, aby wysłać ją do
             zamiany mowy na tekst (punkt 5); przy filmach z TikToka i YouTube pobiera automatyczne napisy filmu, a gdy
             film z TikToka ich nie ma – też jego ścieżkę dźwiękową.</li>
+        <li>Przy „Podyktuj przepis” telefon nagrywa mikrofonem (tylko na Twoje polecenie, po zgodzie na dostęp do
+            mikrofonu) i wysyła nagranie na nasz serwer do zamiany na tekst; po wysłaniu nagranie jest usuwane z telefonu.
+            Tekst z plików Word (.docx) telefon odczytuje sam.</li>
         <li>Tekst ze zdjęć i plików PDF rozpoznaje na telefonie biblioteka Google ML Kit. Zdjęcia i rozpoznany tekst
             nie są przy tym wysyłane do Google; ML Kit może wysyłać do Google ogólne dane o działaniu i wydajności
             biblioteki.</li>
@@ -87,8 +92,8 @@
             podstawie swoich warunków dla usług API (z klauzulami umownymi zatwierdzonymi przez Komisję Europejską)
             i nie wykorzystuje ich do trenowania modeli.</li>
         <li><strong>Mistral AI</strong> (Francja, model Voxtral) – ścieżka dźwiękowa udostępnionej rolki z Instagrama
-            lub Facebooka (albo filmu z TikToka bez napisów) jest wysyłana do Mistral AI, aby zamienić mowę na tekst, gdy przepis jest w filmie
-            mówiony. Przekazujemy tylko nagranie, bez nazwy konta, adresu e-mail czy danych urządzenia. Nasz serwer
+            lub Facebooka (albo filmu z TikToka bez napisów) oraz nagranie przepisu podyktowanego w aplikacji są
+            wysyłane do Mistral AI, aby zamienić mowę na tekst. Przekazujemy tylko nagranie, bez nazwy konta, adresu e-mail czy danych urządzenia. Nasz serwer
             nie przechowuje ani nagrania, ani tekstu (tekst trafia do przepisu tak jak opis posta), tylko czas
             nagrania i koszt, do rozliczenia limitu domu.</li>
         <li><strong>Strony z przepisami</strong> – serwer pobiera zdjęcie przepisu ze strony, z której pochodzi link;

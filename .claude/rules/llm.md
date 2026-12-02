@@ -100,6 +100,9 @@ LLM answers have no `images`, so a single candidate keeps the capture's own `rec
   the caption before the upload. No capture contract change, no job: the capture's normal LLM cascade reads it. The
   phone leaves ingredients and steps empty when it has a transcript, so the heuristic fails and Haiku reads both.
   TikTok and YouTube Shorts need no call (the phone takes their auto-captions).
+- Dictated recipes (app 2026-12-02, "Podyktuj przepis"): same endpoint, no server change. The app uploads a TEXT
+  capture with an empty recipe and `raw.text` = `Recipe dictated by the user (automatic transcript):` + the text, and
+  decides NEW right after the upload.
 - Provider: Mistral `POST https://api.mistral.ai/v1/audio/transcriptions` (multipart `model`, `file`, `language`),
   model `voxtral-mini-transcribe-3` (alias of `-3-0`; the model card's `voxtral-mini-transcribe-latest` is 400
   `invalid_model` in the API, `GET /v1/models` lists the real ids), 0.0035 USD/min (model card, 2026-12-01). Key

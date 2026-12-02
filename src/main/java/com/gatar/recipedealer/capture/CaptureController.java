@@ -93,6 +93,14 @@ public class CaptureController {
         return queries.inbox(device.householdId(), parseStatuses(status));
     }
 
+    /** One extracted recipe in full, to compare it with the recipe an UPDATE would change. */
+    @GetMapping("/{captureId}/extracted/{index}")
+    public ExtractedRecipeView extracted(@PathVariable UUID captureId, @PathVariable int index,
+                                         @AuthenticationPrincipal DevicePrincipal device) {
+        households.requireCapture(device.householdId(), captureId);
+        return queries.extracted(captureId, index);
+    }
+
     /** {@code tags}: tag ids for the new recipe (NEW only). */
     public record ResolutionRequest(Action action, UUID recipeId, List<String> tags) {
     }

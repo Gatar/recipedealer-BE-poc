@@ -104,6 +104,16 @@ public class CaptureQueryService {
                 row.noRecipeLink());
     }
 
+    /** One recipe of the capture's latest completed run (the run its candidates come from), in full. */
+    public ExtractedRecipeView extracted(UUID captureId, int index) {
+        return processing.latestCompletedRun(captureId)
+                .flatMap(run -> processing.candidates(run.id()).stream().filter(c -> c.index() == index).findFirst())
+                .map(c -> new ExtractedRecipeView(c.index(), c.schemaVersion(), c.needsReview(), c.content(),
+                        c.provenance()))
+                .orElseThrow(() -> new NotFoundException("extracted recipe " + index + " of capture " + captureId
+                        + " not found"));
+    }
+
     private List<CandidateSummary> candidates(UUID captureId, List<Resolution> decisions) {
         Map<Integer, Resolution> byIndex = decisions.stream().collect(Collectors.toMap(Resolution::index, Function.identity()));
         return processing.latestCompletedRun(captureId)

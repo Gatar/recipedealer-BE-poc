@@ -105,6 +105,31 @@ class ProcessingAndResolutionTest {
     }
 
     @Test
+    void extractedRecipeIsServedInFull() {
+        UUID captureId = upload("kompot", "Kompot " + suffix);
+        var before = mvc.get().uri("/v1/captures/{id}/extracted/0", captureId)
+                .header(HttpHeaders.AUTHORIZATION, TestAuth.bearer(token)).exchange();
+        assertThat(before).hasStatus(404);
+        assertThat(TestAuth.body(before)).contains("not_found");
+
+        worker.drain();
+
+        var extracted = mvc.get().uri("/v1/captures/{id}/extracted/0", captureId)
+                .header(HttpHeaders.AUTHORIZATION, TestAuth.bearer(token)).exchange();
+        assertThat(extracted).hasStatusOk();
+        String body = TestAuth.body(extracted);
+        assertThat(JsonPath.<Integer>read(body, "$.index")).isZero();
+        assertThat(JsonPath.<Integer>read(body, "$.schemaVersion")).isEqualTo(1);
+        assertThat(JsonPath.<Boolean>read(body, "$.needsReview")).isTrue();
+        assertThat(JsonPath.<String>read(body, "$.recipe.title")).isEqualTo("Kompot " + suffix);
+        assertThat(JsonPath.<List<?>>read(body, "$.recipe.ingredientGroups[*].items[*]")).hasSize(6);
+        assertThat(JsonPath.<Map<String, String>>read(body, "$.provenance")).containsKey("ingredients");
+
+        assertThat(mvc.get().uri("/v1/captures/{id}/extracted/7", captureId)
+                .header(HttpHeaders.AUTHORIZATION, TestAuth.bearer(token)).exchange()).hasStatus(404);
+    }
+
+    @Test
     void newResolutionAfterProcessingCreatesRecipeKeysAndRevision() {
         UUID captureId = upload("sernik", "Sernik " + suffix);
         worker.drain();

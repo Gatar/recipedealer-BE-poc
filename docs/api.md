@@ -465,6 +465,27 @@ The inbox. Query `status`: comma-separated statuses, default `needs_decision,nee
 - **200** `[CaptureView]`: at most 200, newest first.
 - **400**: unknown status.
 
+### GET /v1/captures/{captureId}/extracted/{index}
+
+The full content of extracted recipe `index` (0-based; the `index` of `candidates` in CaptureView), so the user can
+compare it with the recipe an UPDATE would change before deciding. It comes from the same processing run as
+`candidates` (the newest completed, non-comparison run), in any capture state.
+
+```json
+{"index": 0, "schemaVersion": 1, "needsReview": true,
+ "recipe": {"title": "…", "ingredientGroups": [ … ], "stepGroups": [ … ], …},
+ "provenance": {"title": "llm", "ingredients": "llm", …}}
+```
+
+- `recipe`: `$defs/recipe` of the capture contract version `schemaVersion`.
+- `provenance`: where each field came from, a stage name per field (e.g. `jsonLd`, `heuristic`, `llm`, `user`).
+
+Responses:
+
+- **200** the object above.
+- **404** `not_found`: the capture does not exist (or belongs to another household), processing has not finished
+  yet, or the run has no recipe `index`.
+
 ### PUT /v1/captures/{captureId}/extracted/{index}/resolution
 
 The user's decision for candidate `index` (0-based). Idempotent. Allowed before processing finishes: the decision is

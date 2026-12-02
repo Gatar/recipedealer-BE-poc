@@ -961,6 +961,27 @@
           }
         },
         {
+          "name": "Extracted recipe (compare)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/captures/{{captureId}}/extracted/0",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "captures",
+                "{{captureId}}",
+                "extracted",
+                "0"
+              ]
+            },
+            "description": "Full content of extracted recipe 0, to compare with the recipe an UPDATE would change. 404 not_found until processing finished."
+          }
+        },
+        {
           "name": "Decide NEW",
           "request": {
             "method": "PUT",

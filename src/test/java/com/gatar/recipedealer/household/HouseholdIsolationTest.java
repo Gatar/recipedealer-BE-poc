@@ -56,6 +56,7 @@ class HouseholdIsolationTest {
             "PUT /v1/captures/{captureId}",
             "GET /v1/captures/{captureId}",
             "GET /v1/captures",
+            "GET /v1/captures/{captureId}/extracted/{index}",
             "PUT /v1/captures/{captureId}/extracted/{index}/resolution",
             "POST /v1/captures/{captureId}/llm-extraction",
             "DELETE /v1/captures/{captureId}",
@@ -180,6 +181,8 @@ class HouseholdIsolationTest {
                 .doesNotContain(pendingA.toString());
         assertThat(TestAuth.body(get(tokenA, "/v1/captures"))).contains(pendingA.toString());
 
+        assertThat(get(tokenB, "/v1/captures/{id}/extracted/0", pendingA)).hasStatus(404);
+        assertThat(get(tokenA, "/v1/captures/{id}/extracted/0", pendingA)).hasStatusOk();
         assertThat(TestCaptures.resolve(mvc, tokenB, pendingA, "{\"action\":\"NEW\"}")).hasStatus(404);
         assertThat(mvc.post().uri("/v1/captures/{id}/llm-extraction", pendingA).header(HttpHeaders.AUTHORIZATION,
                 TestAuth.bearer(tokenB))).hasStatus(404);

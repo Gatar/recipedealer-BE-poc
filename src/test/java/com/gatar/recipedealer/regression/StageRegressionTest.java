@@ -75,7 +75,7 @@ class StageRegressionTest {
         String label = env("REGRESSION_LABEL", "local");
         String stamp = Instant.now().truncatedTo(ChronoUnit.SECONDS).toString();
         JsonNode household = admin("POST", "/v1/admin/households", JSON.createObjectNode()
-                .put("name", HOUSEHOLD_PREFIX + stamp + " " + label).putNull("recipeLimit").put("llmBudgetUsd", 10));
+                .put("name", HOUSEHOLD_PREFIX + stamp + " " + label).set("limits", regressionLimits()));
         String householdId = household.path("householdId").asString();
         JsonNode enrollment = admin("POST", "/v1/admin/enrollments", JSON.createObjectNode()
                 .put("userName", "regression-" + UUID.randomUUID().toString().substring(0, 8))
@@ -578,6 +578,16 @@ class StageRegressionTest {
     }
 
     // --- HTTP ---
+
+    /** No recipe or AI limits for the run's household (every case is read by AI); a cost fuse of 10 USD. */
+    private static JsonNode regressionLimits() {
+        ObjectNode limits = JSON.createObjectNode();
+        for (String limit : List.of("recipes", "aiTotal", "aiMonthly", "capturesPerDay", "aiMissesPerDay")) {
+            limits.putObject(limit).putNull("value");
+        }
+        limits.putObject("llmBudgetUsd").put("value", 10);
+        return limits;
+    }
 
     /** Deletes regression households of earlier runs (kept after a red run). */
     private void deleteOldHouseholds() throws IOException, InterruptedException {

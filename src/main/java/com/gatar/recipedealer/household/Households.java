@@ -5,6 +5,9 @@ import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
+import com.gatar.recipedealer.plan.Limit;
+import com.gatar.recipedealer.plan.Limits;
+
 import com.gatar.recipedealer.web.NotFoundException;
 
 /**
@@ -18,9 +21,11 @@ public class Households {
     public static final UUID DEFAULT_ID = UUID.fromString("00000000-0000-7000-8000-000000000001");
 
     private final JdbcClient jdbc;
+    private final Limits limits;
 
-    public Households(JdbcClient jdbc) {
+    public Households(JdbcClient jdbc, Limits limits) {
         this.jdbc = jdbc;
+        this.limits = limits;
     }
 
     /** 404 unless the capture exists and belongs to the household. */
@@ -43,16 +48,16 @@ public class Households {
     }
 
     /**
-     * The household's recipe limit if it has no room for one more live recipe, else null. Locks the household row
-     * until the end of the transaction, so recipes created concurrently are counted.
+     * The household's effective recipe limit ({@link Limits}) if it has no room for one more live recipe, else null.
+     * Locks the household row until the end of the transaction, so recipes created concurrently are counted.
      */
     public Integer fullRecipeLimit(UUID householdId) {
-        // list(): single() rejects a null value, and null means no limit
-        Integer limit = jdbc.sql("SELECT recipe_limit FROM household WHERE id = :id FOR UPDATE")
-                .param("id", householdId).query((rs, n) -> (Integer) rs.getObject("recipe_limit")).list().getFirst();
-        if (limit == null) {
+        jdbc.sql("SELECT id FROM household WHERE id = :id FOR UPDATE").param("id", householdId).query().listOfRows();
+        Long recipes = limits.effective(householdId).count(Limit.RECIPES);
+        if (recipes == null) {
             return null;
         }
+        int limit = recipes.intValue();
         long live = jdbc.sql("""
                         SELECT count(*) FROM recipe
                         WHERE household_id = :id AND deleted_at IS NULL AND merged_into IS NULL""")

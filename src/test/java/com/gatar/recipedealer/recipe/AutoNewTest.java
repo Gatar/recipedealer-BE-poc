@@ -68,7 +68,7 @@ class AutoNewTest {
     TransactionTemplate tx;
 
     @Autowired
-    com.gatar.recipedealer.household.LlmBudget budget;
+    com.gatar.recipedealer.plan.AiLedger ledger;
 
     ProcessingService autoNew;
     String token;
@@ -78,7 +78,7 @@ class AutoNewTest {
         token = TestAuth.enroll(mvc, "AutoNew", "phone");
         worker.drain();
         autoNew = new ProcessingService(loader, cascade, processing, resolutionRepository, resolutions, jobs, pricing,
-                recipes, tx, new ProcessingProperties(true), budget);
+                recipes, tx, new ProcessingProperties(true), ledger);
     }
 
     /** A title no other test's recipe resembles. */

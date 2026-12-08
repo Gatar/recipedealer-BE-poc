@@ -22,7 +22,7 @@ import com.gatar.recipedealer.photo.PhotoService;
  * <li>A recipe loses its revisions, keys, tags, locks, taggings, translations and the captures only it used (with their
  * runs, decisions and files); the row stays as the sync tombstone (id, household, times, {@code purged_at}).</li>
  * <li>A household loses everything: recipes (no tombstones, no device is left to sync), captures, tags, photos,
- * invitations, login codes, users, devices and the household row itself.</li>
+ * invitations, login codes, users, devices, its limits, premium, AI ledger and the household row itself.</li>
  * </ul>
  * Photos that only the purged data showed go with the following {@link PhotoService#sweep}.
  */
@@ -168,6 +168,10 @@ public class PurgeService {
                     "DELETE FROM user_photo WHERE household_id = :id",
                     "DELETE FROM household_invitation WHERE household_id = :id",
                     "DELETE FROM transcription WHERE household_id = :id",
+                    "DELETE FROM ai_ledger WHERE household_id = :id",
+                    "DELETE FROM household_limit WHERE household_id = :id",
+                    "DELETE FROM entitlement WHERE household_id = :id",
+                    "DELETE FROM limit_change WHERE household_id = :id",
                     """
                     DELETE FROM login_code WHERE user_id IN (SELECT id FROM app_user WHERE household_id = :id)
                                               OR created_by IN (SELECT id FROM app_user WHERE household_id = :id)""",

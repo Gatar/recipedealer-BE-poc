@@ -3,6 +3,7 @@ package com.gatar.recipedealer.household;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
 
@@ -20,16 +21,18 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import com.gatar.recipedealer.IntegrationTest;
 import com.gatar.recipedealer.TestAuth;
 import com.gatar.recipedealer.TestCaptures;
+import com.gatar.recipedealer.TestLimits;
 import com.gatar.recipedealer.auth.DeviceTokenService;
 import com.gatar.recipedealer.common.Ids;
 import com.gatar.recipedealer.llm.LlmTestConfiguration;
 import com.gatar.recipedealer.llm.StubClaudeClient;
+import com.gatar.recipedealer.plan.Limit;
 import com.gatar.recipedealer.processing.JobWorker;
 import com.jayway.jsonpath.JsonPath;
 
 import tools.jackson.databind.node.ObjectNode;
 
-/** The monthly Claude budget of a household, with LLM steps enabled and a stubbed Claude client. */
+/** The monthly cost fuse of a household, with LLM steps enabled and a stubbed Claude client. */
 @IntegrationTest
 @TestPropertySource(properties = "recipedealer.llm.api-key=test-key")
 @Import(LlmTestConfiguration.class)
@@ -62,8 +65,10 @@ class LlmBudgetTest {
         claude.reset();
         sfx = UUID.randomUUID().toString().substring(0, 8);
         household = Ids.newId();
-        jdbc.sql("INSERT INTO household (id, name, recipe_limit, llm_budget_usd) VALUES (:id, :name, 40, 1.00)")
+        jdbc.sql("INSERT INTO household (id, name) VALUES (:id, :name)")
                 .param("id", household).param("name", "Budżet " + sfx).update();
+        TestLimits.set(jdbc, household, Limit.RECIPES, 40);
+        TestLimits.set(jdbc, household, Limit.LLM_BUDGET_USD, 1.00);
         token = tokens.enroll(household, "Budget-" + sfx, "phone").token();
     }
 
@@ -82,8 +87,7 @@ class LlmBudgetTest {
     }
 
     private void budget(String value) {
-        jdbc.sql("UPDATE household SET llm_budget_usd = CAST(:budget AS numeric) WHERE id = :id")
-                .param("budget", value == null ? null : new BigDecimal(value)).param("id", household).update();
+        TestLimits.set(jdbc, household, Limit.LLM_BUDGET_USD, value == null ? null : new BigDecimal(value));
     }
 
     private String status(UUID captureId) {
@@ -129,7 +133,7 @@ class LlmBudgetTest {
         assertThat(JsonPath.<String>read(TestAuth.body(forced), "$.error")).isEqualTo("llm_budget_exceeded");
 
         // the admin raises the budget: the forced extraction runs
-        assertThat(adminPatch("{\"llmBudgetUsd\": 2.5}")).hasStatusOk();
+        assertThat(adminPatch("{\"llmBudgetUsd\": {\"value\": 2.5}}")).hasStatusOk();
         claude.willAnswer(HAIKU, StubClaudeClient.recipe(HAIKU, "Szarlotka z Haiku " + sfx, 1000, 500, 0, 200));
         assertThat(mvc.post().uri("/v1/captures/{id}/llm-extraction", captureId)
                 .header(HttpHeaders.AUTHORIZATION, TestAuth.bearer(token))).hasStatus(202);
@@ -155,15 +159,23 @@ class LlmBudgetTest {
 
     @Test
     void theAdminSetsOrRemovesTheBudget() {
-        String body = TestAuth.body(adminPatch("{\"llmBudgetUsd\": 0.555}"));
-        assertThat(JsonPath.<Double>read(body, "$.llmBudgetUsd")).isEqualTo(0.56);
-        assertThat(JsonPath.<Object>read(TestAuth.body(adminPatch("{\"llmBudgetUsd\": null}")), "$.llmBudgetUsd")).isNull();
-        assertThat(adminPatch("{\"llmBudgetUsd\": -1}")).hasStatus(400);
-        assertThat(adminPatch("{\"llmBudgetUsd\": \"dużo\"}")).hasStatus(400);
+        String fuse = "$.limits[?(@.limit == 'llmBudgetUsd')]";
+        String body = TestAuth.body(adminPatch("{\"llmBudgetUsd\": {\"value\": 0.555}}"));
+        assertThat(JsonPath.<List<Double>>read(body, fuse + ".value")).containsExactly(0.56);
+        body = TestAuth.body(adminPatch("{\"llmBudgetUsd\": {\"value\": null}}"));
+        assertThat(JsonPath.<List<Object>>read(body, fuse + ".value")).containsExactly((Object) null);
+        assertThat(JsonPath.<List<String>>read(body, fuse + ".source")).containsExactly("override");
+        // removing the override: the plan's fuse again
+        body = TestAuth.body(adminPatch("{\"llmBudgetUsd\": null}"));
+        assertThat(JsonPath.<List<String>>read(body, fuse + ".source")).containsExactly("plan");
+        assertThat(JsonPath.<List<Double>>read(body, fuse + ".value")).containsExactly(0.5);
+        assertThat(adminPatch("{\"llmBudgetUsd\": {\"value\": -1}}")).hasStatus(400);
+        assertThat(adminPatch("{\"llmBudgetUsd\": {\"value\": \"dużo\"}}")).hasStatus(400);
+        assertThat(adminPatch("{\"llmBudgetUsd\": 3}")).hasStatus(400);
     }
 
     private MvcTestResult adminPatch(String body) {
-        return mvc.patch().uri("/v1/admin/households/{id}", household)
+        return mvc.patch().uri("/v1/admin/households/{id}/limits", household)
                 .header(HttpHeaders.AUTHORIZATION, TestAuth.adminBasic())
                 .contentType(MediaType.APPLICATION_JSON).content(body).exchange();
     }

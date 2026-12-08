@@ -108,12 +108,16 @@ A recipe whose thumbnail arrives later comes again in the sync feed.
   - `LLM_UNAVAILABLE`: automatic extraction could not run (the server's Claude API key is missing or invalid, or the
     account has no credit). Not retried; force extraction again once it is fixed.
   - `LLM_REQUEST_REJECTED`: the Claude API refused this capture's request (e.g. an attachment it cannot read).
-  - `LLM_BUDGET_EXCEEDED`: the household used its monthly Claude budget (Households) and the capture had no result
-    without Claude. Force extraction again next month or after the admin raised the budget.
+  - `LLM_BUDGET_EXCEEDED`: the capture had no result without AI, and AI may not read it now (Households, "Plans and
+    limits"; `message` says which limit): the household used the AI recipes of its plan, too many AI readings found
+    no recipe in the last 24 hours, or the household's monthly cost limit is used up. The server reads the capture
+    automatically once AI is allowed again (within minutes); forcing extraction again works too.
   - `TARGET_GONE`: the recipe chosen with UPDATE was deleted; decide again.
-  - `RECIPE_LIMIT_REACHED` (status `needs_attention`): a NEW decision (also an automatic one) waits because the
-    household has as many live recipes as its limit. After a recipe is deleted or the limit is raised, send the NEW
-    resolution again; or choose UPDATE, or delete the capture.
+  - `RECIPE_LIMIT_REACHED` (status `needs_attention`): the household has as many live recipes as its limit. Either a
+    NEW decision (also an automatic one) waits, or the capture was not read with AI (that would make a recipe the
+    household has no room for). After a recipe is deleted or the limit is raised the server continues on its own
+    (applies the waiting NEW, or reads the capture); sending the NEW resolution again works too, or choose UPDATE, or
+    delete the capture.
 
 **Extraction cascade.** Processing tries the steps in order and stops at the first result that passes validation
 (title, at least one ingredient and one step; for LLM steps also a complete, schema-conforming answer):
@@ -252,8 +256,7 @@ Sets or changes the password of the token's user. This is how a user enrolled by
 Every user belongs to one household. Anyone creates a household and becomes its **owner**; owners invite
 **members** with single-use codes and manage members and devices. At most 20 households (`MAX_HOUSEHOLDS`, the
 default household included) and at most 10 new ones per hour on the server; at most 10 users per household
-(`MAX_USERS`). A new household may keep at most 40 live recipes (`DEFAULT_RECIPE_LIMIT`); the admin changes the limit
-per household, the default household has none. Deleting is permanent: a deleted account loses its name, e-mail,
+(`MAX_USERS`). Recipes and AI use are limited per plan ("Plans and limits" below). Deleting is permanent: a deleted account loses its name, e-mail,
 password and devices at once (its recipes stay in the household without an author name; the name and e-mail are free
 again); a deleted household is purged with all its data (recipes, captures, photos, tags, accounts) a few minutes
 later. Nothing can be restored.
@@ -268,16 +271,38 @@ their owner actions (rename, roles, removing members, invitations, login codes) 
 they set one with `PATCH /v1/me`; everything else keeps working. Only a user with an address becomes an owner (409
 `member_email_required`).
 
-**Claude budget.** A new household may cause at most 1 USD of Claude API costs per calendar month (UTC;
-`DEFAULT_LLM_BUDGET_USD`, the admin changes it per household; the default household has none). Extraction runs,
-taggings and translations count (admin comparisons do not). A call starts only while the month's spending is below
-the budget. Over it: LLM extraction steps are skipped (the heuristic result still counts; a capture without one gets
-`needs_attention` / `LLM_BUDGET_EXCEEDED`), forcing extraction answers 409 `llm_budget_exceeded`, new recipes are not
-tagged or translated.
+**Plans and limits** (2026-12-08). A household is on plan `free`, or `premium` while an entitlement covers now (from
+the admin today, Google Play later). Each plan has limits the admin changes without a deployment (`GET /v1/admin/plans`);
+the admin may also override a limit for one household, optionally until a time. The effective value is the override
+while it holds, else the plan's; `null` means no limit. The default household has every limit overridden with "no
+limit". Limits (keys as in the admin API):
+- `recipes`: live recipes. A NEW request at the limit answers 409 `recipe_limit_reached`; a stored or automatic NEW
+  waits (`RECIPE_LIMIT_REACHED`). AI does not read a capture while live recipes plus AI readings in progress reach
+  the limit. Lowering it removes nothing.
+- `aiTotal` (free: 10 in the household's whole life) and `aiMonthly` (premium: 50 per calendar month, Polish time):
+  AI recipes, i.e. captures AI read into a recipe. A capture counts once, whatever number of steps or re-reads it
+  takes; a reading that finds no recipe or fails does not count. AI is reserved for a capture before its first AI
+  step, under a household lock, so parallel captures cannot overshoot the limit. Extra AI recipes from the admin
+  (credits) are used once the plan's are used up.
+- `aiMissesPerDay` (10): AI readings without a recipe within 24 hours; at the limit AI waits.
+- `capturesPerDay`, `devices`: stored, not enforced yet.
+- `llmBudgetUsd`: a cost fuse per household and calendar month (Polish time; free 0.50 USD, premium 5 USD): Claude
+  and speech-to-text costs of extraction, tagging, translation and transcriptions (admin comparisons do not count).
+  A call starts only below it.
 
-**HouseholdView:** `{"householdId": "…", "name": "Dom", "recipeLimit": 40, "recipeCount": 12, "userLimit": 10,
-"userCount": 3, "llmBudgetUsd": 1.00, "llmSpentUsd": 0.0123, "createdAt": "…"}`; `recipeLimit` and `llmBudgetUsd`
-are `null` for no limit; `llmSpentUsd` is this month's.
+When AI may not read a capture, the heuristic result still counts; a capture without one gets `needs_attention` /
+`LLM_BUDGET_EXCEEDED` or `RECIPE_LIMIT_REACHED` and is read automatically once AI is allowed again; forcing
+extraction answers 409 `llm_budget_exceeded` or `recipe_limit_reached`; over the fuse new recipes are not tagged or
+translated.
+
+**HouseholdView:** `{"householdId": "…", "name": "Dom", "recipeLimit": 25, "recipeCount": 12, "userLimit": 10,
+"userCount": 3, "llmBudgetUsd": 0.50, "llmSpentUsd": 0.0123, "createdAt": "…", "plan": "free", "premiumUntil": null,
+"limits": {"recipes": 25, "aiTotal": 10, "aiMonthly": null, "aiMissesPerDay": 10}, "usage": {"recipes": 12,
+"aiTotal": 4, "aiThisMonth": 2, "aiCredits": 0, "aiMissesToday": 1, "aiByUser": [{"userId": "…", "userName": "Ania",
+"aiThisMonth": 2, "aiTotal": 4}]}}`. Effective limits, `null` for no limit; `recipeLimit` = `limits.recipes`,
+`llmBudgetUsd` = the fuse, `llmSpentUsd` this month's costs (Polish month). `plan`, `premiumUntil` (`null`: no end, or
+not premium), `limits` and `usage` were added 2026-12-08. `usage.aiTotal` and `aiThisMonth` count AI recipes,
+readings in progress included; `aiCredits`: extra AI recipes left; `aiMissesToday`: within the last 24 hours.
 
 ### POST /v1/auth/households
 
@@ -528,7 +553,9 @@ photos: the result keeps the page photo the phone found, else the photos of the 
 - **404** `not_found`.
 - **409** `extraction_in_progress`: the capture is being processed (a job is queued or running).
 - **409** `no_llm_input`: the capture has no attachment or text an LLM could read.
-- **409** `llm_budget_exceeded`: the household used its monthly Claude budget (Households).
+- **409** `llm_budget_exceeded`: AI may not read it now: AI recipes of the plan used up, too many readings without a
+  recipe in 24 hours, or the monthly cost fuse (Households, "Plans and limits"; `details` says which).
+- **409** `recipe_limit_reached`: the household has no room for a new recipe and the capture is not applied to one yet.
 - **503** `llm_unavailable`: the server has no Claude API key.
 
 ### DELETE /v1/captures/{captureId}
@@ -812,14 +839,14 @@ device's language) is transcribed, and the app uploads a TEXT capture with only 
 `multipart/form-data` with part `audio` (`audio/*`, e.g. `audio/mp4` AAC; `video/mp4` and `video/webm` are accepted
 too; at most 15 MB) and optional form field `language` (ISO 639-1 hint, e.g. `pl`; without it the model detects
 the language). The provider is Mistral (Voxtral); neither the audio nor the text is stored, only the usage and its
-cost, which count towards the household's monthly AI budget like Claude calls.
+cost, which count towards the household's monthly cost fuse (`llmBudgetUsd`) like Claude calls.
 
 - **200** `{"text": "…", "language": "pl", "audioSeconds": 25.8}`; `language` and `audioSeconds` may be null
   (the provider does not always say).
 - **400** `invalid_request`: no part `audio`, an empty one, a type that is not audio, a malformed `language`.
 - **413** `audio_too_large` (over 15 MB), `payload_too_large` (over the upload limits).
 - **422** `transcription_rejected`: the provider could not transcribe this audio (format, length).
-- **429** `llm_budget_exceeded`: the household's monthly AI budget is used up.
+- **429** `llm_budget_exceeded`: the household's monthly cost fuse is used up.
 - **503** `transcription_unavailable`: no API key configured, the provider is down, overloaded or timed out (90 s).
 
 ### GET /v1/health
@@ -847,29 +874,33 @@ that device's token, as a login does.
 **200** all households, oldest first, also deleted ones:
 
 ```json
-[{"householdId": "…", "name": "Dom", "recipeLimit": 40, "llmBudgetUsd": 1.00, "llmSpentUsd": 0.0123, "users": 3,
-  "devices": 4, "recipes": 12, "captures": 30, "createdAt": "…", "deletedAt": null}]
+[{"householdId": "…", "name": "Dom", "plan": "free", "premiumUntil": null,
+  "limits": {"recipes": {"value": 25, "source": "plan", "overrideUntil": null}, "aiTotal": {…}, "aiMonthly": {…},
+             "capturesPerDay": {…}, "aiMissesPerDay": {…}, "devices": {…}, "llmBudgetUsd": {…}},
+  "usage": UsageView, "users": 3, "captures": 30, "createdAt": "…", "deletedAt": null}]
 ```
 
-`recipeLimit`, `llmBudgetUsd` `null` = no limit; `llmSpentUsd`: this calendar month (UTC); `users`, `devices` and
-`recipes` count only live ones.
+Changed 2026-12-08 (was `recipeLimit`, `llmBudgetUsd`, `llmSpentUsd`, `devices`, `recipes`): `limits` holds the
+effective value of every limit (`null` = no limit), `source` `plan | override`, `overrideUntil` the end of an
+override (`null`: none or no end). UsageView as in `GET /v1/admin/households/{householdId}/limits`; `users` counts
+live users.
 
 ### PATCH /v1/admin/households/{householdId}
 
-Body: any of `{"name": "Dom", "recipeLimit": 60, "llmBudgetUsd": 2.50}`; `null` removes a limit, a missing field
-stays as it is. The budget is rounded to cents. A lower limit than the household's recipe count removes nothing; it
-only stops new recipes.
+Renames a household. Body `{"name": "Dom"}` (a missing name changes nothing). Limits:
+`PATCH /v1/admin/households/{householdId}/limits` (since 2026-12-08; `recipeLimit` and `llmBudgetUsd` are ignored here).
 
 - **200** the household, as in `GET /v1/admin/households`.
-- **400** `invalid_request`: a name of 0 or over 100 characters, a limit or budget that is not a number ≥ 0.
+- **400** `invalid_request`: a name of 0 or over 100 characters.
 - **404**.
 
 ### POST /v1/admin/households
 
-Creates a household without users, also beyond `MAX_HOUSEHOLDS`. Body `{"name": "Znajomi", "recipeLimit": 40,
-"llmBudgetUsd": 1.00}`: `name` required; a missing limit or budget gets the default of a household created in the app
-(`DEFAULT_RECIPE_LIMIT`, `DEFAULT_LLM_BUDGET_USD`), `null` means no limit. The first user who joins it with an
-invitation (`POST /v1/admin/households/{householdId}/invitations`) becomes its owner.
+Creates a household without users, also beyond `MAX_HOUSEHOLDS`, with the template for new households
+(`GET /v1/admin/plans`, `template`). Body `{"name": "Znajomi", "limits": {"recipes": {"value": 60, "until": null}}}`:
+`name` required; `limits` optional, overrides on top of the template as in
+`PATCH /v1/admin/households/{householdId}/limits`. The first user who joins it with an invitation
+(`POST /v1/admin/households/{householdId}/invitations`) becomes its owner.
 
 - **201** the household, as in `GET /v1/admin/households`.
 - **400** `invalid_request`.
@@ -878,6 +909,111 @@ invitation (`POST /v1/admin/households/{householdId}/invitations`) becomes its o
 
 Deletes a household with all its users, as `DELETE /v1/household` by its owner (purged a few minutes later). **204**,
 also when already deleted and not yet purged · **404** (also once purged) · **409** `default_household`.
+
+### GET /v1/admin/plans
+
+Plans, the template for new households and their change history (2026-12-08):
+
+```json
+{"plans": {"free": {"recipes": 25, "aiTotal": 10, "aiMonthly": null, "capturesPerDay": 100, "aiMissesPerDay": 10,
+                    "devices": 10, "llmBudgetUsd": 0.50},
+           "premium": {"recipes": 1000, "aiTotal": null, "aiMonthly": 50, …, "llmBudgetUsd": 5.00}},
+ "template": {"recipes": {"value": 40, "until": null}, "llmBudgetUsd": {"value": 1.00, "until": null}},
+ "changes": [Change]}
+```
+
+Limit keys: `recipes`, `aiTotal`, `aiMonthly`, `capturesPerDay`, `aiMissesPerDay`, `devices`, `llmBudgetUsd` (meaning:
+Households, "Plans and limits"); `null` = no limit. `template`: overrides every new household gets (created in the app
+or by the admin); keys not in it follow the plan. Change: `{"changeId": "…", "scope": "plan | household | template",
+"plan": "free", "householdId": null, "limit": "recipes", "oldValue": "25", "newValue": "unlimited", "oldUntil": null,
+"newUntil": null, "changedBy": "admin", "changedAt": "…"}`; values as text: a number, `unlimited`, or `null` (not set:
+the plan's value); newest 200 changes of plans and the template.
+
+### PATCH /v1/admin/plans/{plan}
+
+Changes limits of plan `free` or `premium` for every household on it, at once. Body: limit keys with a number or
+`null` (no limit), e.g. `{"aiTotal": 15, "llmBudgetUsd": 0.75}`; missing keys stay. Counts are whole numbers ≥ 0,
+`llmBudgetUsd` is rounded to cents. Every change is recorded.
+
+- **200** as `GET /v1/admin/plans`.
+- **400** `invalid_request`: an unknown plan or key, a value that is not a number ≥ 0 or `null`.
+
+### PATCH /v1/admin/limit-template
+
+Changes the template for new households (existing households keep theirs). Body: limit keys with
+`{"value": number | null, "until": "2027-03-31T22:00:00Z" | null}` (`value` `null` = no limit, `until` `null` = no
+end), or `null` to drop the key from the template.
+
+- **200** as `GET /v1/admin/plans`.
+- **400** `invalid_request`.
+
+### GET /v1/admin/households/{householdId}/limits
+
+A household's plan, limits, usage, premium, extra AI recipes and change history:
+
+```json
+{"householdId": "…", "plan": "free", "premiumUntil": null,
+ "limits": [{"limit": "recipes", "value": 40, "source": "override", "overrideUntil": null, "planValue": 25,
+             "override": {"value": 40, "until": null}}],
+ "usage": {"recipes": 12, "aiTotal": 4, "aiThisMonth": 2, "aiReserved": 0, "aiCredits": 0, "aiMissesToday": 1,
+           "capturesToday": 3, "devices": 2, "llmSpentUsd": 0.0123},
+ "aiByUser": [{"userId": "…", "userName": "Ania", "aiThisMonth": 2, "aiTotal": 4}],
+ "entitlements": [{"entitlementId": "…", "plan": "premium", "source": "admin", "startsAt": "…", "endsAt": null,
+                   "state": "active | revoked", "note": "tester", "createdBy": "admin", "createdAt": "…"}],
+ "grants": [{"grantId": "…", "amount": 5, "source": "admin", "note": "…", "createdBy": "admin", "createdAt": "…"}],
+ "changes": [Change]}
+```
+
+`limits`: every limit, effective `value` (`null` = no limit), `source` `plan | override`, the plan's value and the
+household's override as set (`null` without one; an expired one is shown, `source` is then `plan`). Usage (UsageView):
+`aiTotal`, `aiThisMonth` AI recipes (reserved ones included; month in Polish time), `aiReserved` readings in
+progress, `aiCredits` extra AI recipes left, `aiMissesToday` and `capturesToday` within 24 hours, `devices` working
+devices, `llmSpentUsd` this month's AI costs. `userName` is `null` for a deleted user.
+
+- **200** · **404**.
+
+### PATCH /v1/admin/households/{householdId}/limits
+
+Sets or removes overrides of a household. Body: limit keys with `{"value": number | null, "until": ISO time | null}`
+(`value` `null` = no limit; after `until` the plan's value applies again), or `null` to remove the override; missing
+keys stay. Every change is recorded. A lower recipe limit removes nothing.
+
+- **200** as `GET /v1/admin/households/{householdId}/limits`.
+- **400** `invalid_request`: an unknown key, a bad value or time.
+- **404**.
+
+### POST /v1/admin/households/{householdId}/entitlements
+
+Gives the household premium (e.g. a tester). Body (optional) `{"endsAt": "2027-03-31T22:00:00Z", "note": "tester"}`;
+without `endsAt` it has no end. The household is on premium while any active entitlement covers now.
+
+- **201** as `GET /v1/admin/households/{householdId}/limits`.
+- **400** `invalid_request`: `endsAt` not in the future or not an ISO time, a note over 500 characters.
+- **404**.
+
+### DELETE /v1/admin/households/{householdId}/entitlements/{entitlementId}
+
+Revokes an active entitlement the admin gave (Google Play ones follow Google Play). **204** · **404** (unknown,
+already revoked, of another household, or from Google Play).
+
+### POST /v1/admin/households/{householdId}/ai-grants
+
+Extra AI recipes for the household, used once the plan's are used up. Body `{"amount": 5, "note": "…"}` (`amount` a
+whole number 1–10000, `note` optional, at most 500 characters).
+
+- **201** as `GET /v1/admin/households/{householdId}/limits`.
+- **400** `invalid_request` · **404**.
+
+### GET /v1/admin/alarms
+
+**200** `[{"alarmId": "…", "kind": "hanging_ai_reservation", "householdId": "…", "captureId": "…", "message": "…",
+"createdAt": "…", "resolvedAt": null}]`, open ones first, then newest, at most 200. `hanging_ai_reservation`: an AI
+reading was reserved over 30 minutes ago with no job running; the server released it and set the capture to
+`needs_attention` / `PROCESSING_FAILED`.
+
+### POST /v1/admin/alarms/{alarmId}/resolve
+
+Marks an alarm resolved. **204** · **404**.
 
 ### POST /v1/admin/households/{householdId}/invitations
 

@@ -1892,7 +1892,7 @@
                 "households"
               ]
             },
-            "description": "All households with recipe limit and counts of live users, devices, recipes and captures."
+            "description": "All households with plan, effective limits (value, source plan | override), usage and counts of live users and captures."
           },
           "event": [
             {
@@ -1936,10 +1936,10 @@
                 "{{householdId}}"
               ]
             },
-            "description": "Any of name, recipeLimit and llmBudgetUsd (null = no limit). 200; 400; 404.",
+            "description": "Renames a household (name). Limits: PATCH /v1/admin/households/{householdId}/limits. 200; 400; 404.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"recipeLimit\": 40,\n  \"llmBudgetUsd\": 1.0\n}",
+              "raw": "{\n  \"name\": \"Dom\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1988,10 +1988,10 @@
                 "households"
               ]
             },
-            "description": "Without users, beyond the household limit; missing limits = defaults, null = none. The first user who joins with an invitation becomes the owner. 201.",
+            "description": "Without users, beyond the household limit, with the template for new households; optional limits = overrides on top of it ({value, until} or null). The first user who joins with an invitation becomes the owner. 201.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Znajomi\",\n  \"recipeLimit\": 40,\n  \"llmBudgetUsd\": 1.0\n}",
+              "raw": "{\n  \"name\": \"Znajomi\",\n  \"limits\": {\n    \"recipes\": {\n      \"value\": 60,\n      \"until\": null\n    }\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2051,6 +2051,280 @@
               }
             }
           ]
+        },
+        {
+          "name": "Plans",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/plans",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "plans"
+              ]
+            },
+            "description": "Plans free / premium (limit keys: recipes, aiTotal, aiMonthly, capturesPerDay, aiMissesPerDay, devices, llmBudgetUsd; null = no limit), the template for new households and the change history."
+          }
+        },
+        {
+          "name": "Update plan",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/plans/free",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "plans",
+                "free"
+              ]
+            },
+            "description": "Limit keys with a number or null (no limit); missing keys stay. Applies at once to every household on the plan. 200; 400.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"aiTotal\": 10,\n  \"llmBudgetUsd\": 0.5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Update limit template",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/limit-template",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "limit-template"
+              ]
+            },
+            "description": "Template for new households: limit keys with {value, until} or null (drop from the template). 200; 400.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"recipes\": {\n    \"value\": 40,\n    \"until\": null\n  },\n  \"llmBudgetUsd\": {\n    \"value\": 1.0,\n    \"until\": null\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Household limits",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/households/{{householdId}}/limits",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "households",
+                "{{householdId}}",
+                "limits"
+              ]
+            },
+            "description": "Plan, every limit (effective value, source, plan value, override), usage, AI recipes per user, entitlements, AI grants, change history. 200; 404."
+          }
+        },
+        {
+          "name": "Update household limits",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/households/{{householdId}}/limits",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "households",
+                "{{householdId}}",
+                "limits"
+              ]
+            },
+            "description": "Overrides: limit keys with {value, until} (value null = no limit, until null = no end) or null to remove; missing keys stay. 200; 400; 404.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"recipes\": {\n    \"value\": 60,\n    \"until\": null\n  },\n  \"aiTotal\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Grant premium",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/households/{{householdId}}/entitlements",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "households",
+                "{{householdId}}",
+                "entitlements"
+              ]
+            },
+            "description": "Premium from the admin; endsAt optional (no end without it), must be in the future. 201; 400; 404.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"endsAt\": \"2027-03-31T22:00:00Z\",\n  \"note\": \"tester\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Revoke premium",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/households/{{householdId}}/entitlements/{{entitlementId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "households",
+                "{{householdId}}",
+                "entitlements",
+                "{{entitlementId}}"
+              ]
+            },
+            "description": "Revokes an active entitlement the admin gave. 204; 404."
+          }
+        },
+        {
+          "name": "Grant AI recipes",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/households/{{householdId}}/ai-grants",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "households",
+                "{{householdId}}",
+                "ai-grants"
+              ]
+            },
+            "description": "Extra AI recipes (amount 1-10000), used once the plan's are used up. 201; 400; 404.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 5,\n  \"note\": \"thanks for testing\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Alarms",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/alarms",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "alarms"
+              ]
+            },
+            "description": "Admin alarms (e.g. hanging_ai_reservation), open first."
+          }
+        },
+        {
+          "name": "Resolve alarm",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/alarms/{{alarmId}}/resolve",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "alarms",
+                "{{alarmId}}",
+                "resolve"
+              ]
+            },
+            "description": "Marks an alarm resolved. 204; 404."
+          }
         },
         {
           "name": "Create invitation (admin)",
@@ -2815,6 +3089,14 @@
       "key": "loginCode",
       "value": "",
       "type": "string"
+    },
+    {
+      "key": "entitlementId",
+      "value": ""
+    },
+    {
+      "key": "alarmId",
+      "value": ""
     }
   ]
 }

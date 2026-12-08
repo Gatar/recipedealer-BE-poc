@@ -76,4 +76,38 @@ class HouseholdMigrationTest {
 
         shared.sql("DROP DATABASE " + database + " WITH (FORCE)").update();
     }
+
+    /** V26: today's per-household limits become overrides; the default household gets no limits at all. */
+    @Test
+    void limitsBecomeOverrides() {
+        String database = "v26_" + UUID.randomUUID().toString().replace("-", "");
+        shared.sql("CREATE DATABASE " + database).update();
+        String url = postgres.getJdbcUrl().replace("/" + postgres.getDatabaseName(), "/" + database);
+        var dataSource = new DriverManagerDataSource(url, postgres.getUsername(), postgres.getPassword());
+        Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").target("25").load().migrate();
+
+        JdbcClient jdbc = JdbcClient.create(dataSource);
+        UUID limited = UUID.randomUUID();
+        UUID unlimited = UUID.randomUUID();
+        jdbc.sql("INSERT INTO household (id, name, recipe_limit, llm_budget_usd) VALUES (:id, 'A', 7, 2.50)")
+                .param("id", limited).update();
+        jdbc.sql("INSERT INTO household (id, name) VALUES (:id, 'B')").param("id", unlimited).update();
+
+        Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").load().migrate();
+
+        assertThat(overrides(jdbc, Households.DEFAULT_ID)).hasSize(7).allSatisfy(row -> assertThat(row).endsWith("=null"));
+        assertThat(overrides(jdbc, limited)).containsExactly("llm_budget_usd=2.50", "recipes=7.00");
+        assertThat(overrides(jdbc, unlimited)).containsExactly("llm_budget_usd=null", "recipes=null");
+        assertThat(jdbc.sql("SELECT name || '=' || value FROM new_household_limit ORDER BY name").query(String.class).list())
+                .containsExactly("llm_budget_usd=1.00", "recipes=40.00");
+
+        shared.sql("DROP DATABASE " + database + " WITH (FORCE)").update();
+    }
+
+    private static java.util.List<String> overrides(JdbcClient jdbc, UUID household) {
+        return jdbc.sql("""
+                        SELECT name || '=' || coalesce(CAST(value AS text), 'null') FROM household_limit
+                        WHERE household_id = :id ORDER BY name""")
+                .param("id", household).query(String.class).list();
+    }
 }

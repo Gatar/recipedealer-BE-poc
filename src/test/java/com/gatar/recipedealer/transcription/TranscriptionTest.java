@@ -21,6 +21,8 @@ import org.springframework.mock.web.MockPart;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
+import com.gatar.recipedealer.TestLimits;
+import com.gatar.recipedealer.plan.Limit;
 import com.gatar.recipedealer.IntegrationTest;
 import com.gatar.recipedealer.TestAuth;
 import com.gatar.recipedealer.auth.DeviceTokenService;
@@ -84,8 +86,9 @@ class TranscriptionTest {
         stub.failure = null;
         stub.result = new TranscriptionClient.Result("Dwie szklanki mąki, jajko.", "pl", new BigDecimal("60.0"), "voxtral-x");
         household = Ids.newId();
-        jdbc.sql("INSERT INTO household (id, name, recipe_limit, llm_budget_usd) VALUES (:id, :name, 40, 1.00)")
+        jdbc.sql("INSERT INTO household (id, name) VALUES (:id, :name)")
                 .param("id", household).param("name", "Transkrypcja " + household).update();
+        TestLimits.set(jdbc, household, Limit.LLM_BUDGET_USD, 1.00);
         token = tokens.enroll(household, "Transcribe-" + household, "phone").token();
     }
 
@@ -141,7 +144,7 @@ class TranscriptionTest {
 
     @Test
     void stopsWhenTheBudgetIsUsedUp() {
-        jdbc.sql("UPDATE household SET llm_budget_usd = 0 WHERE id = :h").param("h", household).update();
+        TestLimits.set(jdbc, household, Limit.LLM_BUDGET_USD, 0);
 
         MvcTestResult result = post(audio("reel.m4a", "audio/mp4", AUDIO), null);
 
@@ -168,7 +171,7 @@ class TranscriptionTest {
     @Test
     void anotherHouseholdIsNotCharged() {
         UUID other = Ids.newId();
-        jdbc.sql("INSERT INTO household (id, name, recipe_limit) VALUES (:id, :name, 40)")
+        jdbc.sql("INSERT INTO household (id, name) VALUES (:id, :name)")
                 .param("id", other).param("name", "Inny " + other).update();
 
         assertThat(post(audio("reel.m4a", "audio/mp4", AUDIO), null)).hasStatusOk();

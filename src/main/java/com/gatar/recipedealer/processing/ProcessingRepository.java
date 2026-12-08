@@ -144,6 +144,11 @@ public class ProcessingRepository {
     }
 
     /** Rejected runs of a cascade, oldest first. */
+    /** The cascade step of a run ({@code heuristic}, {@code haiku}, ...). */
+    public String step(UUID runId) {
+        return jdbc.sql("SELECT step FROM processing_run WHERE id = :id").param("id", runId).query(String.class).single();
+    }
+
     public List<UUID> rejectedRuns(UUID cascadeId) {
         return jdbc.sql("""
                         SELECT id FROM processing_run WHERE cascade_id = :id AND status = 'rejected'

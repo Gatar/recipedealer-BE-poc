@@ -16,6 +16,11 @@ public final class Jdbc {
         return value == null ? null : value.toInstant();
     }
 
+    /** A parameter value for a {@code timestamptz} column; null stays null. */
+    public static OffsetDateTime timestamp(Instant instant) {
+        return instant == null ? null : instant.atOffset(java.time.ZoneOffset.UTC);
+    }
+
     public static UUID uuid(ResultSet rs, String column) throws SQLException {
         return rs.getObject(column, UUID.class);
     }

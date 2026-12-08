@@ -108,26 +108,87 @@ async function loadHouseholds() {
     }
 }
 
-function limitInput(value, step) {
-    return el('input', {type: 'number', min: '0', step, class: 'small', value: value ?? '', placeholder: 'bez limitu'});
+// --- limits (V26: plans, household overrides, template) ---
+
+const LIMITS = [
+    ['recipes', 'Przepisy (żywe)', u => u.recipes],
+    ['aiTotal', 'Przepisy AI łącznie', u => u.aiTotal],
+    ['aiMonthly', 'Przepisy AI w miesiącu', u => u.aiThisMonth],
+    ['capturesPerDay', 'Zrzuty / 24 h (od etapu 2)', u => u.capturesToday],
+    ['aiMissesPerDay', 'Wtopy AI / 24 h', u => u.aiMissesToday],
+    ['devices', 'Urządzenia (od etapu 4)', u => u.devices],
+    ['llmBudgetUsd', 'Bezpiecznik USD / miesiąc', u => usd(u.llmSpentUsd, 4)],
+];
+const MONEY = key => key === 'llmBudgetUsd';
+const limitText = (key, value) => value === null || value === undefined ? '∞'
+    : MONEY(key) ? usd(value, 2) : String(Number(value));
+const PLAN_NAMES = {free: 'free', premium: 'premium'};
+
+function limitInput(value, key) {
+    return el('input', {type: 'number', min: '0', step: MONEY(key) ? '0.01' : '1', class: 'small',
+        value: value ?? '', placeholder: 'bez limitu'});
+}
+
+const numberOrNull = input => input.value === '' ? null : Number(input.value);
+// a date input means "until the end of that day" in the browser's (Polish) time
+const endOfDay = value => value ? new Date(value + 'T23:59:59').toISOString() : null;
+const dayOf = instant => {
+    if (!instant) return '';
+    const d = new Date(instant);
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+};
+
+/** One effective limit in the households table: usage / limit, * for an override. */
+function limitCell(h, key, used) {
+    const limit = h.limits[key];
+    const overridden = limit.source === 'override';
+    return el('td', {class: 'num', title: overridden ? 'nadpisanie' + (limit.overrideUntil ? ' do ' + date(limit.overrideUntil) : '') : 'plan'},
+        used, ' / ', limitText(key, limit.value), overridden ? '*' : '');
+}
+
+/** Rows of setting inputs (household overrides or the template): checkbox "set", value, until. */
+function settingRows(settings, extra) {
+    return LIMITS.map(([key, label]) => {
+        const current = settings[key];
+        const set = el('input', {type: 'checkbox', checked: !!current});
+        const value = limitInput(current ? current.value : null, key);
+        const until = el('input', {type: 'date', value: current ? dayOf(current.until) : ''});
+        const toggle = () => { value.disabled = !set.checked; until.disabled = !set.checked; };
+        set.addEventListener('change', toggle);
+        toggle();
+        const row = el('tr', {}, el('td', {}, label), ...(extra ? extra(key) : []),
+            el('td', {}, el('label', {class: 'check'}, set, ' nadpisz')), el('td', {}, value), el('td', {}, until));
+        row.read = () => set.checked ? {value: numberOrNull(value), until: endOfDay(until.value)} : null;
+        row.key = key;
+        return row;
+    });
+}
+
+function changesTable(id, changes, withPlan) {
+    const value = (v, until) => v === null ? '(plan)' : (v === 'unlimited' ? '∞' : v) + (until ? ' do ' + date(until) : '');
+    table(id, ['Kiedy', ...(withPlan ? ['Gdzie'] : []), 'Limit', 'Było', 'Jest', 'Kto'], changes.map(c => el('tr', {},
+        el('td', {class: 'nowrap'}, date(c.changedAt)),
+        ...(withPlan ? [el('td', {}, c.scope === 'plan' ? 'plan ' + c.plan : 'szablon')] : []),
+        el('td', {}, (LIMITS.find(l => l[0] === c.limit) || [c.limit, c.limit])[1]),
+        el('td', {}, c.scope === 'plan' ? c.oldValue === 'unlimited' ? '∞' : c.oldValue : value(c.oldValue, c.oldUntil)),
+        el('td', {}, c.scope === 'plan' ? c.newValue === 'unlimited' ? '∞' : c.newValue : value(c.newValue, c.newUntil)),
+        el('td', {}, c.changedBy))), 'Brak zmian.');
 }
 
 function renderHouseholds() {
     const rows = state.households.map(h => {
         const name = el('input', {class: 'name', value: h.name, maxlength: '100'});
-        const limit = limitInput(h.recipeLimit, '1');
-        const budget = limitInput(h.llmBudgetUsd, '0.01');
-        const spent = Number(h.llmSpentUsd);
-        const share = h.llmBudgetUsd ? Math.min(1, spent / Number(h.llmBudgetUsd)) : 0;
+        const fuse = h.limits.llmBudgetUsd.value;
+        const spent = Number(h.usage.llmSpentUsd);
+        const share = fuse ? Math.min(1, spent / Number(fuse)) : 0;
         const bar = el('div');
         bar.style.width = Math.round(share * 100) + '%';
         const save = el('button', {onclick: async () => {
-            const body = {name: name.value.trim(),
-                recipeLimit: limit.value === '' ? null : Number(limit.value),
-                llmBudgetUsd: budget.value === '' ? null : Number(budget.value)};
+            const body = {name: name.value.trim()};
             await run(() => api('/households/' + h.householdId, {method: 'PATCH', body}), 'Zapisano dom „' + body.name + '”.');
             await refresh('households');
         }}, 'Zapisz');
+        const limits = el('button', {class: 'secondary', onclick: () => openLimits(h.householdId, h.name)}, 'Limity');
         const invite = el('button', {class: 'secondary', onclick: async () => {
             const invitation = await run(() => api('/households/' + h.householdId + '/invitations', {method: 'POST'}));
             const box = document.getElementById('invitation-result');
@@ -141,28 +202,183 @@ function renderHouseholds() {
             await run(() => api('/households/' + h.householdId, {method: 'DELETE'}), 'Usunięto dom „' + h.name + '”.');
             await refresh('households');
         }}, 'Usuń');
+        const ai = h.limits.aiMonthly.value !== null || h.limits.aiTotal.value === null
+            ? limitCell(h, 'aiMonthly', h.usage.aiThisMonth) : limitCell(h, 'aiTotal', h.usage.aiTotal);
         return el('tr', {class: h.deletedAt ? 'deleted' : null},
             el('td', {}, name, el('div', {class: 'muted'}, short(h.householdId))),
-            el('td', {class: 'num'}, h.recipes, ' / ', limit),
-            el('td', {class: 'num'}, usd(spent, 4), ' / ', budget,
-                h.llmBudgetUsd ? el('div', {class: 'progress' + (share >= 1 ? ' over' : '')}, bar) : null),
+            el('td', {}, el('span', {class: 'badge' + (h.plan === 'premium' ? ' warn' : '')}, PLAN_NAMES[h.plan] || h.plan),
+                h.plan === 'premium' ? el('div', {class: 'muted'}, h.premiumUntil ? 'do ' + date(h.premiumUntil) : 'bez końca') : null),
+            limitCell(h, 'recipes', h.usage.recipes),
+            ai,
+            el('td', {class: 'num'}, h.usage.aiCredits),
+            limitCell(h, 'aiMissesPerDay', h.usage.aiMissesToday),
+            el('td', {class: 'num', title: h.limits.llmBudgetUsd.source === 'override' ? 'nadpisanie' : 'plan'},
+                usd(spent, 4), ' / ', limitText('llmBudgetUsd', fuse), h.limits.llmBudgetUsd.source === 'override' ? '*' : '',
+                fuse ? el('div', {class: 'progress' + (share >= 1 ? ' over' : '')}, bar) : null),
             el('td', {class: 'num'}, h.users),
-            el('td', {class: 'num'}, h.devices),
+            limitCell(h, 'devices', h.usage.devices),
             el('td', {class: 'num'}, h.captures),
             el('td', {class: 'nowrap'}, date(h.createdAt), h.deletedAt ? el('div', {}, 'usunięty ' + date(h.deletedAt)) : null),
-            el('td', {class: 'actions'}, h.deletedAt ? null : [save, invite, remove]));
+            el('td', {class: 'actions'}, h.deletedAt ? null : [save, limits, invite, remove]));
     });
-    table('households-table', ['Nazwa', ['Przepisy / limit', 'num'], ['Claude w tym miesiącu / budżet USD', 'num'],
-        ['Użytk.', 'num'], ['Urządz.', 'num'], ['Zrzuty', 'num'], 'Utworzony', ''], rows);
+    table('households-table', ['Nazwa', 'Plan', ['Przepisy', 'num'], ['AI', 'num'], ['Kredyty AI', 'num'],
+        ['Wtopy 24 h', 'num'], ['Claude w miesiącu / bezpiecznik', 'num'], ['Użytk.', 'num'], ['Urządz.', 'num'],
+        ['Zrzuty', 'num'], 'Utworzony', ''], rows);
+}
+
+// --- limits of one household (dialog) ---
+
+async function openLimits(householdId, name) {
+    document.getElementById('limits-title').textContent = 'Limity: ' + name;
+    const dialog = document.getElementById('limits-dialog');
+    await renderLimits(householdId);
+    if (!dialog.open) dialog.showModal();
+}
+
+async function renderLimits(householdId) {
+    const v = await run(() => api('/households/' + householdId + '/limits'));
+    const body = document.getElementById('limits-body');
+    const overrides = Object.fromEntries(v.limits.filter(l => l.override).map(l => [l.limit, l.override]));
+    const byKey = Object.fromEntries(v.limits.map(l => [l.limit, l]));
+    const rows = settingRows(overrides, key => {
+        const l = byKey[key];
+        const expired = l.override && l.source === 'plan';
+        return [el('td', {class: 'num'}, limitText(key, l.planValue)),
+            el('td', {class: 'num'}, el('strong', {}, limitText(key, l.value)), ' ',
+                el('span', {class: 'badge' + (expired ? ' bad' : '')}, l.source === 'override' ? 'nadpisanie' : expired ? 'wygasło' : 'plan')),
+            el('td', {class: 'num'}, (LIMITS.find(x => x[0] === key))[2](v.usage))];
+    });
+    const saveLimits = el('button', {onclick: async () => {
+        const changes = {};
+        for (const row of rows) changes[row.key] = row.read();
+        await run(() => api('/households/' + householdId + '/limits', {method: 'PATCH', body: changes}), 'Zapisano limity.');
+        await renderLimits(householdId);
+        await refresh('households');
+    }}, 'Zapisz limity');
+
+    const premiumUntil = el('input', {type: 'date'});
+    const premiumNote = el('input', {placeholder: 'notatka (np. tester)', maxlength: '500'});
+    const grantPremium = el('button', {onclick: async () => {
+        await run(() => api('/households/' + householdId + '/entitlements', {method: 'POST',
+            body: {endsAt: endOfDay(premiumUntil.value), note: premiumNote.value}}), 'Nadano premium.');
+        await renderLimits(householdId);
+        await refresh('households');
+    }}, 'Nadaj premium');
+    const amount = el('input', {type: 'number', min: '1', max: '10000', step: '1', class: 'small', placeholder: 'ile'});
+    const grantNote = el('input', {placeholder: 'notatka', maxlength: '500'});
+    const grantAi = el('button', {onclick: async () => {
+        await run(() => api('/households/' + householdId + '/ai-grants', {method: 'POST',
+            body: {amount: Number(amount.value), note: grantNote.value}}), 'Doładowano przepisy AI.');
+        await renderLimits(householdId);
+        await refresh('households');
+    }}, 'Doładuj');
+
+    const entitlements = el('table');
+    const grants = el('table');
+    const users = el('table');
+    const changes = el('table', {id: 'limit-changes-table'});
+    body.replaceChildren(
+        el('p', {}, 'Plan: ', el('strong', {}, v.plan), v.plan === 'premium'
+            ? ' (' + (v.premiumUntil ? 'do ' + date(v.premiumUntil) : 'bez końca') + ')' : '',
+            ' · AI łącznie ' + v.usage.aiTotal + ', w tym miesiącu ' + v.usage.aiThisMonth + ', w toku ' + v.usage.aiReserved
+            + ', kredyty ' + v.usage.aiCredits),
+        el('h3', {}, 'Limity'),
+        el('p', {class: 'muted'}, 'Zaznacz „nadpisz”, żeby dom miał własną wartość (puste pole = bez limitu), opcjonalnie do dnia '
+            + '(włącznie). Odznacz, żeby wrócić do wartości planu.'),
+        el('div', {class: 'table-wrap'}, el('table', {},
+            el('thead', {}, el('tr', {}, ['Limit', 'Plan', 'Efektywnie', 'Zużycie', '', 'Wartość', 'Do dnia']
+                .map(h => el('th', {}, h)))),
+            el('tbody', {}, rows))),
+        el('div', {class: 'actions spaced'}, saveLimits),
+        el('h3', {}, 'Premium'),
+        el('div', {class: 'inline-form'}, el('label', {class: 'muted'}, 'do dnia (puste = bez końca) ', premiumUntil),
+            premiumNote, grantPremium),
+        el('div', {class: 'table-wrap spaced'}, entitlements),
+        el('h3', {}, 'Doładowania AI'),
+        el('div', {class: 'inline-form'}, amount, grantNote, grantAi),
+        el('div', {class: 'table-wrap spaced'}, grants),
+        el('h3', {}, 'Przepisy AI według osób'),
+        el('div', {class: 'table-wrap'}, users),
+        el('h3', {}, 'Historia zmian limitów'),
+        el('div', {class: 'table-wrap'}, changes));
+
+    const fill = (node, headers, rowList, empty) => {
+        node.replaceChildren();
+        node.append(el('thead', {}, el('tr', {}, headers.map(h => el('th', {}, h)))));
+        node.append(el('tbody', {}, rowList.length ? rowList : el('tr', {}, el('td', {class: 'empty'}, empty))));
+    };
+    fill(entitlements, ['Źródło', 'Od', 'Do', 'Stan', 'Notatka', 'Kto', ''], v.entitlements.map(e => el('tr', {},
+        el('td', {}, e.source), el('td', {class: 'nowrap'}, date(e.startsAt)), el('td', {class: 'nowrap'}, e.endsAt ? date(e.endsAt) : 'bez końca'),
+        el('td', {}, e.state === 'active' ? 'aktywne' : 'odwołane'), el('td', {}, e.note || ''), el('td', {}, e.createdBy),
+        el('td', {}, e.state === 'active' && e.source !== 'play' ? el('button', {class: 'danger', onclick: async () => {
+            if (!confirm('Odwołać premium?')) return;
+            await run(() => api('/households/' + householdId + '/entitlements/' + e.entitlementId, {method: 'DELETE'}),
+                'Odwołano premium.');
+            await renderLimits(householdId);
+            await refresh('households');
+        }}, 'Odwołaj') : null))), 'Brak.');
+    fill(grants, ['Kiedy', 'Ile', 'Źródło', 'Notatka', 'Kto'], v.grants.map(g => el('tr', {},
+        el('td', {class: 'nowrap'}, date(g.createdAt)), el('td', {class: 'num'}, '+' + g.amount), el('td', {}, g.source),
+        el('td', {}, g.note || ''), el('td', {}, g.createdBy || ''))), 'Brak.');
+    fill(users, ['Osoba', 'W tym miesiącu', 'Łącznie'], v.aiByUser.map(u => el('tr', {},
+        el('td', {}, u.userName || DELETED_ACCOUNT), el('td', {class: 'num'}, u.aiThisMonth), el('td', {class: 'num'}, u.aiTotal))),
+        'Brak przepisów AI.');
+    changesTable('limit-changes-table', v.changes, false);
+}
+
+// --- plans and the template ---
+
+async function loadPlans() {
+    const v = await api('/plans');
+    const inputs = {};
+    const rows = LIMITS.map(([key, label]) => el('tr', {}, el('td', {}, label),
+        ...Object.keys(v.plans).map(plan => {
+            const input = limitInput(v.plans[plan][key], key);
+            (inputs[plan] = inputs[plan] || {})[key] = input;
+            return el('td', {}, input);
+        })));
+    const saves = el('tr', {}, el('td', {}), ...Object.keys(v.plans).map(plan => el('td', {}, el('button', {onclick: async () => {
+        const body = Object.fromEntries(Object.entries(inputs[plan]).map(([key, input]) => [key, numberOrNull(input)]));
+        if (!confirm('Zmienić plan ' + plan + '? Zmiana działa od razu dla wszystkich domów na tym planie.')) return;
+        await run(() => api('/plans/' + plan, {method: 'PATCH', body}), 'Zapisano plan ' + plan + '.');
+        await refresh('plans');
+    }}, 'Zapisz ' + plan))));
+    table('plans-table', ['Limit', ...Object.keys(v.plans)], [...rows, saves]);
+
+    const templateRows = settingRows(v.template);
+    const saveTemplate = el('tr', {}, el('td', {colspan: '4'}, el('button', {onclick: async () => {
+        const body = {};
+        for (const row of templateRows) body[row.key] = row.read();
+        await run(() => api('/limit-template', {method: 'PATCH', body}), 'Zapisano szablon.');
+        await refresh('plans');
+    }}, 'Zapisz szablon')));
+    table('template-table', ['Limit', '', 'Wartość', 'Do dnia'], [...templateRows, saveTemplate]);
+    changesTable('plan-changes-table', v.changes, true);
+}
+
+// --- alarms ---
+
+async function loadAlarms() {
+    const alarms = await api('/alarms');
+    table('alarms-table', ['Kiedy', 'Rodzaj', 'Dom', 'Zrzut', 'Opis', ''], alarms.map(a => el('tr', {class: a.resolvedAt ? 'deleted' : null},
+        el('td', {class: 'nowrap'}, date(a.createdAt)), el('td', {}, a.kind), el('td', {}, a.householdId ? householdName(a.householdId) : '–'),
+        el('td', {}, a.captureId || '–'), el('td', {class: 'wrap'}, a.message),
+        el('td', {class: 'actions'}, a.resolvedAt ? 'rozwiązany ' + date(a.resolvedAt) : el('button', {class: 'secondary', onclick: async () => {
+            await run(() => api('/alarms/' + a.alarmId + '/resolve', {method: 'POST'}), 'Oznaczono jako rozwiązany.');
+            await refresh('overview');
+        }}, 'Rozwiązany')))), 'Brak alarmów.');
+    return alarms.filter(a => !a.resolvedAt).length;
 }
 
 // --- overview ---
 
 async function loadOverview() {
     const o = await api('/overview');
+    const openAlarms = await loadAlarms();
     const card = (label, value, sub) => el('div', {class: 'card'},
         el('div', {class: 'label'}, label), el('div', {class: 'value'}, value), sub ? el('div', {class: 'sub'}, sub) : null);
     document.getElementById('overview-cards').replaceChildren(
+        card('Alarmy', openAlarms, openAlarms ? 'do sprawdzenia' : 'brak'),
         card('Domy', o.households),
         card('Użytkownicy', o.users),
         card('Urządzenia', o.devices),
@@ -401,6 +617,7 @@ async function loadBackups() {
 const loaders = {
     overview: loadOverview,
     households: async () => { await loadHouseholds(); renderHouseholds(); },
+    plans: loadPlans,
     users: loadUsers,
     devices: loadDevices,
     recipes: loadRecipes,
@@ -446,6 +663,7 @@ document.getElementById('captures-status').addEventListener('change', () => refr
 document.getElementById('captures-reread').addEventListener('click', reread);
 document.getElementById('costs-months').addEventListener('change', () => refresh('costs'));
 document.querySelector('#recipe-dialog [data-close]').addEventListener('click', () => document.getElementById('recipe-dialog').close());
+document.querySelector('#limits-dialog [data-close]').addEventListener('click', () => document.getElementById('limits-dialog').close());
 
 document.getElementById('api-key-check').addEventListener('click', async e => {
     e.target.disabled = true;
@@ -487,8 +705,7 @@ document.querySelector('#password-dialog [data-close]').addEventListener('click'
 document.getElementById('household-form').addEventListener('submit', async e => {
     e.preventDefault();
     const form = new FormData(e.target);
-    const number = key => form.get(key) === '' ? null : Number(form.get(key));
-    const body = {name: form.get('name').trim(), recipeLimit: number('recipeLimit'), llmBudgetUsd: number('llmBudgetUsd')};
+    const body = {name: form.get('name').trim()};
     await run(() => api('/households', {method: 'POST', body}), 'Utworzono dom „' + body.name + '”. Teraz utwórz zaproszenie.');
     e.target.reset();
     await refresh('households');

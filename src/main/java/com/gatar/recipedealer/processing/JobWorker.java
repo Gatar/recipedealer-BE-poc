@@ -6,12 +6,14 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.gatar.recipedealer.capture.CaptureStatus;
+import com.gatar.recipedealer.plan.AiLedger;
 import com.gatar.recipedealer.tag.AutoTagger;
 import com.gatar.recipedealer.translation.AutoTranslator;
 
 /**
  * Runs queued jobs; failures are retried with backoff and end in {@code needs_attention}. A
- * {@link NonRetryableProcessingException} ends the job at once. Comparison jobs never change the capture state.
+ * {@link NonRetryableProcessingException} ends the job at once. Comparison jobs never change the capture state. A job
+ * that ends without a result gives its capture's AI reservation back ({@link AiLedger#release}).
  */
 @Component
 public class JobWorker {
@@ -26,9 +28,11 @@ public class JobWorker {
     private final AutoTranslator translator;
     private final ProcessingRepository repository;
     private final TransactionTemplate tx;
+    private final AiLedger ledger;
 
     public JobWorker(JobQueue queue, ProcessingService processing, AutoTagger tagger, AutoTranslator translator,
-                     ProcessingRepository repository, TransactionTemplate tx) {
+                     ProcessingRepository repository, TransactionTemplate tx, AiLedger ledger) {
+        this.ledger = ledger;
         this.queue = queue;
         this.processing = processing;
         this.tagger = tagger;
@@ -68,8 +72,10 @@ public class JobWorker {
             log.error("Job {} for capture {} ({} step {}) failed and will not be retried: {}", job.id(), job.captureId(),
                     job.purpose().value(), job.step(), e.getMessage());
             if (!comparison) {
-                tx.executeWithoutResult(status -> repository.setState(job.captureId(), CaptureStatus.NEEDS_ATTENTION,
-                        e.reason(), e.getMessage()));
+                tx.executeWithoutResult(status -> {
+                    repository.setState(job.captureId(), CaptureStatus.NEEDS_ATTENTION, e.reason(), e.getMessage());
+                    ledger.release(job.captureId());
+                });
             }
         } catch (Exception e) {
             String error = e.getClass().getSimpleName() + ": " + e.getMessage();
@@ -77,8 +83,11 @@ public class JobWorker {
             if (failure.terminal()) {
                 log.error("Job {} for capture {} failed {} times, giving up", job.id(), job.captureId(), failure.attempts(), e);
                 if (!comparison) {
-                    tx.executeWithoutResult(status -> repository.setState(job.captureId(), CaptureStatus.NEEDS_ATTENTION,
-                            PROCESSING_FAILED, "Processing failed after " + failure.attempts() + " attempts: " + error));
+                    tx.executeWithoutResult(status -> {
+                        repository.setState(job.captureId(), CaptureStatus.NEEDS_ATTENTION, PROCESSING_FAILED,
+                                "Processing failed after " + failure.attempts() + " attempts: " + error);
+                        ledger.release(job.captureId());
+                    });
                 }
             } else {
                 log.warn("Job {} for capture {} failed (attempt {}), will retry", job.id(), job.captureId(), failure.attempts(), e);

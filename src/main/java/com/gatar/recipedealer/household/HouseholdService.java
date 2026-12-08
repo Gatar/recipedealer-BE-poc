@@ -26,6 +26,9 @@ import com.gatar.recipedealer.auth.RegistrationProperties;
 import com.gatar.recipedealer.common.Hashing;
 import com.gatar.recipedealer.common.Ids;
 import com.gatar.recipedealer.common.Jdbc;
+import com.gatar.recipedealer.plan.AiLedger;
+import com.gatar.recipedealer.plan.Limit;
+import com.gatar.recipedealer.plan.Limits;
 import com.gatar.recipedealer.web.ApiException;
 import com.gatar.recipedealer.web.NotFoundException;
 
@@ -57,13 +60,17 @@ public class HouseholdService {
     private final HouseholdProperties properties;
     private final RegistrationProperties registration;
     private final LlmBudget budget;
+    private final Limits limits;
+    private final AiLedger ledger;
     private final SecureRandom random = new SecureRandom();
     private final Bucket creations;
 
     public HouseholdService(JdbcClient jdbc, AccountService accounts, DeviceTokenService tokens,
                             LoginRateLimiter rateLimiter, HouseholdProperties properties,
-                            RegistrationProperties registration, LlmBudget budget) {
+                            RegistrationProperties registration, LlmBudget budget, Limits limits, AiLedger ledger) {
         this.budget = budget;
+        this.limits = limits;
+        this.ledger = ledger;
         this.jdbc = jdbc;
         this.accounts = accounts;
         this.tokens = tokens;
@@ -76,10 +83,30 @@ public class HouseholdService {
                 .build();
     }
 
-    /** {@code recipeLimit}, {@code llmBudgetUsd} null = no limit; {@code llmSpentUsd}: this calendar month (UTC). */
+    /**
+     * {@code recipeLimit}, {@code llmBudgetUsd} null = no limit (effective values, {@link Limits}); {@code llmSpentUsd}:
+     * this calendar month (Polish time). {@code plan}, {@code premiumUntil}, {@code limits} and {@code usage}: the plan
+     * and its counters (added for stage 1 of the account rework; the earlier fields stay for app 1.x).
+     */
     @JsonInclude(JsonInclude.Include.ALWAYS)
     public record HouseholdView(UUID householdId, String name, Integer recipeLimit, int recipeCount, int userLimit,
-                                int userCount, BigDecimal llmBudgetUsd, BigDecimal llmSpentUsd, Instant createdAt) {
+                                int userCount, BigDecimal llmBudgetUsd, BigDecimal llmSpentUsd, Instant createdAt,
+                                String plan, Instant premiumUntil, PlanLimits limits, PlanUsage usage) {
+    }
+
+    /** Effective limits shown to the household; null = no limit. */
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    public record PlanLimits(Long recipes, Long aiTotal, Long aiMonthly, Long aiMissesPerDay) {
+    }
+
+    /**
+     * {@code aiTotal}: AI recipes so far (reserved ones included); {@code aiThisMonth}: since the 1st of this month
+     * (Polish time); {@code aiCredits}: extra AI recipes left; {@code aiMissesToday}: AI readings without a recipe in
+     * the last 24 h; {@code aiByUser}: AI recipes per user.
+     */
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    public record PlanUsage(int recipes, int aiTotal, int aiThisMonth, int aiCredits, int aiMissesToday,
+                            List<AiLedger.UserUsage> aiByUser) {
     }
 
     /**
@@ -130,9 +157,9 @@ public class HouseholdService {
                     "too many new households, try again later");
         }
         UUID householdId = Ids.newId();
-        jdbc.sql("INSERT INTO household (id, name, recipe_limit, llm_budget_usd) VALUES (:id, :name, :limit, :budget)")
-                .param("id", householdId).param("name", name).param("limit", properties.defaultRecipeLimit())
-                .param("budget", properties.defaultLlmBudgetUsd()).update();
+        jdbc.sql("INSERT INTO household (id, name) VALUES (:id, :name)")
+                .param("id", householdId).param("name", name).update();
+        limits.applyTemplate(householdId);
         return accounts.createUser(householdId, OWNER, userName, password, deviceName, email);
     }
 
@@ -201,17 +228,25 @@ public class HouseholdService {
 
     @Transactional(readOnly = true)
     public HouseholdView household(UUID householdId) {
+        var effective = limits.effective(householdId);
+        var usage = ledger.usage(householdId);
+        Long recipeLimit = effective.count(Limit.RECIPES);
         return jdbc.sql("""
-                        SELECT h.id, h.name, h.recipe_limit, h.llm_budget_usd, h.created_at,
+                        SELECT h.id, h.name, h.created_at,
                                (SELECT count(*) FROM recipe r WHERE r.household_id = h.id
                                   AND r.deleted_at IS NULL AND r.merged_into IS NULL) AS recipes,
                                (SELECT count(*) FROM app_user u WHERE u.household_id = h.id AND u.deleted_at IS NULL) AS users
                         FROM household h WHERE h.id = :id""")
                 .param("id", householdId)
                 .query((rs, n) -> new HouseholdView(Jdbc.uuid(rs, "id"), rs.getString("name"),
-                        (Integer) rs.getObject("recipe_limit"), rs.getInt("recipes"), registration.maxUsers(),
-                        rs.getInt("users"), rs.getBigDecimal("llm_budget_usd"), budget.spent(householdId),
-                        Jdbc.instant(rs, "created_at")))
+                        recipeLimit == null ? null : Math.toIntExact(recipeLimit), rs.getInt("recipes"),
+                        registration.maxUsers(), rs.getInt("users"), effective.value(Limit.LLM_BUDGET_USD),
+                        budget.spent(householdId), Jdbc.instant(rs, "created_at"), effective.plan().plan(),
+                        effective.plan().premiumUntil(),
+                        new PlanLimits(recipeLimit, effective.count(Limit.AI_TOTAL), effective.count(Limit.AI_MONTHLY),
+                                effective.count(Limit.MISSES_PER_DAY)),
+                        new PlanUsage(rs.getInt("recipes"), usage.aiTotal(), usage.aiThisMonth(), usage.aiCredits(),
+                                usage.aiMissesToday(), ledger.usageByUser(householdId))))
                 .single();
     }
 
@@ -273,20 +308,15 @@ public class HouseholdService {
 
     /**
      * A household the admin creates, without users and beyond the household limit; the first user who joins it with
-     * an invitation becomes its owner. {@code recipeLimit}, {@code llmBudgetUsd}: null = no limit.
+     * an invitation becomes its owner. It starts with the template for new households, like one created in the app.
      */
     @Transactional
-    public UUID createHouseholdAsAdmin(String householdName, Integer recipeLimit, BigDecimal llmBudgetUsd) {
+    public UUID createHouseholdAsAdmin(String householdName) {
         UUID householdId = Ids.newId();
-        jdbc.sql("INSERT INTO household (id, name, recipe_limit, llm_budget_usd) VALUES (:id, :name, :limit, :budget)")
-                .param("id", householdId).param("name", name(householdName)).param("limit", recipeLimit)
-                .param("budget", llmBudgetUsd).update();
+        jdbc.sql("INSERT INTO household (id, name) VALUES (:id, :name)")
+                .param("id", householdId).param("name", name(householdName)).update();
+        limits.applyTemplate(householdId);
         return householdId;
-    }
-
-    /** The limits a household created through the app starts with. */
-    public HouseholdProperties properties() {
-        return properties;
     }
 
     // --- members and devices ---

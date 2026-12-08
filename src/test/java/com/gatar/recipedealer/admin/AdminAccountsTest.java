@@ -154,8 +154,12 @@ class AdminAccountsTest {
         var created = admin("POST", "/v1/admin/households", "{\"name\": \"Znajomi " + sfx + "\"}");
         assertThat(created).hasStatus(201);
         String household = JsonPath.read(TestAuth.body(created), "$.householdId");
-        assertThat(JsonPath.<Integer>read(TestAuth.body(created), "$.recipeLimit")).isEqualTo(40);
-        assertThat(JsonPath.<Double>read(TestAuth.body(created), "$.llmBudgetUsd")).isEqualTo(1.0);
+        // the template for new households (V26: recipes 40, fuse 1.00) on top of the free plan
+        assertThat(JsonPath.<Integer>read(TestAuth.body(created), "$.limits.recipes.value")).isEqualTo(40);
+        assertThat(JsonPath.<Double>read(TestAuth.body(created), "$.limits.llmBudgetUsd.value")).isEqualTo(1.0);
+        assertThat(JsonPath.<Integer>read(TestAuth.body(created), "$.limits.aiTotal.value")).isEqualTo(10);
+        assertThat(JsonPath.<String>read(TestAuth.body(created), "$.limits.aiTotal.source")).isEqualTo("plan");
+        assertThat(JsonPath.<String>read(TestAuth.body(created), "$.plan")).isEqualTo("free");
         assertThat(JsonPath.<Integer>read(TestAuth.body(created), "$.users")).isZero();
 
         var invitation = admin("POST", "/v1/admin/households/{id}/invitations", null, household);
@@ -186,10 +190,11 @@ class AdminAccountsTest {
     @Test
     void anAdminHouseholdMayHaveNoLimitsAndInvitationsAreRevoked() {
         var created = admin("POST", "/v1/admin/households",
-                "{\"name\": \"Bez limitów " + sfx + "\", \"recipeLimit\": null, \"llmBudgetUsd\": null}");
+                "{\"name\": \"Bez limitów " + sfx + "\", \"limits\": {\"recipes\": {\"value\": null},"
+                        + " \"llmBudgetUsd\": {\"value\": null}}}");
         String household = JsonPath.read(TestAuth.body(created), "$.householdId");
-        assertThat(JsonPath.<Object>read(TestAuth.body(created), "$.recipeLimit")).isNull();
-        assertThat(JsonPath.<Object>read(TestAuth.body(created), "$.llmBudgetUsd")).isNull();
+        assertThat(JsonPath.<Object>read(TestAuth.body(created), "$.limits.recipes.value")).isNull();
+        assertThat(JsonPath.<Object>read(TestAuth.body(created), "$.limits.llmBudgetUsd.value")).isNull();
 
         var invitation = TestAuth.body(admin("POST", "/v1/admin/households/{id}/invitations", null, household));
         assertThat(admin("DELETE", "/v1/admin/households/{id}/invitations/{inv}", null, household,
@@ -198,7 +203,9 @@ class AdminAccountsTest {
         assertThat(admin("DELETE", "/v1/admin/households/{id}/invitations/{inv}", null, Households.DEFAULT_ID,
                 JsonPath.read(invitation, "$.invitationId"))).hasStatus(404);
 
-        assertThat(admin("POST", "/v1/admin/households", "{\"recipeLimit\": 3}")).hasStatus(400);
+        assertThat(admin("POST", "/v1/admin/households", "{\"limits\": {}}")).hasStatus(400);
+        assertThat(admin("POST", "/v1/admin/households", "{\"name\": \"Zły " + sfx + "\", \"limits\": {\"x\": null}}"))
+                .hasStatus(400);
         assertThat(admin("DELETE", "/v1/admin/households/{id}", null, Households.DEFAULT_ID)).hasStatus(409);
         assertThat(admin("DELETE", "/v1/admin/households/{id}", null, UUID.randomUUID())).hasStatus(404);
         assertThat(admin("GET", "/v1/admin/households/{id}/invitations", null, UUID.randomUUID())).hasStatus(404);

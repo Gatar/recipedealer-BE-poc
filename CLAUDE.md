@@ -20,7 +20,7 @@ Shared rules (language, contract, deployment order, VPS, permission pitfalls): `
 - `llm.md`: extraction cascade, Claude requests and errors, auto-NEW, dish photo cut-out, photos kept in content,
   speech-to-text of reels (Mistral).
 - `tags-translation.md`: tag catalog, automatic tagging (prompt `t2`, effort comparison), translation (`r2`).
-- `accounts-households.md`: accounts, devices and tokens, households, limits, Claude budget, invitations, roles,
+- `accounts-households.md`: accounts, devices and tokens, households, plans and limits, AI ledger, invitations, roles,
   e-mail, login codes, admin dashboard.
 - `data-lifecycle.md`: backups, capture deletion, permanent deletion and purge, photo storage (WebP), uploads, web
   and PDF photos.
@@ -49,8 +49,10 @@ Shared rules (language, contract, deployment order, VPS, permission pitfalls): `
 - **Immutable history**: capture tables and revisions are append-only; deleting needs the transaction-local switch
   `set_config('rd.delete_capture', 'on', true)` (V15, V24). Deletion is permanent (purge in the background).
 - **AI costs**: a household's Claude calls (extraction, tagging, translation) and speech-to-text calls (Mistral,
-  `transcription`) record usage and `cost_usd` and check the household's monthly budget before they start
-  (`LlmBudget`; admin comparisons are not counted).
+  `transcription`) record usage and `cost_usd` and check the household's monthly cost fuse before they start
+  (`LlmBudget`, effective `llm_budget_usd`, Polish month; admin comparisons are not counted). AI extraction of a
+  capture also needs a reservation in `AiLedger` (plan limits) before its first AI step; every path that ends a
+  reading settles it (used / released / miss).
 - **Photos**: new photos are stored as WebP ≤ 1280 px (`Images.photo`; exceptions in `data-lifecycle.md`); only
   current photos are kept.
 - Data collected, processors, retention or deletion changed → `www/privacy.html` in the same commit.

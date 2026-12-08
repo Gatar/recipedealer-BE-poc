@@ -60,7 +60,8 @@ paths:
   which run the draft automatically while `RecipePrompt.DRAFT` exists): AI chats, a later "I don't have X" removes X from ingredients and steps; of several
   offered replacements the first / recommended goes into the recipe, the others into notes; changed steps replace
   the old ones (Haiku p6 kept the coconut milk of the Gemini curry, regression case `ai-gemini-curry`).
-- `POST /v1/captures/{captureId}/llm-extraction`: any device forces the cascade from Haiku (no limits for now).
+- `POST /v1/captures/{captureId}/llm-extraction`: any device forces the cascade from Haiku; it goes through the AI
+  ledger like any capture (`accounts-households.md`, "Plans, limits and the AI ledger").
 - Usage per run on `processing_run` (model, stop_reason, tokens incl. cache, latency, `cost_usd` with the configured
   prices at finish time; Haiku 5.5 has long-context prices above 100k prompt tokens). Per recipe:
   `GET /v1/recipes/{recipeId}/extraction-stats`, aggregated from the run rows on every request.
@@ -109,5 +110,5 @@ LLM answers have no `images`, so a single candidate keeps the capture's own `rec
   `MISTRAL_API_KEY`; without it 503 `transcription_unavailable`. Accepted audio formats are not documented beyond mp3/wav examples: the app
   sends AAC in MP4 (`audio/mp4`), unverified against the real API until the first production call.
 - Nothing is stored but a `transcription` row (status, model, bytes, seconds, latency, `cost_usd`); `LlmBudget`
-  adds it to the household's month, a used-up budget is 429 `llm_budget_exceeded` before the call. Purged with the
+  adds it to the household's month (the cost fuse), a used-up fuse is 429 `llm_budget_exceeded` before the call. Purged with the
   household. Provider 401/402 (no billing)/403/429/5xx/timeout → 503, other 4xx → 422 `transcription_rejected`.

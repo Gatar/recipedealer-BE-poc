@@ -14,7 +14,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.gatar.recipedealer.capture.CaptureStatus;
 import com.gatar.recipedealer.common.Ids;
-import com.gatar.recipedealer.household.LlmBudget;
+import com.gatar.recipedealer.plan.AiLedger;
+import com.gatar.recipedealer.plan.AiLedger.Gate;
 import com.gatar.recipedealer.web.ApiException;
 import com.gatar.recipedealer.web.NotFoundException;
 
@@ -32,11 +33,11 @@ public class LlmExtractionService {
     private final ProcessingRepository processing;
     private final JobQueue jobs;
     private final JdbcClient jdbc;
-    private final LlmBudget budget;
+    private final AiLedger ledger;
 
     public LlmExtractionService(ExtractionCascade cascade, CaptureLoader loader, ProcessingRepository processing,
-                                JobQueue jobs, JdbcClient jdbc, LlmBudget budget) {
-        this.budget = budget;
+                                JobQueue jobs, JdbcClient jdbc, AiLedger ledger) {
+        this.ledger = ledger;
         this.cascade = cascade;
         this.loader = loader;
         this.processing = processing;
@@ -52,9 +53,9 @@ public class LlmExtractionService {
     public void force(UUID captureId) {
         processing.lockState(captureId);
         requireEnabled();
-        String problem = problem(captureId);
+        Skipped problem = problem(captureId);
         if (problem != null) {
-            throw ApiException.conflict(problem, message(problem));
+            throw ApiException.conflict(problem.error(), problem.message());
         }
         enqueueForced(captureId);
     }
@@ -88,9 +89,9 @@ public class LlmExtractionService {
                 skipped.add(new Skipped(id, "not_found", e.getMessage()));
                 continue;
             }
-            String problem = problem(id);
+            Skipped problem = problem(id);
             if (problem != null) {
-                skipped.add(new Skipped(id, problem, message(problem)));
+                skipped.add(problem);
             } else {
                 enqueueForced(id);
                 queued.add(id);
@@ -136,28 +137,25 @@ public class LlmExtractionService {
         }
     }
 
-    /** Why a forced cascade cannot start, or null. The capture's state row must be locked. */
-    private String problem(UUID captureId) {
+    /**
+     * Why a forced cascade cannot start, or null. The capture's state row must be locked. A capture over a limit of its
+     * household ({@link AiLedger}) is {@code recipe_limit_reached} or {@code llm_budget_exceeded} (codes the app knows).
+     */
+    private Skipped problem(UUID captureId) {
         if (jobs.hasActive(captureId)) {
-            return "extraction_in_progress";
+            return new Skipped(captureId, "extraction_in_progress", "this capture is already being processed");
         }
-        if (budget.exhaustedForCapture(captureId)) {
-            return "llm_budget_exceeded";
+        Gate gate = ledger.check(captureId);
+        if (gate.blocked()) {
+            return new Skipped(captureId, gate == Gate.RECIPE_LIMIT ? "recipe_limit_reached" : "llm_budget_exceeded",
+                    ProcessingService.message(gate));
         }
         try {
-            return cascade.hasLlmInput(loader.load(captureId)) ? null : "no_llm_input";
+            return cascade.hasLlmInput(loader.load(captureId)) ? null
+                    : new Skipped(captureId, "no_llm_input", "this capture has no attachments or text for automatic extraction");
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
-    }
-
-    private static String message(String problem) {
-        return switch (problem) {
-            case "extraction_in_progress" -> "this capture is already being processed";
-            case "no_llm_input" -> "this capture has no attachments or text for automatic extraction";
-            case "llm_budget_exceeded" -> ProcessingService.BUDGET_MESSAGE;
-            default -> problem;
-        };
     }
 
     private void enqueueForced(UUID captureId) {

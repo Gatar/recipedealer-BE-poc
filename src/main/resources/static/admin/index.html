@@ -13,6 +13,7 @@
     <nav id="tabs">
         <button data-tab="overview" class="active">Przegląd</button>
         <button data-tab="households">Domy</button>
+        <button data-tab="plans">Plany i limity</button>
         <button data-tab="users">Użytkownicy</button>
         <button data-tab="devices">Urządzenia</button>
         <button data-tab="recipes">Przepisy</button>
@@ -28,6 +29,10 @@
     <section id="overview" class="tab">
         <div id="overview-cards" class="cards"></div>
         <div class="panel">
+            <h2>Alarmy</h2>
+            <div class="table-wrap"><table id="alarms-table"></table></div>
+        </div>
+        <div class="panel">
             <h2>Klucz API Claude</h2>
             <p id="api-key-status" class="muted"></p>
             <button id="api-key-check">Sprawdź klucz teraz</button>
@@ -39,20 +44,38 @@
     </section>
 
     <section id="households" class="tab hidden">
-        <p class="muted">Puste pole limitu lub budżetu = bez limitu. Niższy limit niczego nie usuwa, tylko blokuje nowe przepisy.
-            Budżet liczy się w miesiącu kalendarzowym (UTC).</p>
+        <p class="muted">Wartości efektywne: nadpisanie domu (oznaczone *), inaczej wartość planu. „∞” = bez limitu.
+            Niższy limit niczego nie usuwa, tylko blokuje nowe przepisy i odczyty AI. Miesiąc = miesiąc kalendarzowy czasu
+            polskiego. Limity, premium i doładowania AI: przycisk „Limity”.</p>
         <div class="table-wrap"><table id="households-table"></table></div>
         <p id="invitation-result" class="token hidden"></p>
         <div class="panel">
             <h2>Nowy dom</h2>
-            <p class="muted">Dom bez użytkowników, poza limitem domów. Daj komuś kod zaproszenia: pierwsza osoba,
-                która dołączy, zostaje właścicielem.</p>
+            <p class="muted">Dom bez użytkowników, poza limitem domów, z planem free i szablonem dla nowych domów
+                (zakładka „Plany i limity”). Daj komuś kod zaproszenia: pierwsza osoba, która dołączy, zostaje właścicielem.</p>
             <form id="household-form" class="inline-form">
                 <input name="name" placeholder="Nazwa domu" required maxlength="100">
-                <label class="muted">Limit przepisów <input name="recipeLimit" type="number" min="0" step="1" class="small" value="40" placeholder="bez limitu"></label>
-                <label class="muted">Budżet USD / mies. <input name="llmBudgetUsd" type="number" min="0" step="0.01" class="small" value="1.00" placeholder="bez limitu"></label>
                 <button type="submit">Utwórz dom</button>
             </form>
+        </div>
+    </section>
+
+    <section id="plans" class="tab hidden">
+        <div class="panel">
+            <h2>Plany</h2>
+            <p class="muted">Zmiana działa od razu dla wszystkich domów na danym planie (poza ich nadpisaniami). Puste pole =
+                bez limitu. Zrzuty na dobę egzekwowane od etapu 2, urządzenia od etapu 4.</p>
+            <div class="table-wrap"><table id="plans-table"></table></div>
+        </div>
+        <div class="panel">
+            <h2>Szablon dla nowych domów</h2>
+            <p class="muted">Nadpisania kopiowane do domu w chwili jego założenia (w aplikacji albo tutaj). Zmiana szablonu
+                nie rusza istniejących domów. Pusty szablon = nowe domy dostają sam plan.</p>
+            <div class="table-wrap"><table id="template-table"></table></div>
+        </div>
+        <div class="panel">
+            <h2>Historia zmian planów i szablonu</h2>
+            <div class="table-wrap"><table id="plan-changes-table"></table></div>
         </div>
     </section>
 
@@ -138,6 +161,14 @@
         <button class="close" data-close>Zamknij</button>
     </div>
     <div id="recipe-body"></div>
+</dialog>
+
+<dialog id="limits-dialog">
+    <div class="dialog-head">
+        <h2 id="limits-title"></h2>
+        <button class="close" data-close>Zamknij</button>
+    </div>
+    <div id="limits-body"></div>
 </dialog>
 
 <dialog id="password-dialog">

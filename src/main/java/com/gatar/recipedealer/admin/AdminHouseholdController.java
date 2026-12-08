@@ -1,9 +1,11 @@
 package com.gatar.recipedealer.admin;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
+import java.security.Principal;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
@@ -22,38 +24,47 @@ import org.springframework.web.bind.annotation.RestController;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.gatar.recipedealer.common.Jdbc;
 import com.gatar.recipedealer.household.HouseholdService;
-import com.gatar.recipedealer.household.LlmBudget;
+import com.gatar.recipedealer.plan.Limit;
+import com.gatar.recipedealer.plan.Limits;
 import com.gatar.recipedealer.web.ApiException;
 import com.gatar.recipedealer.web.NotFoundException;
 
 import tools.jackson.databind.JsonNode;
 
 /**
- * All households with their counts; the admin creates, renames and deletes them, sets their limits and hands out
- * invitation codes.
+ * All households with their plan, effective limits and counts; the admin creates, renames and deletes them and hands
+ * out invitation codes. Limits: {@link AdminPlanController}.
  */
 @RestController
 @RequestMapping("/v1/admin/households")
 public class AdminHouseholdController {
 
     private final JdbcClient jdbc;
-    private final LlmBudget budget;
     private final HouseholdService households;
+    private final Limits limits;
+    private final AdminPlanController plans;
 
-    public AdminHouseholdController(JdbcClient jdbc, LlmBudget budget, HouseholdService households) {
+    public AdminHouseholdController(JdbcClient jdbc, HouseholdService households, Limits limits,
+                                    AdminPlanController plans) {
         this.jdbc = jdbc;
-        this.budget = budget;
         this.households = households;
+        this.limits = limits;
+        this.plans = plans;
+    }
+
+    /** An effective limit: {@code value} null = no limit; {@code source} {@code plan} or {@code override}. */
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    public record EffectiveLimit(BigDecimal value, String source, Instant overrideUntil) {
     }
 
     /**
-     * {@code recipeLimit}, {@code llmBudgetUsd} null = no limit; {@code llmSpentUsd}: this calendar month (UTC);
-     * counts are of live users, devices and recipes.
+     * {@code limits}: effective limits by key ({@link Limit#key()}); {@code usage}: what the household used; counts are
+     * of live users and captures.
      */
     @JsonInclude(JsonInclude.Include.ALWAYS)
-    public record AdminHousehold(UUID householdId, String name, Integer recipeLimit, BigDecimal llmBudgetUsd,
-                                 BigDecimal llmSpentUsd, int users, int devices, int recipes, int captures,
-                                 Instant createdAt, Instant deletedAt) {
+    public record AdminHousehold(UUID householdId, String name, String plan, Instant premiumUntil,
+                                 Map<String, EffectiveLimit> limits, AdminPlanController.UsageView usage, int users,
+                                 int captures, Instant createdAt, Instant deletedAt) {
     }
 
     @GetMapping
@@ -61,10 +72,7 @@ public class AdminHouseholdController {
         return query(null);
     }
 
-    /**
-     * Body: any of {@code name}, {@code recipeLimit} and {@code llmBudgetUsd} (numbers, or null for no limit); a field
-     * that is missing stays as it is.
-     */
+    /** Body: {@code name}. Limits: {@code PATCH /v1/admin/households/{householdId}/limits}. */
     @PatchMapping("/{householdId}")
     @Transactional
     public AdminHousehold update(@PathVariable UUID householdId, @RequestBody JsonNode body) {
@@ -78,31 +86,26 @@ public class AdminHouseholdController {
             jdbc.sql("UPDATE household SET name = :name WHERE id = :id")
                     .param("name", name(body.get("name"))).param("id", householdId).update();
         }
-        if (body.has("recipeLimit")) {
-            jdbc.sql("UPDATE household SET recipe_limit = :limit WHERE id = :id")
-                    .param("limit", recipeLimit(body.get("recipeLimit"))).param("id", householdId).update();
-        }
-        if (body.has("llmBudgetUsd")) {
-            jdbc.sql("UPDATE household SET llm_budget_usd = CAST(:budget AS numeric) WHERE id = :id")
-                    .param("budget", budgetUsd(body.get("llmBudgetUsd"))).param("id", householdId).update();
-        }
         return query(householdId).getFirst();
     }
 
     /**
-     * A new household without users, beyond the household limit. Body: {@code name}, optional {@code recipeLimit} and
-     * {@code llmBudgetUsd} (missing: the defaults of a household created in the app; null: no limit).
+     * A new household without users, beyond the household limit, with the template for new households. Body:
+     * {@code name}, optional {@code limits}: overrides on top of the template, as in
+     * {@code PATCH /v1/admin/households/{householdId}/limits}.
      */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public AdminHousehold create(@RequestBody JsonNode body) {
+    @Transactional
+    public AdminHousehold create(@RequestBody JsonNode body, Principal admin) {
         if (body == null || !body.isObject() || !body.has("name")) {
             throw ApiException.badRequest("name is required");
         }
-        var defaults = households.properties();
-        UUID id = households.createHouseholdAsAdmin(name(body.get("name")),
-                body.has("recipeLimit") ? recipeLimit(body.get("recipeLimit")) : Integer.valueOf(defaults.defaultRecipeLimit()),
-                body.has("llmBudgetUsd") ? budgetUsd(body.get("llmBudgetUsd")) : defaults.defaultLlmBudgetUsd());
+        var overrides = body.has("limits") ? AdminPlanController.settings(body.get("limits")) : null;
+        UUID id = households.createHouseholdAsAdmin(name(body.get("name")));
+        if (overrides != null) {
+            limits.setHouseholdLimits(id, overrides, admin.getName());
+        }
         return query(id).getFirst();
     }
 
@@ -141,39 +144,33 @@ public class AdminHouseholdController {
         return name.asString().strip();
     }
 
-    private static Integer recipeLimit(JsonNode limit) {
-        if (!limit.isNull() && (!limit.isIntegralNumber() || limit.asInt() < 0)) {
-            throw ApiException.badRequest("recipeLimit must be a number >= 0 or null");
-        }
-        return limit.isNull() ? null : limit.asInt();
-    }
-
-    private static BigDecimal budgetUsd(JsonNode budget) {
-        if (!budget.isNull() && (!budget.isNumber() || budget.decimalValue().signum() < 0
-                || budget.decimalValue().compareTo(new BigDecimal("99999999")) > 0)) {
-            throw ApiException.badRequest("llmBudgetUsd must be a number >= 0 or null");
-        }
-        return budget.isNull() ? null : budget.decimalValue().setScale(2, RoundingMode.HALF_UP);
+    private record Row(UUID id, String name, int users, int captures, Instant createdAt, Instant deletedAt) {
     }
 
     private List<AdminHousehold> query(UUID householdId) {
         return jdbc.sql("""
-                        SELECT h.id, h.name, h.recipe_limit, h.llm_budget_usd, h.created_at, h.deleted_at,
+                        SELECT h.id, h.name, h.created_at, h.deleted_at,
                                (SELECT count(*) FROM app_user u WHERE u.household_id = h.id AND u.deleted_at IS NULL) AS users,
-                               (SELECT count(*) FROM device_token d JOIN app_user u ON u.id = d.user_id
-                                WHERE u.household_id = h.id AND u.deleted_at IS NULL AND d.revoked_at IS NULL) AS devices,
-                               (SELECT count(*) FROM recipe r WHERE r.household_id = h.id
-                                  AND r.deleted_at IS NULL AND r.merged_into IS NULL) AS recipes,
                                (SELECT count(*) FROM capture c WHERE c.household_id = h.id) AS captures
                         FROM household h
                         WHERE CAST(:id AS uuid) IS NULL OR h.id = :id
                         ORDER BY h.created_at""")
                 .param("id", householdId)
-                .query((rs, n) -> new AdminHousehold(Jdbc.uuid(rs, "id"), rs.getString("name"),
-                        (Integer) rs.getObject("recipe_limit"), rs.getBigDecimal("llm_budget_usd"),
-                        budget.spent(Jdbc.uuid(rs, "id")), rs.getInt("users"), rs.getInt("devices"),
-                        rs.getInt("recipes"), rs.getInt("captures"), Jdbc.instant(rs, "created_at"),
-                        Jdbc.instant(rs, "deleted_at")))
-                .list();
+                .query((rs, n) -> new Row(Jdbc.uuid(rs, "id"), rs.getString("name"), rs.getInt("users"),
+                        rs.getInt("captures"), Jdbc.instant(rs, "created_at"), Jdbc.instant(rs, "deleted_at")))
+                .list()
+                .stream()
+                .map(row -> {
+                    var effective = limits.effective(row.id());
+                    Map<String, EffectiveLimit> byKey = new LinkedHashMap<>();
+                    for (Limit limit : Limit.values()) {
+                        var e = effective.get(limit);
+                        byKey.put(limit.key(), new EffectiveLimit(e.value(), e.source(), e.overrideUntil()));
+                    }
+                    return new AdminHousehold(row.id(), row.name(), effective.plan().plan(),
+                            effective.plan().premiumUntil(), byKey, plans.usage(row.id()), row.users(), row.captures(),
+                            row.createdAt(), row.deletedAt());
+                })
+                .toList();
     }
 }

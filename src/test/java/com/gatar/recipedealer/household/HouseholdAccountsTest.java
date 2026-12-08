@@ -17,6 +17,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
+import com.gatar.recipedealer.plan.AiLedger;
+import com.gatar.recipedealer.plan.Limits;
 import com.gatar.recipedealer.IntegrationTest;
 import com.gatar.recipedealer.TestAuth;
 import com.gatar.recipedealer.TestCaptures;
@@ -52,6 +54,12 @@ class HouseholdAccountsTest {
     @Autowired
     LlmBudget budget;
 
+    @Autowired
+    Limits limits;
+
+    @Autowired
+    AiLedger ledger;
+
     String sfx;
     String ownerToken;
     String householdId;
@@ -80,6 +88,16 @@ class HouseholdAccountsTest {
         assertThat(JsonPath.<Integer>read(me, "$.household.recipeLimit")).isEqualTo(40);
         assertThat(JsonPath.<Integer>read(me, "$.household.recipeCount")).isZero();
         assertThat(JsonPath.<Integer>read(me, "$.household.userCount")).isEqualTo(1);
+        // the plan: free, with the template for new households on top (recipes 40, fuse 1.00 since V26)
+        assertThat(JsonPath.<String>read(me, "$.household.plan")).isEqualTo("free");
+        assertThat(JsonPath.<Object>read(me, "$.household.premiumUntil")).isNull();
+        assertThat(JsonPath.<Integer>read(me, "$.household.limits.recipes")).isEqualTo(40);
+        assertThat(JsonPath.<Integer>read(me, "$.household.limits.aiTotal")).isEqualTo(10);
+        assertThat(JsonPath.<Object>read(me, "$.household.limits.aiMonthly")).isNull();
+        assertThat(JsonPath.<Integer>read(me, "$.household.limits.aiMissesPerDay")).isEqualTo(10);
+        assertThat(JsonPath.<Integer>read(me, "$.household.usage.aiTotal")).isZero();
+        assertThat(JsonPath.<Integer>read(me, "$.household.usage.aiCredits")).isZero();
+        assertThat(JsonPath.<List<Object>>read(me, "$.household.usage.aiByUser")).isEmpty();
         assertThat(JsonPath.<Double>read(me, "$.household.llmBudgetUsd")).isEqualTo(1.0);
         assertThat(JsonPath.<Integer>read(me, "$.household.llmSpentUsd")).isZero();
         assertThat(JsonPath.<Boolean>read(me, "$.environmentSwitch")).isFalse();
@@ -363,7 +381,7 @@ class HouseholdAccountsTest {
 
     @Test
     void theRecipeLimitStopsNewRecipesAndTheAdminChangesIt() {
-        assertThat(adminPatch("{\"recipeLimit\": 1}")).hasStatusOk();
+        assertThat(adminLimits("{\"recipes\": {\"value\": 1}}")).hasStatusOk();
         TestCaptures.newRecipe(mvc, ownerToken, worker,
                 TestCaptures.webCapture(UUID.randomUUID(), "https://limit-" + sfx + ".pl/1", "Pierwszy " + sfx));
 
@@ -374,17 +392,18 @@ class HouseholdAccountsTest {
         assertThat(refused).hasStatus(409);
         assertThat(error(refused)).isEqualTo("recipe_limit_reached");
 
-        assertThat(adminPatch("{\"recipeLimit\": null}")).hasStatusOk();
+        assertThat(adminLimits("{\"recipes\": {\"value\": null}}")).hasStatusOk();
         assertThat(TestCaptures.resolve(mvc, ownerToken, second, "{\"action\":\"NEW\"}")).hasStatusOk();
         String household = TestAuth.body(adminPatch("{\"name\": \"Limit " + sfx + "\"}"));
-        assertThat(JsonPath.<Integer>read(household, "$.recipes")).isEqualTo(2);
-        assertThat(JsonPath.<Object>read(household, "$.recipeLimit")).isNull();
-        assertThat(error(adminPatch("{\"recipeLimit\": -1}"))).isEqualTo("invalid_request");
+        assertThat(JsonPath.<Integer>read(household, "$.usage.recipes")).isEqualTo(2);
+        assertThat(JsonPath.<Object>read(household, "$.limits.recipes.value")).isNull();
+        assertThat(JsonPath.<String>read(household, "$.limits.recipes.source")).isEqualTo("override");
+        assertThat(error(adminLimits("{\"recipes\": {\"value\": -1}}"))).isEqualTo("invalid_request");
     }
 
     @Test
     void decisionsStoredBeforeProcessingWaitWhenTheLimitIsReached() {
-        assertThat(adminPatch("{\"recipeLimit\": 1}")).hasStatusOk();
+        assertThat(adminLimits("{\"recipes\": {\"value\": 1}}")).hasStatusOk();
         UUID first = TestCaptures.upload(mvc, ownerToken,
                 TestCaptures.webCapture(UUID.randomUUID(), "https://wait-" + sfx + ".pl/1", "Pierwszy " + sfx));
         UUID second = TestCaptures.upload(mvc, ownerToken,
@@ -398,7 +417,7 @@ class HouseholdAccountsTest {
         UUID waiting = state(first).equals("needs_attention") ? first : second;
         assertThat(TestAuth.body(TestCaptures.status(mvc, ownerToken, waiting))).contains("RECIPE_LIMIT_REACHED");
 
-        assertThat(adminPatch("{\"recipeLimit\": 2}")).hasStatusOk();
+        assertThat(adminLimits("{\"recipes\": {\"value\": 2}}")).hasStatusOk();
         assertThat(TestCaptures.resolve(mvc, ownerToken, waiting, "{\"action\":\"NEW\"}")).hasStatusOk();
         assertThat(state(waiting)).isEqualTo("done");
     }
@@ -407,14 +426,14 @@ class HouseholdAccountsTest {
     void theHouseholdLimitStopsRegistration() {
         int households = jdbc.sql("SELECT count(*) FROM household WHERE deleted_at IS NULL").query(Integer.class).single();
         var full = new HouseholdService(jdbc, accounts, tokens, rateLimiter,
-                new HouseholdProperties(households, 40, 10, Duration.ofHours(48), BigDecimal.ONE),
-                new RegistrationProperties(null, 10), budget);
+                new HouseholdProperties(households, 10, Duration.ofHours(48)),
+                new RegistrationProperties(null, 10), budget, limits, ledger);
         assertThatThrownBy(() -> full.createHousehold("Pełny", "Full-" + sfx, "x", "Pixel", "full-" + sfx + "@example.org"))
                 .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.error()).isEqualTo("household_limit_reached"));
 
         var slow = new HouseholdService(jdbc, accounts, tokens, rateLimiter,
-                new HouseholdProperties(households + 10, 40, 1, Duration.ofHours(48), BigDecimal.ONE),
-                new RegistrationProperties(null, 10), budget);
+                new HouseholdProperties(households + 10, 1, Duration.ofHours(48)),
+                new RegistrationProperties(null, 10), budget, limits, ledger);
         slow.createHousehold("Jeden", "One-" + sfx, "x", "Pixel", "one-" + sfx + "@example.org");
         assertThatThrownBy(() -> slow.createHousehold("Dwa", "Two-" + sfx, "x", "Pixel", "two-" + sfx + "@example.org"))
                 .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.error()).isEqualTo("too_many_requests"));
@@ -470,6 +489,12 @@ class HouseholdAccountsTest {
 
     private String state(UUID captureId) {
         return JsonPath.read(TestAuth.body(TestCaptures.status(mvc, ownerToken, captureId)), "$.status");
+    }
+
+    private MvcTestResult adminLimits(String body) {
+        return mvc.patch().uri("/v1/admin/households/{id}/limits", householdId)
+                .header(HttpHeaders.AUTHORIZATION, TestAuth.adminBasic())
+                .contentType(MediaType.APPLICATION_JSON).content(body).exchange();
     }
 
     private MvcTestResult adminPatch(String body) {

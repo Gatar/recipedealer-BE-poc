@@ -6,21 +6,27 @@ import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
+import com.gatar.recipedealer.plan.Limit;
+import com.gatar.recipedealer.plan.Limits;
+
 /**
- * Monthly AI budget of a household ({@code household.llm_budget_usd}, null = no limit). Spending is the cost of the
- * household's Claude extraction runs (admin comparisons excluded), taggings, translations and speech-to-text calls
- * ({@code transcription}) since the start of the current calendar month (UTC, database clock). A call starts only
- * while spending is below the budget, so the last call of a month may go a little over it.
+ * Hidden monthly cost fuse of a household (limit {@code llm_budget_usd} of its plan or override, null = no limit;
+ * {@link Limits}). Spending is the cost of the household's Claude extraction runs (admin comparisons excluded),
+ * taggings, translations and speech-to-text calls ({@code transcription}) since the start of the current calendar month
+ * (Polish time, database clock); only this household's spending counts, never the sum of a plan. A call starts only
+ * while spending is below the fuse, so the last call of a month may go a little over it.
  */
 @Component
 public class LlmBudget {
 
-    private static final String MONTH = "date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'";
+    private static final String MONTH = Limits.MONTH_START;
 
     private final JdbcClient jdbc;
+    private final Limits limits;
 
-    public LlmBudget(JdbcClient jdbc) {
+    public LlmBudget(JdbcClient jdbc, Limits limits) {
         this.jdbc = jdbc;
+        this.limits = limits;
     }
 
     /** USD spent this month. */
@@ -41,8 +47,7 @@ public class LlmBudget {
 
     /** The household's monthly budget in USD, or null for no limit. */
     public BigDecimal budget(UUID householdId) {
-        return jdbc.sql("SELECT llm_budget_usd FROM household WHERE id = :id").param("id", householdId)
-                .query((rs, n) -> rs.getBigDecimal("llm_budget_usd")).list().getFirst();
+        return limits.effective(householdId).value(Limit.LLM_BUDGET_USD);
     }
 
     /** Whether the household may not start another Claude call this month. */

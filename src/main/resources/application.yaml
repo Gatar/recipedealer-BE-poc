@@ -1,6 +1,10 @@
 spring:
   application:
     name: recipedealer
+  flyway:
+    # Refuse to start on a database with a migration this backend does not know (default "*:future" would start and
+    # fail later): a rollback to an older backend needs the database backup from before the newer migration.
+    ignore-migration-patterns: ""
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/recipedealer}
     username: ${DB_USER:recipedealer}
@@ -33,9 +37,6 @@ recipedealer:
     max-users: ${MAX_USERS:10}
   households:
     max-households: ${MAX_HOUSEHOLDS:20}
-    default-recipe-limit: ${DEFAULT_RECIPE_LIMIT:40}
-    # USD of Claude API calls per calendar month (UTC) for a new household; the admin changes it per household.
-    default-llm-budget-usd: ${DEFAULT_LLM_BUDGET_USD:1.00}
     max-new-per-hour: 10
     invitation-ttl: 48h
   llm:

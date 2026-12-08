@@ -61,8 +61,8 @@ again.
   nothing ever did; web copies no live head shows; dish and PDF photos of done captures that are no thumbnail (row
   kept, blob NULL, so nothing is searched or cut out again). Restoring a revision drops its deleted `blob:` photo
   (`withoutDeletedPhotos`) instead of 400.
-- Phone attachments are kept while their recipe exists (user: needed for re-reading; PDFs are most of the space, "if
-  they become a problem we'll think"). The app already sends photos as upright JPEG ≤ 1600 px.
+- Phone attachments: see "Originals" below (until 2026-12-08 kept while their recipe existed). The app already sends
+  photos as upright JPEG ≤ 1600 px.
 
 ## Recipe photos from the phone (agreed 2026-10-24 option a, built 2026-11-03)
 - `POST /v1/blobs` (part `image`, `PhotoService`): whatever is sent is re-encoded as WebP ≤ 1280 px on the longer
@@ -88,3 +88,24 @@ fetch from private addresses (`allow-private-addresses` is for tests only).
 (shorter edge ≥ 200 px, stencil masks ignored, images in forms included) of the first page that has one, pages in
 order; no image → no photo, pages are never rendered. Stored as WebP ≤ 1280 px (JPEG ≤ 1600 px before 2026-11-27) in
 `pdf_image` (one row per attachment, also for "none" / damaged) and used like a photo attachment for the thumbnail.
+
+## Originals (agreed 2026-12-08, stage 2 of `../docs/accounts-simplification.md` §14 "Przechowywanie")
+- `OriginalsCleanup` (nightly with `PhotoCleanupPoller`): attachments of captures that are `done`, with no active job,
+  whose last decision (`capture_resolution.applied_at`) and state change are older than `recipedealer.originals.keep-for`
+  (7 days); the default household is left out (regression corpus, model comparisons). Reason: the "re-read with AI"
+  button is gone from the app (2026-12-02), the app never shows originals; 7 days cover "try again" and an admin
+  reprocessing to fix our mistake, and match the photo grace and the backups.
+- A photo / screenshot that is a live recipe's thumbnail is kept first as a WebP (`Images.photo`) in `dish_photo` of
+  the capture's newest succeeded run without one (its heuristic run), so `RecipeRepository.CAPTURE_PHOTO` uses it;
+  no such run → the capture keeps its originals (warning). PDF photos (`pdf_image`, FK to `capture_attachment` dropped
+  in V27) and dish cut-outs stay anyway.
+- Attachment rows are deleted with the `rd.delete_capture` switch and recorded in `attachment_removal`; files go
+  through `BlobJanitor` once nothing else uses them (the same file can be in several households).
+- Mode `recipedealer.originals.mode` / `ORIGINALS_CLEANUP`: `dry-run` (default: logs every file it would remove, user
+  reviews the list first), `delete`, `off`. Production 2026-12-08: all 17 originals (11 MB) belong to the default
+  household, so nothing goes there yet.
+- Upload limits (stage 2, `CaptureIngestService`, `recipedealer.captures.*`, for every household): capture part
+  ≤ 1 MiB (413 `capture_too_large`), ≤ 10 pages (PDF pages counted with PDFBox + one per photo / screenshot; 400
+  `too_many_pages`), plan limit `captures_per_day` within 24 h under the household lock (429 `too_many_captures`,
+  the app retries). Only new captures; a stored one sent again is 200.
+

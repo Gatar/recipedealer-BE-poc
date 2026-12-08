@@ -35,6 +35,17 @@ recipedealer:
     code: ${REGISTRATION_CODE:}
     # Users per household (registration, invitations); the admin may enroll beyond it.
     max-users: ${MAX_USERS:10}
+  captures:
+    # Limits of a new upload, for every household (server protection, not a plan limit). Measured 2026-12-08 on
+    # production: the largest capture JSON 33 KB, at most 1 attachment per capture.
+    max-body-bytes: 1048576
+    # PDF pages and photos / screenshots together; one capture is one recipe.
+    max-pages: 10
+  originals:
+    # Phone originals (PDFs, photos, screenshots) of decided captures are removed after keep-for, except in the
+    # default household. dry-run: only logs what would go; delete: removes; off.
+    mode: ${ORIGINALS_CLEANUP:dry-run}
+    keep-for: 7d
   households:
     max-households: ${MAX_HOUSEHOLDS:20}
     max-new-per-hour: 10

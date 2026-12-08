@@ -46,6 +46,7 @@ public class RecipeEditService {
             throw ApiException.badRequest("body must be a recipe object");
         }
         validator.validateRecipe(recipe);
+        recipe = RecipeLimits.check(recipe);
         recipe = photos.withoutDeletedPhotos(recipeId, device.householdId(), recipe);
         photos.requireKnown(device.householdId(), recipe);
         var head = recipes.lockHead(recipeId).orElseThrow(() -> new NotFoundException("recipe " + recipeId + " not found"));

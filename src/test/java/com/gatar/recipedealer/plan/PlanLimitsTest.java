@@ -237,8 +237,8 @@ class PlanLimitsTest {
         assertThat(status(capture)).isEqualTo("done");
 
         claude.willAnswer(HAIKU, StubClaudeClient.recipe(HAIKU, "Istniejący z AI " + sfx, 100, 0, 0, 100));
-        assertThat(mvc.post().uri("/v1/captures/{id}/llm-extraction", capture)
-                .header(HttpHeaders.AUTHORIZATION, TestAuth.bearer(token)).exchange()).hasStatus(202);
+        var reprocessed = admin("POST", "/v1/admin/llm-extractions", "{\"captureIds\": [\"" + capture + "\"]}");
+        assertThat(JsonPath.<List<String>>read(TestAuth.body(reprocessed), "$.queued")).containsExactly(capture.toString());
         worker.drain();
         assertThat(claude.requests).hasSize(1);
         assertThat(ledger("kind = 'usage' AND state = 'used'")).isEqualTo(1);

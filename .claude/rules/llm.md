@@ -60,8 +60,11 @@ paths:
   which run the draft automatically while `RecipePrompt.DRAFT` exists): AI chats, a later "I don't have X" removes X from ingredients and steps; of several
   offered replacements the first / recommended goes into the recipe, the others into notes; changed steps replace
   the old ones (Haiku p6 kept the coconut milk of the Gemini curry, regression case `ai-gemini-curry`).
-- `POST /v1/captures/{captureId}/llm-extraction`: any device forces the cascade from Haiku; it goes through the AI
-  ledger like any capture (`accounts-households.md`, "Plans, limits and the AI ledger").
+- `POST /v1/captures/{captureId}/llm-extraction`: a device tries a failed reading again (since 2026-12-08 only
+  `needs_attention` with `LlmExtractionService.RETRYABLE` reasons, the app's "Try again"; at most 2 per capture,
+  `capture_retry`; 409 `not_retryable` / `retry_limit_reached`), cascade from Haiku, through the AI ledger like any
+  capture (`accounts-households.md`, "Plans, limits and the AI ledger"). Re-reading anything else is the admin's
+  reprocessing (no limit); tests of forced re-reads use it.
 - Usage per run on `processing_run` (model, stop_reason, tokens incl. cache, latency, `cost_usd` with the configured
   prices at finish time; Haiku 5.5 has long-context prices above 100k prompt tokens). Per recipe:
   `GET /v1/recipes/{recipeId}/extraction-stats`, aggregated from the run rows on every request.

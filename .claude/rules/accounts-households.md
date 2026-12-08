@@ -27,7 +27,11 @@ paths:
   name shown); the user's recipes stay in the household.
 - Users without a password (admin-enrolled) set one with `PUT /v1/me/password` and their token; changing it needs
   the current password.
-- Failed attempts: 5 per user name / 15 min, 50 in total / hour (in memory, reset on restart).
+- Failed attempts (`LoginRateLimiter`, since 2026-12-08 without a global lock): 5 per key / 15 min (a user name
+  across all addresses; shared code keys `registration`, `invitation`, `login_code` per client address), 20 per
+  client address / hour (IPv6 per /64; loopback not limited per address). Address from Caddy's `X-Forwarded-For`
+  (`forward-headers-strategy: framework`; Caddy has no `trusted_proxies`, so it replaces a client's header). In
+  memory, reset on restart.
 
 ## Households (agreed 2026-11-25, stage 1 of the multi-household plan)
 - One household per user (`app_user.household_id`, role `owner | member`; existing users = owners of the default
@@ -116,7 +120,8 @@ paths:
   (captures waiting with those reasons and no job: a waiting NEW is applied once there is room, others are reserved
   and enqueued from the first LLM step). On the first deploy this also re-reads old `LLM_BUDGET_EXCEEDED` captures of
   households that are allowed now.
-- `captures_per_day` and `devices` are stored and shown, not enforced yet (stages 2 and 4).
+- `captures_per_day` is enforced at upload since stage 2 (`data-lifecycle.md`); `devices` is stored and shown, not
+  enforced yet (stage 4).
 - Admin: `AdminPlanController` (plans, template, household limits, premium, AI grants, alarms); dashboard tab
   "Plany i limity", per-household dialog "Limity", alarms in the overview. HouseholdView (`GET /v1/me`) keeps
   `recipeLimit`, `llmBudgetUsd`, `llmSpentUsd` for the 1.x app and adds `plan`, `premiumUntil`, `limits`, `usage`.

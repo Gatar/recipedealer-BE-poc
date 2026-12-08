@@ -240,8 +240,10 @@ class AutoTranslationTest {
     }
 
     private void force(UUID captureId) {
-        assertThat(mvc.post().uri("/v1/captures/{id}/llm-extraction", captureId)
-                .header(HttpHeaders.AUTHORIZATION, TestAuth.bearer(token))).hasStatus(202);
+        // a re-read of a recipe: the admin's reprocessing (a device may only try a failed reading again)
+        assertThat(mvc.post().uri("/v1/admin/llm-extractions").header(HttpHeaders.AUTHORIZATION, TestAuth.adminBasic())
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .content("{\"captureIds\": [\"" + captureId + "\"]}")).hasStatus(202);
         worker.drain();
     }
 

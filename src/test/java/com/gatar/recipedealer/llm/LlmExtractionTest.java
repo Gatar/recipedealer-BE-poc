@@ -123,9 +123,13 @@ class LlmExtractionTest {
                 .param("id", captureId).query().singleRow();
     }
 
+    /**
+     * A forced cascade of a capture that was read already: the admin's reprocessing (a device may only try a failed
+     * reading again, see ProtectionTest). 202 with {@code queued} and {@code skipped}.
+     */
     private MvcTestResult force(UUID captureId) {
-        return mvc.post().uri("/v1/captures/{id}/llm-extraction", captureId)
-                .header(HttpHeaders.AUTHORIZATION, TestAuth.bearer(token)).exchange();
+        return mvc.post().uri("/v1/admin/llm-extractions").header(HttpHeaders.AUTHORIZATION, TestAuth.adminBasic())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"captureIds\": [\"" + captureId + "\"]}").exchange();
     }
 
     private MvcTestResult admin(MockMvcTester.MockMvcRequestBuilder request) {
@@ -436,8 +440,9 @@ class LlmExtractionTest {
 
         var forced = force(captureId);
         assertThat(forced).hasStatus(202);
-        assertThat(JsonPath.<String>read(TestAuth.body(forced), "$.status")).isEqualTo("processing");
-        assertThat(force(captureId)).hasStatus(409).bodyJson().extractingPath("$.error").isEqualTo("extraction_in_progress");
+        assertThat(JsonPath.<String>read(TestAuth.body(TestCaptures.status(mvc, token, captureId)), "$.status"))
+                .isEqualTo("processing");
+        assertThat(force(captureId)).bodyJson().extractingPath("$.skipped[0].error").isEqualTo("extraction_in_progress");
         worker.drain();
 
         assertThat(recipeOf(captureId)).containsEntry("title", "Szarlotka wymuszona " + suffix)
@@ -481,14 +486,15 @@ class LlmExtractionTest {
 
     @Test
     void forcingNeedsAnExistingCaptureWithInput() {
-        assertThat(force(UUID.randomUUID())).hasStatus(404);
+        assertThat(mvc.post().uri("/v1/captures/{id}/llm-extraction", UUID.randomUUID())
+                .header(HttpHeaders.AUTHORIZATION, TestAuth.bearer(token))).hasStatus(404);
 
         // neither readable text nor a recipe the phone extracted (that is input for the LLM too)
         UUID captureId = processNew(capture("bezwejscia", c -> {
             c.withObject("raw").withObject("web").remove("readableText");
             empty(c);
         }));
-        assertThat(force(captureId)).hasStatus(409).bodyJson().extractingPath("$.error").isEqualTo("no_llm_input");
+        assertThat(force(captureId)).bodyJson().extractingPath("$.skipped[0].error").isEqualTo("no_llm_input");
     }
 
     @Test

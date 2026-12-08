@@ -151,9 +151,10 @@ class LlmBudgetTest {
         budget("0.01");
         jdbc.sql("UPDATE processing_run SET cost_usd = 0.02 WHERE capture_id = :id AND step = 'haiku'")
                 .param("id", captureId).update();
-        var forced = mvc.post().uri("/v1/captures/{id}/llm-extraction", captureId)
-                .header(HttpHeaders.AUTHORIZATION, TestAuth.bearer(token)).exchange();
-        assertThat(JsonPath.<String>read(TestAuth.body(forced), "$.error")).isEqualTo("llm_budget_exceeded");
+        var forced = mvc.post().uri("/v1/admin/llm-extractions").header(HttpHeaders.AUTHORIZATION, TestAuth.adminBasic())
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .content("{\"captureIds\": [\"" + captureId + "\"]}").exchange();
+        assertThat(JsonPath.<String>read(TestAuth.body(forced), "$.skipped[0].error")).isEqualTo("llm_budget_exceeded");
         assertThat(claude.requests).hasSize(1);
     }
 

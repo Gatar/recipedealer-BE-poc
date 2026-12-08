@@ -89,6 +89,8 @@ public class CaptureDeletionService {
                 "DELETE FROM job WHERE capture_id = :id",
                 "DELETE FROM processing_run WHERE capture_id = :id",
                 "DELETE FROM pdf_image WHERE capture_id = :id",
+                "DELETE FROM capture_retry WHERE capture_id = :id",
+                "DELETE FROM attachment_removal WHERE capture_id = :id",
                 "DELETE FROM capture_state WHERE capture_id = :id",
                 "DELETE FROM capture_attachment WHERE capture_id = :id",
                 "DELETE FROM capture WHERE id = :id")) {

@@ -27,6 +27,11 @@ import com.gatar.recipedealer.web.NotFoundException;
 public class LlmExtractionService {
 
     public static final int MAX_CAPTURES = 200;
+    /** A device may try a capture again this often (admin reprocessing and automatic resumes do not count). */
+    public static final int MAX_RETRIES = 2;
+    /** Reasons of a failed AI reading a device may try again (the app's "Try again" button). */
+    public static final java.util.Set<String> RETRYABLE = java.util.Set.of("PROCESSING_FAILED", "LLM_UNAVAILABLE",
+            "LLM_REQUEST_REJECTED", "LLM_BUDGET_EXCEEDED");
 
     private final ExtractionCascade cascade;
     private final CaptureLoader loader;
@@ -46,18 +51,37 @@ public class LlmExtractionService {
     }
 
     /**
-     * {@code POST /v1/captures/{captureId}/llm-extraction}: the cascade from the first LLM step; its result takes the
-     * normal path (an applied capture updates its recipe, never moving a USER head; a stored decision is applied).
+     * {@code POST /v1/captures/{captureId}/llm-extraction}: a device tries a capture again whose AI reading failed
+     * ({@link #RETRYABLE}), at most {@link #MAX_RETRIES} times; the cascade starts from the first LLM step and its
+     * result takes the normal path (a stored decision is applied).
      */
     @Transactional
-    public void force(UUID captureId) {
+    public void force(UUID captureId, UUID userId, UUID deviceId) {
         processing.lockState(captureId);
         requireEnabled();
+        if (jobs.hasActive(captureId)) {
+            throw ApiException.conflict("extraction_in_progress", "this capture is already being processed");
+        }
+        var state = jdbc.sql("SELECT status, reason FROM capture_state WHERE capture_id = :id").param("id", captureId)
+                .query((rs, n) -> new String[] {rs.getString("status"), rs.getString("reason")}).single();
+        if (!CaptureStatus.NEEDS_ATTENTION.value().equals(state[0]) || !RETRYABLE.contains(state[1])) {
+            throw ApiException.conflict("not_retryable",
+                    "only a capture whose automatic extraction failed can be tried again");
+        }
+        int retries = jdbc.sql("SELECT count(*) FROM capture_retry WHERE capture_id = :id").param("id", captureId)
+                .query(Integer.class).single();
+        if (retries >= MAX_RETRIES) {
+            throw ApiException.conflict("retry_limit_reached",
+                    "this capture was tried again " + retries + " times already, at most " + MAX_RETRIES);
+        }
         Skipped problem = problem(captureId);
         if (problem != null) {
             throw ApiException.conflict(problem.error(), problem.message());
         }
         enqueueForced(captureId);
+        jdbc.sql("INSERT INTO capture_retry (id, capture_id, user_id, device_id) VALUES (:id, :capture, :user, :device)")
+                .param("id", Ids.newId()).param("capture", captureId).param("user", userId).param("device", deviceId)
+                .update();
     }
 
     public record Skipped(UUID captureId, String error, String message) {

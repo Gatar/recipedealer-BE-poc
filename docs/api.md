@@ -181,9 +181,11 @@ revoked device frees its name: the next login with it adds a new device (since 2
 same device names. Passwords have no rules
 except: not empty, at most 72 bytes in UTF-8 (a bcrypt limit).
 
-Rate limit for failed attempts (wrong password, wrong current password, wrong registration code):
-- 5 per user name within 15 minutes; failed registrations share one budget;
-- 50 in total within an hour.
+Rate limit for failed attempts (wrong password, wrong current password, wrong registration, invitation or login code;
+since 2026-12-08 without a global limit, so one client cannot lock everyone out):
+- 5 per user name within 15 minutes, from any address; 5 wrong codes of one kind (registration, invitation, login
+  code) per client address within 15 minutes;
+- 20 per client address within an hour, all kinds together (IPv6: per /64 network).
 
 While a limit is exhausted, the request answers 429 `too_many_requests`, even with the right password.
 
@@ -336,7 +338,7 @@ optional (omit it or send `null`), but required for the first user of a househol
 - **201** Session.
 - **400** `invalid_request`: also an address of the wrong shape.
 - **403** `invalid_invitation_code`: wrong, used, revoked or expired. Counts as a failed attempt (rate limit as for
-  logins, one budget for all codes).
+  logins, Accounts).
 - **409** `user_exists`, `user_limit_reached`, `email_exists`, `email_required` (the joiner becomes the owner).
 - **429** `too_many_requests`.
 
@@ -356,8 +358,8 @@ Read like an invitation code; it works once, for 48 hours, while the user and th
 
 - **201** Session.
 - **400** `invalid_request`.
-- **403** `invalid_login_code`: wrong, used, replaced or expired. Counts as a failed attempt (key shared by all login
-  codes).
+- **403** `invalid_login_code`: wrong, used, replaced or expired. Counts as a failed attempt (rate limit as for
+  logins, Accounts).
 - **429** `too_many_requests`.
 
 ### GET /v1/me
@@ -462,6 +464,12 @@ Revokes an invitation (owner). **204** · **403** `owner_required` · **404**.
 
 ## Captures
 
+**Originals** (2026-12-08). The files a capture brought (PDFs, photos, screenshots) are kept until 7 days after its
+decision (the capture is `done` and its last decision and state change are older), then removed; waiting and
+failed captures keep them. The capture JSON, the recipes and their thumbnails stay (a photo shown as a thumbnail is
+kept as a WebP copy first), but the capture cannot be read with AI again. The default household is left out. The
+server runs this nightly; until it is switched on (`ORIGINALS_CLEANUP=delete`) it only logs what would go.
+
 ### PUT /v1/captures/{captureId}
 
 Uploads a capture; `captureId` is generated on the phone and must equal `captureId` in the JSON. Idempotent.
@@ -475,9 +483,16 @@ Uploads a capture; `captureId` is generated on the phone and must equal `capture
 - **200** CaptureView: already stored; the stored capture wins and the new body (and header) is ignored.
 - **400** `invalid_capture`: schema errors, a missing or duplicate part, or a URL/body `captureId` mismatch.
   `details` lists every problem. The phone shows them and does not retry.
+- **400** `too_many_pages` (2026-12-08): more than 10 pages in the capture, PDF pages and photos / screenshots
+  together (one capture is one recipe); `details` says how many. A PDF the server cannot open counts as one page.
 - **400** `invalid_request`: `Translate-To` is not a language code.
 - **409** `capture_id_taken`: another household already stored a capture with this id.
-- **413** `payload_too_large`.
+- **413** `capture_too_large` (2026-12-08): the `capture` part is over 1 MiB (the largest real capture so far had
+  33 KB); `payload_too_large`: a file or the request is over the upload limits.
+- **429** `too_many_captures` (2026-12-08): the household sent as many captures within 24 hours as its plan allows
+  (`capturesPerDay`, 100); the phone retries later.
+
+The size, page and daily limits apply to new captures only: sending a stored capture again is always **200**.
 
 ### GET /v1/captures/{captureId}
 
@@ -541,8 +556,11 @@ Responses:
 
 ### POST /v1/captures/{captureId}/llm-extraction
 
-Runs the extraction cascade again, starting at the first LLM step (Claude Haiku). No body. The app reaches it from a
-recipe through `captureId` of its revisions, or from a stuck capture in the inbox.
+Tries a capture again whose automatic extraction failed (the app's "Try again" in the inbox): the extraction
+cascade from the first LLM step (Claude Haiku). No body. Since 2026-12-08 only for a capture in `needs_attention`
+with reason `PROCESSING_FAILED`, `LLM_UNAVAILABLE`, `LLM_REQUEST_REJECTED` or `LLM_BUDGET_EXCEEDED`, at most twice
+per capture (each accepted try counts); a re-read of any other capture is the admin's
+(`POST /v1/admin/llm-extractions`, no limit).
 
 The result takes the normal path: a capture that already updated a recipe updates it again (a new revision; it never
 moves a head the user wrote, it then stays a proposal); a stored decision is applied; otherwise the user decides. If
@@ -552,6 +570,8 @@ photos: the result keeps the page photo the phone found, else the photos of the 
 - **202** CaptureView, now `processing`.
 - **404** `not_found`.
 - **409** `extraction_in_progress`: the capture is being processed (a job is queued or running).
+- **409** `not_retryable`: the capture's reading did not fail (any other state or reason).
+- **409** `retry_limit_reached`: tried again twice already.
 - **409** `no_llm_input`: the capture has no attachment or text an LLM could read.
 - **409** `llm_budget_exceeded`: AI may not read it now: AI recipes of the plan used up, too many readings without a
   recipe in 24 hours, or the monthly cost fuse (Households, "Plans and limits"; `details` says which).
@@ -686,6 +706,9 @@ Success:
 Errors:
 
 - **400** `invalid_recipe`: schema errors in `details`.
+- **400** `recipe_too_large` (2026-12-08): a title over 200 characters, over 200 ingredients or 100 steps, or over
+  64 KiB of text (all string values, UTF-8); `details` says which. Only the first entry of `images` is kept (the only
+  one shown), further ones are dropped.
 - **400** `unknown_photo`: `images` names a `blob:<sha256>` that is not a photo uploaded with `POST /v1/blobs`.
 - **404**.
 - **409** `lock_required`: no `Lock-Id`.

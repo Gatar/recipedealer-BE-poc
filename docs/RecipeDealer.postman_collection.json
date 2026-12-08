@@ -864,7 +864,7 @@
                 "{{captureId}}"
               ]
             },
-            "description": "Multipart: part `capture` = capture JSON (capture-v1.json), one part per attachment named like `attachments[].name`. The pre-request script generates a new `captureId`. 201 stored, 200 already stored, 400 invalid_capture, 413 payload_too_large.",
+            "description": "Multipart: part `capture` = capture JSON (capture-v1.json), one part per attachment named like `attachments[].name`. The pre-request script generates a new `captureId`. 201 stored, 200 already stored, 400 invalid_capture / too_many_pages (over 10 PDF pages and photos), 413 capture_too_large (capture part over 1 MiB) / payload_too_large, 429 too_many_captures (household's captures per 24 h). Limits apply to new captures only.",
             "body": {
               "mode": "formdata",
               "formdata": [
@@ -1084,7 +1084,7 @@
                 "llm-extraction"
               ]
             },
-            "description": "202 CaptureView (processing); 404; 409 extraction_in_progress / no_llm_input; 503 llm_unavailable."
+            "description": "Try again a capture whose AI reading failed (needs_attention with PROCESSING_FAILED, LLM_UNAVAILABLE, LLM_REQUEST_REJECTED or LLM_BUDGET_EXCEEDED), at most twice. 202 CaptureView (processing); 404; 409 extraction_in_progress / not_retryable / retry_limit_reached / no_llm_input / llm_budget_exceeded / recipe_limit_reached; 503 llm_unavailable."
           }
         },
         {
@@ -1321,7 +1321,7 @@
                 "revisions"
               ]
             },
-            "description": "Needs `Lock-Id` (Edit lock → Acquire) and `If-Match` (Recipe saves headRevisionId). 201 new head; 200 unchanged; 409 lock_required / lock_expired / locked; 412 head_changed; 428.",
+            "description": "Needs `Lock-Id` (Edit lock → Acquire) and `If-Match` (Recipe saves headRevisionId). 201 new head (only images[0] kept); 200 unchanged; 409 lock_required / lock_expired / locked; 400 invalid_recipe / recipe_too_large (title > 200 chars, > 200 ingredients, > 100 steps, > 64 KiB text) / unknown_photo; 412 head_changed; 428.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"title\": \"Szarlotka\",\n  \"language\": \"pl\",\n  \"servings\": {\n    \"text\": \"12 porcji\",\n    \"count\": 12\n  },\n  \"times\": {},\n  \"ingredientGroups\": [\n    {\n      \"name\": null,\n      \"items\": [\n        \"1,5 kg jabłek\",\n        \"320 g mąki\"\n      ]\n    }\n  ],\n  \"stepGroups\": [\n    {\n      \"name\": null,\n      \"items\": [\n        \"Jabłka obrać.\",\n        \"Piec 50 minut w 180 °C.\"\n      ]\n    }\n  ],\n  \"notes\": [],\n  \"images\": []\n}",

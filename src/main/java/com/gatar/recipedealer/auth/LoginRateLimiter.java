@@ -16,18 +16,17 @@ import com.gatar.recipedealer.web.ApiException;
 import io.github.bucket4j.Bucket;
 
 /**
- * Limits failed password, registration-code, invitation-code and login-code attempts, without a global lock (stage 2
- * of docs/accounts-simplification.md: one attacker must not block everyone):
+ * Limits failed attempts with codes and secrets (e-mail codes, pairing codes, restore secrets), without a global lock
+ * (one attacker must not block everyone, docs/accounts-simplification.md §4):
  * <ul>
- * <li>5 per key within 15 minutes. A key naming one account ({@code user:<name>}) is counted across all addresses;
- * a shared key (registration, invitation, login code) is counted per client address, since its codes are random
- * and too many to guess;</li>
+ * <li>5 per key and client address within 15 minutes (keys: {@code email_code}, {@code pairing},
+ * {@code restore});</li>
  * <li>20 per client address within an hour, all keys together (IPv6: per /64).</li>
  * </ul>
- * While a limit is exhausted, attempts answer 429 without checking the password. The client address comes from
- * Caddy's {@code X-Forwarded-For} ({@code server.forward-headers-strategy}); no address (tests outside a request):
- * only the per-key limit applies; a loopback address (local calls, MockMvc tests) has no per-address budget. In
- * memory, reset on restart.
+ * While a limit is exhausted, attempts answer 429 without checking. The client address comes from Caddy's
+ * {@code X-Forwarded-For} ({@code server.forward-headers-strategy}); no address (tests outside a request): only the
+ * per-key limit applies; a loopback address (local calls, MockMvc tests) has no per-address budget. In memory, reset
+ * on restart.
  */
 @Component
 public class LoginRateLimiter {
@@ -88,11 +87,16 @@ public class LoginRateLimiter {
     }
 
     private static boolean limited(String address) {
-        return address != null && !address.equals("127.0.0.1") && !address.equals("0:0:0:0:0:0:0:0/64");
+        return address != null && !loopback(address);
+    }
+
+    /** Local calls and MockMvc tests: not limited per address. */
+    static boolean loopback(String address) {
+        return address.equals("127.0.0.1") || address.equals("0:0:0:0:0:0:0:0/64");
     }
 
     private static String scoped(String key, String address) {
-        return key.startsWith("user:") || address == null ? key : key + "@" + address;
+        return address == null ? key : key + "@" + address;
     }
 
     /** The client address of the current request; IPv6 cut to its /64 network. Null outside a request. */

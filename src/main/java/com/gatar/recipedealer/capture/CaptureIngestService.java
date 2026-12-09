@@ -129,7 +129,7 @@ public class CaptureIngestService {
 
         JsonNode source = json.get("source");
         var capture = new NewCapture(captureId, OffsetDateTime.parse(json.get("capturedAt").asString()),
-                device.householdId(), device.userId(), device.deviceId(), json.get("schemaVersion").asInt(), bodyBlob, body,
+                device.householdId(), device.personId(), device.deviceId(), json.get("schemaVersion").asInt(), bodyBlob, body,
                 source.get("type").asString(), textOrNull(source.get("url")), attachments, translateTo);
         Boolean created = tx.execute(status -> {
             if (captures.findStored(captureId).isEmpty()) {

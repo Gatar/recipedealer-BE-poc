@@ -1,5 +1,6 @@
 package com.gatar.recipedealer.web;
 
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 import org.springframework.http.HttpStatus;
@@ -53,9 +54,18 @@ public class ApiExceptionHandler {
                 "lockedBy", e.holder().lockedBy(), "expiresAt", e.holder().expiresAt()));
     }
 
+    /** {@link ApiError}, plus the exception's additional fields when it has some. */
     @ExceptionHandler(ApiException.class)
-    ResponseEntity<ApiError> api(ApiException e) {
-        return ResponseEntity.status(e.status()).body(ApiError.of(e.error(), e.getMessage()));
+    ResponseEntity<Object> api(ApiException e) {
+        ApiError error = ApiError.of(e.error(), e.getMessage());
+        if (e.extra().isEmpty()) {
+            return ResponseEntity.status(e.status()).body(error);
+        }
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("error", error.error());
+        body.put("details", error.details());
+        body.putAll(e.extra());
+        return ResponseEntity.status(e.status()).body(body);
     }
 
     @ExceptionHandler(NotFoundException.class)

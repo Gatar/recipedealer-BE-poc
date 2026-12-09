@@ -20,8 +20,9 @@ Shared rules (language, contract, deployment order, VPS, permission pitfalls): `
 - `llm.md`: extraction cascade, Claude requests and errors, auto-NEW, dish photo cut-out, photos kept in content,
   speech-to-text of reels (Mistral).
 - `tags-translation.md`: tag catalog, automatic tagging (prompt `t2`, effort comparison), translation (`r2`).
-- `accounts-households.md`: accounts, devices and tokens, households, plans and limits, AI ledger, invitations, roles,
-  e-mail, login codes, admin dashboard.
+- `accounts-households.md`: the accounts rebuild (persons, owner logins, Google / e-mail codes, tickets, sessions,
+  pairing codes, owner confirmation, identity changes, mail), devices, households, plans and limits, AI ledger,
+  admin dashboard.
 - `data-lifecycle.md`: backups, capture deletion, permanent deletion and purge, photo storage (WebP), uploads, web
   and PDF photos.
 

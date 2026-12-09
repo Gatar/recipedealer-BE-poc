@@ -10,7 +10,7 @@
 <header><a class="home" href="/">RecipeDealer</a></header>
 <main>
     <h1>Polityka prywatności</h1>
-    <p class="meta">Obowiązuje od 8 grudnia 2026 r.</p>
+    <p class="meta">Obowiązuje od 9 grudnia 2026 r.</p>
 
     <p>RecipeDealer to aplikacja na Androida z serwerem, która zbiera przepisy z udostępnionych stron, tekstów,
         zdjęć, plików PDF i Word oraz podyktowanych przepisów w jedną wspólną książkę przepisów domu (kilku osób i urządzeń). Ta polityka opisuje, jakie
@@ -22,21 +22,30 @@
         <a href="mailto:privacy@recipedealer.com">privacy@recipedealer.com</a>.</p>
 
     <h2>2. Jakie dane przetwarzamy</h2>
-    <h3>Konto</h3>
+    <h3>Logowanie właściciela domu</h3>
+    <p>Loguje się tylko właściciel domu: kontem Google albo adresem e-mail z jednorazowym kodem. Nie ma haseł.</p>
     <ul>
-        <li>nazwa użytkownika i rola w domu (właściciel albo domownik),</li>
-        <li>hasło – przechowywane wyłącznie jako skrót (bcrypt), nigdy w postaci jawnej,</li>
-        <li>adres e-mail – wymagany od właściciela domu, opcjonalny dla domowników; nie wysyłamy na niego reklam.</li>
+        <li>przy logowaniu Google: identyfikator konta Google, adres e-mail i informacja, czy Google go potwierdził
+            (z tokenu logowania Google; nie dostajemy dostępu do innych danych konta Google),</li>
+        <li>adres e-mail głównego logowania i opcjonalnie adres zapasowy; wysyłamy na nie tylko kody logowania
+            i powiadomienia o zmianach w domu (np. nowy adres, przekazanie domu, usunięcie domu), nigdy reklamy,</li>
+        <li>kody wysłane mailem (ważne 15 minut) i jednorazowe bilety logowania (15 minut) – tylko jako skróty,</li>
+        <li>poprzedni adres po jego zmianie – przez 7 dni, aby link „To nie ja” z maila mógł cofnąć zmianę.</li>
     </ul>
-    <h3>Dom</h3>
+    <h3>Dom i osoby</h3>
     <ul>
-        <li>nazwa domu, lista domowników i ich urządzeń, zaproszenia (ważne 48 godzin) i jednorazowe kody logowania,</li>
-        <li>limity domu i miesięczny koszt korzystania z modeli AI (do rozliczenia limitu).</li>
+        <li>nazwa domu, imiona osób w domu (domownicy nie podają adresu e-mail) i to, kto jest właścicielem,</li>
+        <li>kody dołączenia (ważne 48 godzin, jednorazowe, przechowywane jako skróty),</li>
+        <li>limity domu i miesięczny koszt korzystania z modeli AI (do rozliczenia limitu),</li>
+        <li><strong>ślad darmowego AI</strong>: skrót (HMAC z tajnym kluczem serwera, bez adresu) konta Google lub
+            adresu e-mail właściciela z liczbą wykorzystanych darmowych przepisów AI, aby usunięcie i ponowne
+            założenie domu nie dawało kolejnej puli.</li>
     </ul>
     <h3>Urządzenia</h3>
     <ul>
-        <li>nazwa urządzenia (domyślnie nazwa lub model telefonu, można ją zmienić),</li>
-        <li>token dostępu – na serwerze przechowywany tylko jako skrót – oraz data ostatniego użycia.</li>
+        <li>nazwa i model urządzenia (nazwę można zmienić),</li>
+        <li>token dostępu i sekret odtworzeniowy (do przeniesienia aplikacji na nowy telefon) – na serwerze
+            przechowywane tylko jako skróty – oraz data ostatniego użycia.</li>
     </ul>
     <h3>Treści, które dodajesz</h3>
     <ul>
@@ -73,16 +82,20 @@
 
     <h2>4. Po co i na jakiej podstawie</h2>
     <ul>
-        <li>Prowadzenie konta i domu, zapisywanie, odczytywanie, tagowanie i tłumaczenie przepisów oraz synchronizacja
+        <li>Logowanie, prowadzenie domu, zapisywanie, odczytywanie, tagowanie i tłumaczenie przepisów oraz synchronizacja
             między urządzeniami – to usługa, z której korzystasz (art. 6 ust. 1 lit. b RODO).</li>
-        <li>Bezpieczeństwo, ochrona przed nadużyciami, usuwanie błędów i kopie zapasowe – nasz prawnie uzasadniony
-            interes (art. 6 ust. 1 lit. f RODO).</li>
+        <li>Bezpieczeństwo, ochrona przed nadużyciami (w tym ślad darmowego AI i limity wysyłki kodów), usuwanie
+            błędów i kopie zapasowe – nasz prawnie uzasadniony interes (art. 6 ust. 1 lit. f RODO).</li>
     </ul>
 
     <h2>5. Komu przekazujemy dane</h2>
     <ul>
-        <li><strong>Domownicy</strong> – wszyscy członkowie Twojego domu widzą przepisy domu, jego członków i ich
-            urządzenia. Inne domy nie widzą Twoich danych.</li>
+        <li><strong>Domownicy</strong> – wszystkie osoby Twojego domu widzą przepisy domu, osoby i ich urządzenia
+            oraz adresy logowania właściciela. Inne domy nie widzą Twoich danych.</li>
+        <li><strong>Google</strong> (Google Ireland Limited) – przy logowaniu kontem Google aplikacja otrzymuje od
+            Google token logowania, który serwer sprawdza; Google wie wtedy, że logujesz się do RecipeDealer.</li>
+        <li><strong>Scaleway SAS</strong> (Francja) – wysyła maile z kodami logowania i powiadomieniami; otrzymuje
+            adres odbiorcy i treść maila.</li>
         <li><strong>Hetzner Online GmbH</strong> (Niemcy) – serwer i wszystkie dane znajdują się w centrum danych
             Hetzner w Falkenstein w Niemczech.</li>
         <li><strong>Anthropic</strong> (USA, model Claude) – treść udostępnionego materiału (adres strony, tekst,
@@ -105,7 +118,10 @@
 
     <h2>6. Jak długo przechowujemy dane</h2>
     <ul>
-        <li>Dane konta, domu i przepisy – do czasu, aż je usuniesz.</li>
+        <li>Dane domu, osób i przepisy – do czasu, aż je usuniesz.</li>
+        <li>Kody z maila, bilety logowania i wykorzystane kody dołączenia – usuwane po wygaśnięciu (kody dołączenia
+            i zapis zmian logowania właściciela po 30 dniach).</li>
+        <li><strong>Ślad darmowego AI</strong> – 24 miesiące od ostatniego użycia, także po usunięciu domu.</li>
         <li><strong>Usunięty przepis</strong> serwer usuwa na zawsze w ciągu kilku minut: treść, historię, zdjęcia i
             pliki, z których powstał. Zostaje tylko jego identyfikator i czas usunięcia, aby pozostałe urządzenia
             domu usunęły go u siebie.</li>
@@ -116,21 +132,21 @@
             znikają po kolejnych 7 dniach, czyli najpóźniej 14 dni po zapisaniu przepisu. Pliki udostępnień, które
             czekają na Twoją decyzję albo których nie udało się odczytać, zostają, dopóki ich nie zapiszesz lub nie
             usuniesz.</li>
-        <li><strong>Usunięte konto</strong>: nazwa, adres e-mail, hasło, urządzenia i kody logowania są usuwane od
-            razu. Przepisy, które dodałeś, zostają w domu jako wspólne, bez Twojej nazwy (opisane jako „usunięte
-            konto”).</li>
+        <li><strong>Osoba usunięta z domu</strong> („Usuń mnie z domu” albo usunięcie przez właściciela): imię,
+            urządzenia i kod dołączenia są usuwane od razu. Przepisy, które dodała, zostają w domu jako wspólne, bez
+            jej imienia (opisane jako „usunięte konto”).</li>
         <li><strong>Usunięty dom</strong>: w ciągu kilku minut serwer usuwa wszystkie jego dane – przepisy, zdjęcia,
-            pliki, tagi i konta domowników. Gdy z domu usunie się ostatni użytkownik, dom jest usuwany razem z nim.</li>
+            pliki, tagi, osoby i adresy logowania właściciela (zostaje tylko ślad darmowego AI).</li>
         <li>Kopie zapasowe bazy danych powstają co noc i są przechowywane przez 7 dni, potem nadpisywane; usunięte
             dane znikają więc z kopii najpóźniej po 7 dniach.</li>
         <li>Logi serwera mają ograniczony rozmiar i są automatycznie nadpisywane nowszymi wpisami.</li>
     </ul>
-    <p>Jak usunąć konto, dom lub przepis: <a href="/delete-account.html">Usuwanie konta i danych</a>.</p>
+    <p>Jak usunąć siebie z domu, dom lub przepis: <a href="/delete-account.html">Usuwanie konta i danych</a>.</p>
 
     <h2>7. Twoje prawa</h2>
     <p>Masz prawo dostępu do swoich danych, ich sprostowania, usunięcia, ograniczenia przetwarzania, przeniesienia
         oraz sprzeciwu wobec przetwarzania opartego na prawnie uzasadnionym interesie. Większość z nich zrealizujesz
-        sam w aplikacji (zmiana adresu e-mail i hasła, edycja i usuwanie przepisów, usunięcie konta lub domu);
+        sam w aplikacji (zmiana adresu logowania, edycja i usuwanie przepisów, usunięcie siebie z domu lub domu);
         w pozostałych sprawach napisz na <a href="mailto:privacy@recipedealer.com">privacy@recipedealer.com</a>.
         Odpowiadamy w ciągu 30 dni. Możesz też złożyć skargę do Prezesa Urzędu Ochrony Danych Osobowych
         (<a href="https://uodo.gov.pl">uodo.gov.pl</a>).</p>
@@ -138,8 +154,10 @@
     <h2>8. Bezpieczeństwo</h2>
     <ul>
         <li>Aplikacja łączy się z serwerem wyłącznie szyfrowanym połączeniem HTTPS.</li>
-        <li>Hasła i tokeny urządzeń są przechowywane na serwerze tylko jako skróty.</li>
+        <li>Tokeny urządzeń, sekrety odtworzeniowe, kody i bilety są przechowywane na serwerze tylko jako skróty.</li>
         <li>Każdy dom ma dostęp wyłącznie do własnych danych; odłączone urządzenie od razu traci dostęp.</li>
+        <li>Zmiana adresu logowania, przekazanie i usunięcie domu wymagają świeżego zalogowania właściciela; poprzedni
+            adres dostaje mail z linkiem „To nie ja”, który przez 7 dni cofa zmianę.</li>
     </ul>
 
     <h2>9. Dzieci</h2>

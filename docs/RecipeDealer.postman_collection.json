@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "RecipeDealer API v1",
-    "description": "Generated from docs/api.md. Secrets (deviceToken, adminPassword, password, registrationCode) are empty: set them as current values in an environment or in the collection's Variables tab, and do not export them. Requests save ids (token, recipeId, lockId, headRevisionId, ...) into collection variables for the next request.",
+    "description": "Generated from docs/api.md. Secrets (deviceToken, adminPassword, ticket, restoreSecret, googleIdToken, emailCode) are empty: set them as current values in an environment or in the collection's Variables tab, and do not export them. Requests save ids (token, recipeId, lockId, headRevisionId, ...) into collection variables for the next request.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -16,11 +16,33 @@
   },
   "item": [
     {
-      "name": "Accounts",
-      "description": "Registration and login need no token; both save the new token into `deviceToken`.",
+      "name": "Logins and sessions",
       "item": [
         {
-          "name": "Register",
+          "name": "Google nonce",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/auth/google/nonce",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "auth",
+                "google",
+                "nonce"
+              ]
+            },
+            "description": "Nonce for one Google sign-in (5 min). 200 {nonce}; 503 google_disabled.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Google sign-in",
           "request": {
             "method": "POST",
             "header": [
@@ -30,20 +52,158 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/v1/auth/register",
+              "raw": "{{baseUrl}}/v1/auth/google",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "v1",
                 "auth",
-                "register"
+                "google"
               ]
             },
-            "description": "Creates a user with the first device. 201 Session; 403 registration_disabled / invalid_registration_code; 409 user_exists / user_limit_reached; 429 too_many_requests.",
+            "description": "Google ID token (with the nonce) → Ticket. 403 invalid_google_token; 503 google_disabled.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"userName\": \"{{userName}}\",\n  \"password\": \"{{password}}\",\n  \"deviceName\": \"{{deviceName}}\",\n  \"registrationCode\": \"{{registrationCode}}\"\n}",
+              "raw": "{\n  \"idToken\": \"{{googleIdToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300 && pm.response.text()) {",
+                  "    const body = pm.response.json();",
+                  "    if (body.ticket !== undefined && body.ticket !== null) pm.collectionVariables.set('ticket', body.ticket);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "E-mail code: start",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/auth/email/start",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "auth",
+                "email",
+                "start"
+              ]
+            },
+            "description": "Mails a 6-digit code. 202; 422 email_domain_invalid; 429; 503 email_login_disabled.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"purpose\": \"login\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "E-mail code: verify",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/auth/email/verify",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "auth",
+                "email",
+                "verify"
+              ]
+            },
+            "description": "Code → Ticket. 403 invalid_code; 429.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"code\": \"{{emailCode}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300 && pm.response.text()) {",
+                  "    const body = pm.response.json();",
+                  "    if (body.ticket !== undefined && body.ticket !== null) pm.collectionVariables.set('ticket', body.ticket);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Session (log in or found)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/auth/sessions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "auth",
+                "sessions"
+              ]
+            },
+            "description": "Ticket → device. Household opened: personId (or personName for a new person). No household: founds one (personName required). 201 Session; 409 device_limit_reached (send replaceDeviceId), email_has_household, household_limit_reached.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ticket\": \"{{ticket}}\",\n  \"personName\": \"Ania\",\n  \"householdName\": \"Dom\",\n  \"deviceName\": \"{{deviceName}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -63,8 +223,9 @@
                   "if (pm.response.code < 300 && pm.response.text()) {",
                   "    const body = pm.response.json();",
                   "    if (body.token !== undefined && body.token !== null) pm.collectionVariables.set('deviceToken', body.token);",
-                  "    if (body.userId !== undefined && body.userId !== null) pm.collectionVariables.set('userId', body.userId);",
-                  "    if (body.deviceId !== undefined && body.deviceId !== null) pm.collectionVariables.set('deviceId', body.deviceId);",
+                  "    if (body.restoreSecret !== undefined && body.restoreSecret !== null) pm.collectionVariables.set('restoreSecret', body.restoreSecret);",
+                  "    if (body.me && body.me.personId !== undefined && body.me && body.me.personId !== null) pm.collectionVariables.set('personId', body.me && body.me.personId);",
+                  "    if (body.me && body.me.deviceId !== undefined && body.me && body.me.deviceId !== null) pm.collectionVariables.set('deviceId', body.me && body.me.deviceId);",
                   "}"
                 ]
               }
@@ -72,7 +233,7 @@
           ]
         },
         {
-          "name": "Login",
+          "name": "Pairing code preview",
           "request": {
             "method": "POST",
             "header": [
@@ -82,20 +243,57 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/v1/auth/login",
+              "raw": "{{baseUrl}}/v1/auth/pair/preview",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "v1",
                 "auth",
-                "login"
+                "pair",
+                "preview"
               ]
             },
-            "description": "New token for an existing user; the same device name replaces that device's token. 201 Session; 401 invalid_credentials; 429 too_many_requests.",
+            "description": "What a pairing code opens (persons, owner, device limit). 403 invalid_pairing_code.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"userName\": \"{{userName}}\",\n  \"password\": \"{{password}}\",\n  \"deviceName\": \"{{deviceName}}\"\n}",
+              "raw": "{\n  \"code\": \"{{pairingCode}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Pair",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/auth/pair",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "auth",
+                "pair"
+              ]
+            },
+            "description": "Joins with a pairing code as personId or a new personName (never the owner). 201 Session.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{pairingCode}}\",\n  \"personName\": \"Tablet\",\n  \"deviceName\": \"{{deviceName}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -115,8 +313,9 @@
                   "if (pm.response.code < 300 && pm.response.text()) {",
                   "    const body = pm.response.json();",
                   "    if (body.token !== undefined && body.token !== null) pm.collectionVariables.set('deviceToken', body.token);",
-                  "    if (body.userId !== undefined && body.userId !== null) pm.collectionVariables.set('userId', body.userId);",
-                  "    if (body.deviceId !== undefined && body.deviceId !== null) pm.collectionVariables.set('deviceId', body.deviceId);",
+                  "    if (body.restoreSecret !== undefined && body.restoreSecret !== null) pm.collectionVariables.set('restoreSecret', body.restoreSecret);",
+                  "    if (body.me && body.me.personId !== undefined && body.me && body.me.personId !== null) pm.collectionVariables.set('personId', body.me && body.me.personId);",
+                  "    if (body.me && body.me.deviceId !== undefined && body.me && body.me.deviceId !== null) pm.collectionVariables.set('deviceId', body.me && body.me.deviceId);",
                   "}"
                 ]
               }
@@ -124,9 +323,9 @@
           ]
         },
         {
-          "name": "Set or change password",
+          "name": "Rotate restore secret",
           "request": {
-            "method": "PUT",
+            "method": "POST",
             "header": [
               {
                 "key": "Content-Type",
@@ -134,25 +333,82 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/v1/me/password",
+              "raw": "{{baseUrl}}/v1/devices/rotate",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "v1",
-                "me",
-                "password"
+                "devices",
+                "rotate"
               ]
             },
-            "description": "currentPassword is required once the user has a password. 204; 403 invalid_credentials.",
+            "description": "Restore secret (Block Store) → a new device of the same person; the old one keeps working. 201 Session; 400; 403 invalid_restore_secret.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"password\": \"{{password}}\",\n  \"currentPassword\": \"\"\n}",
+              "raw": "{\n  \"restoreSecret\": \"{{restoreSecret}}\",\n  \"deviceName\": \"{{deviceName}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300 && pm.response.text()) {",
+                  "    const body = pm.response.json();",
+                  "    if (body.token !== undefined && body.token !== null) pm.collectionVariables.set('deviceToken', body.token);",
+                  "    if (body.restoreSecret !== undefined && body.restoreSecret !== null) pm.collectionVariables.set('restoreSecret', body.restoreSecret);",
+                  "    if (body.me && body.me.personId !== undefined && body.me && body.me.personId !== null) pm.collectionVariables.set('personId', body.me && body.me.personId);",
+                  "    if (body.me && body.me.deviceId !== undefined && body.me && body.me.deviceId !== null) pm.collectionVariables.set('deviceId', body.me && body.me.deviceId);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Revert identity change",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/auth/identity-change/revert",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "auth",
+                "identity-change",
+                "revert"
+              ]
+            },
+            "description": "\"To nie ja\" link token (7 days). 204; 403 invalid_link.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{revertToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
             }
           }
         }
@@ -160,235 +416,7 @@
     },
     {
       "name": "Households",
-      "description": "Every user belongs to one household; owners invite members and manage members and devices.",
       "item": [
-        {
-          "name": "Create household",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/v1/auth/households",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "v1",
-                "auth",
-                "households"
-              ]
-            },
-            "description": "A household with its owner and the owner's first device; email required. 201 Session; 409 user_exists / email_exists / household_limit_reached; 429 too_many_requests.",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"householdName\": \"Dom\",\n  \"userName\": \"{{userName}}\",\n  \"password\": \"{{password}}\",\n  \"deviceName\": \"{{deviceName}}\",\n  \"email\": \"owner@example.org\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "auth": {
-              "type": "noauth"
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "if (pm.response.code < 300 && pm.response.text()) {",
-                  "    const body = pm.response.json();",
-                  "    if (body.token !== undefined && body.token !== null) pm.collectionVariables.set('deviceToken', body.token);",
-                  "    if (body.userId !== undefined && body.userId !== null) pm.collectionVariables.set('userId', body.userId);",
-                  "    if (body.deviceId !== undefined && body.deviceId !== null) pm.collectionVariables.set('deviceId', body.deviceId);",
-                  "    if (body.householdId !== undefined && body.householdId !== null) pm.collectionVariables.set('householdId', body.householdId);",
-                  "    if (body.invitationId !== undefined && body.invitationId !== null) pm.collectionVariables.set('invitationId', body.invitationId);",
-                  "    if (body.code !== undefined && body.code !== null) pm.collectionVariables.set('invitationCode', body.code);",
-                  "}"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Join with invitation",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/v1/auth/join",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "v1",
-                "auth",
-                "join"
-              ]
-            },
-            "description": "Joins the household of a single-use code as a member; optional email (required for the first user of a household without an owner). 201 Session; 403 invalid_invitation_code; 409 user_exists / user_limit_reached / email_exists / email_required; 429 too_many_requests.",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"invitationCode\": \"{{invitationCode}}\",\n  \"userName\": \"{{userName}}\",\n  \"password\": \"{{password}}\",\n  \"deviceName\": \"{{deviceName}}\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "auth": {
-              "type": "noauth"
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "if (pm.response.code < 300 && pm.response.text()) {",
-                  "    const body = pm.response.json();",
-                  "    if (body.token !== undefined && body.token !== null) pm.collectionVariables.set('deviceToken', body.token);",
-                  "    if (body.userId !== undefined && body.userId !== null) pm.collectionVariables.set('userId', body.userId);",
-                  "    if (body.deviceId !== undefined && body.deviceId !== null) pm.collectionVariables.set('deviceId', body.deviceId);",
-                  "    if (body.householdId !== undefined && body.householdId !== null) pm.collectionVariables.set('householdId', body.householdId);",
-                  "    if (body.invitationId !== undefined && body.invitationId !== null) pm.collectionVariables.set('invitationId', body.invitationId);",
-                  "    if (body.code !== undefined && body.code !== null) pm.collectionVariables.set('invitationCode', body.code);",
-                  "}"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Log in with a login code",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/v1/auth/login-code",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "v1",
-                "auth",
-                "login-code"
-              ]
-            },
-            "description": "A new device for an existing account, with a single-use code an owner created. 201 Session; 403 invalid_login_code; 429 too_many_requests.",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"loginCode\": \"{{loginCode}}\",\n  \"deviceName\": \"{{deviceName}}\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "auth": {
-              "type": "noauth"
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "if (pm.response.code < 300 && pm.response.text()) {",
-                  "    const body = pm.response.json();",
-                  "    if (body.token) pm.collectionVariables.set('deviceToken', body.token);",
-                  "}"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Set my e-mail",
-          "request": {
-            "method": "PATCH",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/v1/me",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "v1",
-                "me"
-              ]
-            },
-            "description": "Sets the caller's e-mail address (null or \"\" removes it). 200 as Me; 400 invalid_request; 409 email_exists / email_required (an owner removing it).",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"email\": \"ania@example.org\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          }
-        },
-        {
-          "name": "Create login code",
-          "request": {
-            "method": "POST",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/v1/household/members/{{userId}}/login-code",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "v1",
-                "household",
-                "members",
-                "{{userId}}",
-                "login-code"
-              ]
-            },
-            "description": "A single-use login code for a user of the household (owner), 48 h; replaces the user's earlier code. 201 {code, userId, userName, expiresAt}; 403 owner_required; 404; 409 email_required."
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "if (pm.response.code < 300 && pm.response.text()) {",
-                  "    const body = pm.response.json();",
-                  "    if (body.code) pm.collectionVariables.set('loginCode', body.code);",
-                  "}"
-                ]
-              }
-            }
-          ]
-        },
         {
           "name": "Me",
           "request": {
@@ -404,44 +432,97 @@
                 "me"
               ]
             },
-            "description": "The token's user, device and household (role, recipe limit, counts)."
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "if (pm.response.code < 300 && pm.response.text()) {",
-                  "    const body = pm.response.json();",
-                  "    if (body.token !== undefined && body.token !== null) pm.collectionVariables.set('deviceToken', body.token);",
-                  "    if (body.userId !== undefined && body.userId !== null) pm.collectionVariables.set('userId', body.userId);",
-                  "    if (body.deviceId !== undefined && body.deviceId !== null) pm.collectionVariables.set('deviceId', body.deviceId);",
-                  "    if (body.householdId !== undefined && body.householdId !== null) pm.collectionVariables.set('householdId', body.householdId);",
-                  "    if (body.invitationId !== undefined && body.invitationId !== null) pm.collectionVariables.set('invitationId', body.invitationId);",
-                  "    if (body.code !== undefined && body.code !== null) pm.collectionVariables.set('invitationCode', body.code);",
-                  "}"
-                ]
-              }
-            }
-          ]
+            "description": "Person, device, owner flags, household (limits, usage)."
+          }
         },
         {
-          "name": "Delete my account",
+          "name": "Update my device",
           "request": {
-            "method": "DELETE",
-            "header": [],
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": {
-              "raw": "{{baseUrl}}/v1/me",
+              "raw": "{{baseUrl}}/v1/me/device",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "v1",
-                "me"
+                "me",
+                "device"
               ]
             },
-            "description": "204; 409 last_owner. The last user takes the household along (not the default household)."
+            "description": "Name and model of the calling device. 200 Me.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"deviceName\": \"{{deviceName}}\",\n  \"deviceModel\": \"Pixel 9 Pro\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Disconnect my device",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/me/device",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "me",
+                "device"
+              ]
+            },
+            "description": "Revokes the calling device. 204."
+          }
+        },
+        {
+          "name": "Remove me from the household",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/me/person",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "me",
+                "person"
+              ]
+            },
+            "description": "204; 409 owner_cannot_leave, last_person."
+          }
+        },
+        {
+          "name": "New restore secret",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/me/restore-secret",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "me",
+                "restore-secret"
+              ]
+            },
+            "description": "200 {restoreSecret}."
           },
           "event": [
             {
@@ -451,12 +532,7 @@
                 "exec": [
                   "if (pm.response.code < 300 && pm.response.text()) {",
                   "    const body = pm.response.json();",
-                  "    if (body.token !== undefined && body.token !== null) pm.collectionVariables.set('deviceToken', body.token);",
-                  "    if (body.userId !== undefined && body.userId !== null) pm.collectionVariables.set('userId', body.userId);",
-                  "    if (body.deviceId !== undefined && body.deviceId !== null) pm.collectionVariables.set('deviceId', body.deviceId);",
-                  "    if (body.householdId !== undefined && body.householdId !== null) pm.collectionVariables.set('householdId', body.householdId);",
-                  "    if (body.invitationId !== undefined && body.invitationId !== null) pm.collectionVariables.set('invitationId', body.invitationId);",
-                  "    if (body.code !== undefined && body.code !== null) pm.collectionVariables.set('invitationCode', body.code);",
+                  "    if (body.restoreSecret !== undefined && body.restoreSecret !== null) pm.collectionVariables.set('restoreSecret', body.restoreSecret);",
                   "}"
                 ]
               }
@@ -483,7 +559,7 @@
                 "household"
               ]
             },
-            "description": "Owner. 200 HouseholdView; 403 owner_required.",
+            "description": "Anyone. 200 HouseholdView.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"name\": \"Dom\"\n}",
@@ -493,26 +569,7 @@
                 }
               }
             }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "if (pm.response.code < 300 && pm.response.text()) {",
-                  "    const body = pm.response.json();",
-                  "    if (body.token !== undefined && body.token !== null) pm.collectionVariables.set('deviceToken', body.token);",
-                  "    if (body.userId !== undefined && body.userId !== null) pm.collectionVariables.set('userId', body.userId);",
-                  "    if (body.deviceId !== undefined && body.deviceId !== null) pm.collectionVariables.set('deviceId', body.deviceId);",
-                  "    if (body.householdId !== undefined && body.householdId !== null) pm.collectionVariables.set('householdId', body.householdId);",
-                  "    if (body.invitationId !== undefined && body.invitationId !== null) pm.collectionVariables.set('invitationId', body.invitationId);",
-                  "    if (body.code !== undefined && body.code !== null) pm.collectionVariables.set('invitationCode', body.code);",
-                  "}"
-                ]
-              }
-            }
-          ]
+          }
         },
         {
           "name": "Delete household",
@@ -529,68 +586,30 @@
                 "household"
               ]
             },
-            "description": "Owner; deletes the household with all its users. 204; 403 owner_required; 409 default_household."
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "if (pm.response.code < 300 && pm.response.text()) {",
-                  "    const body = pm.response.json();",
-                  "    if (body.token !== undefined && body.token !== null) pm.collectionVariables.set('deviceToken', body.token);",
-                  "    if (body.userId !== undefined && body.userId !== null) pm.collectionVariables.set('userId', body.userId);",
-                  "    if (body.deviceId !== undefined && body.deviceId !== null) pm.collectionVariables.set('deviceId', body.deviceId);",
-                  "    if (body.householdId !== undefined && body.householdId !== null) pm.collectionVariables.set('householdId', body.householdId);",
-                  "    if (body.invitationId !== undefined && body.invitationId !== null) pm.collectionVariables.set('invitationId', body.invitationId);",
-                  "    if (body.code !== undefined && body.code !== null) pm.collectionVariables.set('invitationCode', body.code);",
-                  "}"
-                ]
-              }
-            }
-          ]
+            "description": "Owner with a fresh confirmation. 204; 403 owner_confirmation_required; 409 default_household."
+          }
         },
         {
-          "name": "Members",
+          "name": "Persons",
           "request": {
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/v1/household/members",
+              "raw": "{{baseUrl}}/v1/household/persons",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "v1",
                 "household",
-                "members"
+                "persons"
               ]
             },
-            "description": "The household's users with their working devices."
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "if (pm.response.code < 300 && pm.response.text()) {",
-                  "    const body = pm.response.json();",
-                  "    if (body.token !== undefined && body.token !== null) pm.collectionVariables.set('deviceToken', body.token);",
-                  "    if (body.userId !== undefined && body.userId !== null) pm.collectionVariables.set('userId', body.userId);",
-                  "    if (body.deviceId !== undefined && body.deviceId !== null) pm.collectionVariables.set('deviceId', body.deviceId);",
-                  "    if (body.householdId !== undefined && body.householdId !== null) pm.collectionVariables.set('householdId', body.householdId);",
-                  "    if (body.invitationId !== undefined && body.invitationId !== null) pm.collectionVariables.set('invitationId', body.invitationId);",
-                  "    if (body.code !== undefined && body.code !== null) pm.collectionVariables.set('invitationCode', body.code);",
-                  "}"
-                ]
-              }
-            }
-          ]
+            "description": "Live persons with their working devices."
+          }
         },
         {
-          "name": "Change member role",
+          "name": "Rename person",
           "request": {
             "method": "PATCH",
             "header": [
@@ -600,86 +619,82 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/v1/household/members/{{userId}}",
+              "raw": "{{baseUrl}}/v1/household/persons/{{personId}}",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "v1",
                 "household",
-                "members",
-                "{{userId}}"
+                "persons",
+                "{{personId}}"
               ]
             },
-            "description": "Owner. 200 members; 403 owner_required; 404; 409 last_owner.",
+            "description": "Oneself freely, others with the owner confirmation.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"role\": \"owner\"\n}",
+              "raw": "{\n  \"name\": \"Ania\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
             }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "if (pm.response.code < 300 && pm.response.text()) {",
-                  "    const body = pm.response.json();",
-                  "    if (body.token !== undefined && body.token !== null) pm.collectionVariables.set('deviceToken', body.token);",
-                  "    if (body.userId !== undefined && body.userId !== null) pm.collectionVariables.set('userId', body.userId);",
-                  "    if (body.deviceId !== undefined && body.deviceId !== null) pm.collectionVariables.set('deviceId', body.deviceId);",
-                  "    if (body.householdId !== undefined && body.householdId !== null) pm.collectionVariables.set('householdId', body.householdId);",
-                  "    if (body.invitationId !== undefined && body.invitationId !== null) pm.collectionVariables.set('invitationId', body.invitationId);",
-                  "    if (body.code !== undefined && body.code !== null) pm.collectionVariables.set('invitationCode', body.code);",
-                  "}"
-                ]
-              }
-            }
-          ]
+          }
         },
         {
-          "name": "Remove member",
+          "name": "Remove person",
           "request": {
             "method": "DELETE",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/v1/household/members/{{userId}}",
+              "raw": "{{baseUrl}}/v1/household/persons/{{personId}}",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "v1",
                 "household",
-                "members",
-                "{{userId}}"
+                "persons",
+                "{{personId}}"
               ]
             },
-            "description": "Owner. 204; 400 (the caller itself); 403 owner_required; 404."
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "if (pm.response.code < 300 && pm.response.text()) {",
-                  "    const body = pm.response.json();",
-                  "    if (body.token !== undefined && body.token !== null) pm.collectionVariables.set('deviceToken', body.token);",
-                  "    if (body.userId !== undefined && body.userId !== null) pm.collectionVariables.set('userId', body.userId);",
-                  "    if (body.deviceId !== undefined && body.deviceId !== null) pm.collectionVariables.set('deviceId', body.deviceId);",
-                  "    if (body.householdId !== undefined && body.householdId !== null) pm.collectionVariables.set('householdId', body.householdId);",
-                  "    if (body.invitationId !== undefined && body.invitationId !== null) pm.collectionVariables.set('invitationId', body.invitationId);",
-                  "    if (body.code !== undefined && body.code !== null) pm.collectionVariables.set('invitationCode', body.code);",
-                  "}"
-                ]
+            "description": "Owner confirmation. 204; 409 owner_cannot_leave."
+          }
+        },
+        {
+          "name": "Rename device",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/household/devices/{{deviceId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "household",
+                "devices",
+                "{{deviceId}}"
+              ]
+            },
+            "description": "Own freely, others with the owner confirmation.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Tablet\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
               }
             }
-          ]
+          }
         },
         {
           "name": "Revoke device",
@@ -698,45 +713,26 @@
                 "{{deviceId}}"
               ]
             },
-            "description": "Owners any device of the household, members their own. 204; 403 owner_required; 404."
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "if (pm.response.code < 300 && pm.response.text()) {",
-                  "    const body = pm.response.json();",
-                  "    if (body.token !== undefined && body.token !== null) pm.collectionVariables.set('deviceToken', body.token);",
-                  "    if (body.userId !== undefined && body.userId !== null) pm.collectionVariables.set('userId', body.userId);",
-                  "    if (body.deviceId !== undefined && body.deviceId !== null) pm.collectionVariables.set('deviceId', body.deviceId);",
-                  "    if (body.householdId !== undefined && body.householdId !== null) pm.collectionVariables.set('householdId', body.householdId);",
-                  "    if (body.invitationId !== undefined && body.invitationId !== null) pm.collectionVariables.set('invitationId', body.invitationId);",
-                  "    if (body.code !== undefined && body.code !== null) pm.collectionVariables.set('invitationCode', body.code);",
-                  "}"
-                ]
-              }
-            }
-          ]
+            "description": "Own freely, others with the owner confirmation. 204."
+          }
         },
         {
-          "name": "Create invitation",
+          "name": "Pairing code",
           "request": {
             "method": "POST",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/v1/household/invitations",
+              "raw": "{{baseUrl}}/v1/household/pairing-codes",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "v1",
                 "household",
-                "invitations"
+                "pairing-codes"
               ]
             },
-            "description": "Owner. 201 with the code (shown only here), valid 48 h, single use; 403 owner_required."
+            "description": "201 {code, url, expiresAt}; 48 h, single use, one per person."
           },
           "event": [
             {
@@ -746,12 +742,7 @@
                 "exec": [
                   "if (pm.response.code < 300 && pm.response.text()) {",
                   "    const body = pm.response.json();",
-                  "    if (body.token !== undefined && body.token !== null) pm.collectionVariables.set('deviceToken', body.token);",
-                  "    if (body.userId !== undefined && body.userId !== null) pm.collectionVariables.set('userId', body.userId);",
-                  "    if (body.deviceId !== undefined && body.deviceId !== null) pm.collectionVariables.set('deviceId', body.deviceId);",
-                  "    if (body.householdId !== undefined && body.householdId !== null) pm.collectionVariables.set('householdId', body.householdId);",
-                  "    if (body.invitationId !== undefined && body.invitationId !== null) pm.collectionVariables.set('invitationId', body.invitationId);",
-                  "    if (body.code !== undefined && body.code !== null) pm.collectionVariables.set('invitationCode', body.code);",
+                  "    if (body.code !== undefined && body.code !== null) pm.collectionVariables.set('pairingCode', body.code);",
                   "}"
                 ]
               }
@@ -759,81 +750,249 @@
           ]
         },
         {
-          "name": "Invitations",
+          "name": "Owner confirmation",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/household/owner-confirmation",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "household",
+                "owner-confirmation"
+              ]
+            },
+            "description": "Ticket of one of the owner's logins. 200 {confirmedUntil}; 403 owner_identity_required.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ticket\": \"{{ticket}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Logins",
           "request": {
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/v1/household/invitations",
+              "raw": "{{baseUrl}}/v1/household/logins",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "v1",
                 "household",
-                "invitations"
+                "logins"
               ]
             },
-            "description": "Owner. Invitations that still work, without codes."
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "if (pm.response.code < 300 && pm.response.text()) {",
-                  "    const body = pm.response.json();",
-                  "    if (body.token !== undefined && body.token !== null) pm.collectionVariables.set('deviceToken', body.token);",
-                  "    if (body.userId !== undefined && body.userId !== null) pm.collectionVariables.set('userId', body.userId);",
-                  "    if (body.deviceId !== undefined && body.deviceId !== null) pm.collectionVariables.set('deviceId', body.deviceId);",
-                  "    if (body.householdId !== undefined && body.householdId !== null) pm.collectionVariables.set('householdId', body.householdId);",
-                  "    if (body.invitationId !== undefined && body.invitationId !== null) pm.collectionVariables.set('invitationId', body.invitationId);",
-                  "    if (body.code !== undefined && body.code !== null) pm.collectionVariables.set('invitationCode', body.code);",
-                  "}"
-                ]
-              }
-            }
-          ]
+            "description": "The owner's logins."
+          }
         },
         {
-          "name": "Revoke invitation",
+          "name": "Add login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/household/logins",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "household",
+                "logins"
+              ]
+            },
+            "description": "Owner, fresh confirmation. role primary | backup (backup: e-mail only).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ticket\": \"{{ticket}}\",\n  \"role\": \"backup\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Promote backup",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/household/logins/{{loginId}}/promote",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "household",
+                "logins",
+                "{{loginId}}",
+                "promote"
+              ]
+            },
+            "description": "Backup → primary. 409 already_primary."
+          }
+        },
+        {
+          "name": "Remove backup",
           "request": {
             "method": "DELETE",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/v1/household/invitations/{{invitationId}}",
+              "raw": "{{baseUrl}}/v1/household/logins/{{loginId}}",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "v1",
                 "household",
-                "invitations",
-                "{{invitationId}}"
+                "logins",
+                "{{loginId}}"
               ]
             },
-            "description": "Owner. 204; 403 owner_required; 404."
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "if (pm.response.code < 300 && pm.response.text()) {",
-                  "    const body = pm.response.json();",
-                  "    if (body.token !== undefined && body.token !== null) pm.collectionVariables.set('deviceToken', body.token);",
-                  "    if (body.userId !== undefined && body.userId !== null) pm.collectionVariables.set('userId', body.userId);",
-                  "    if (body.deviceId !== undefined && body.deviceId !== null) pm.collectionVariables.set('deviceId', body.deviceId);",
-                  "    if (body.householdId !== undefined && body.householdId !== null) pm.collectionVariables.set('householdId', body.householdId);",
-                  "    if (body.invitationId !== undefined && body.invitationId !== null) pm.collectionVariables.set('invitationId', body.invitationId);",
-                  "    if (body.code !== undefined && body.code !== null) pm.collectionVariables.set('invitationCode', body.code);",
-                  "}"
-                ]
+            "description": "204; 409 primary_login_required."
+          }
+        },
+        {
+          "name": "Propose handover",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/household/owner-transfer",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "household",
+                "owner-transfer"
+              ]
+            },
+            "description": "Owner, fresh confirmation; 24 h.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"personId\": \"{{personId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
               }
             }
-          ]
+          }
+        },
+        {
+          "name": "Withdraw handover",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/household/owner-transfer",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "household",
+                "owner-transfer"
+              ]
+            },
+            "description": "Owner. 204."
+          }
+        },
+        {
+          "name": "Accept handover",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/household/owner-transfer/accept",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "household",
+                "owner-transfer",
+                "accept"
+              ]
+            },
+            "description": "On the proposed person's device with its own login. 200 Me.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ticket\": \"{{ticket}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Claim owner",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/household/claim-owner",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "household",
+                "claim-owner"
+              ]
+            },
+            "description": "Migrated household without an owner; a former owner only. 200 Me.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ticket\": \"{{ticket}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
         }
       ]
     },
@@ -1848,10 +2007,10 @@
                 "enrollments"
               ]
             },
-            "description": "Creates the user when new; no password, beyond the user limit. Saves the token into `deviceToken`. Optional householdId (default household without it); 404 for an unknown one.",
+            "description": "A device for a new person (personName, householdId optional) or an existing one (personId), beyond the device limit. 201 {token, personId, deviceId}.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"userName\": \"{{userName}}\",\n  \"deviceName\": \"{{deviceName}}\",\n  \"householdId\": \"{{householdId}}\"\n}",
+              "raw": "{\n  \"personName\": \"Tablet\",\n  \"deviceName\": \"{{deviceName}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1868,7 +2027,7 @@
                   "if (pm.response.code < 300 && pm.response.text()) {",
                   "    const body = pm.response.json();",
                   "    if (body.token !== undefined && body.token !== null) pm.collectionVariables.set('deviceToken', body.token);",
-                  "    if (body.userId !== undefined && body.userId !== null) pm.collectionVariables.set('userId', body.userId);",
+                  "    if (body.personId !== undefined && body.personId !== null) pm.collectionVariables.set('personId', body.personId);",
                   "    if (body.deviceId !== undefined && body.deviceId !== null) pm.collectionVariables.set('deviceId', body.deviceId);",
                   "}"
                 ]
@@ -1892,7 +2051,7 @@
                 "households"
               ]
             },
-            "description": "All households with plan, effective limits (value, source plan | override), usage and counts of live users and captures."
+            "description": "All households with plan, effective limits (value, source plan | override), usage and counts of live persons, owner and its logins and captures."
           },
           "event": [
             {
@@ -1903,11 +2062,8 @@
                   "if (pm.response.code < 300 && pm.response.text()) {",
                   "    const body = pm.response.json();",
                   "    if (body.token !== undefined && body.token !== null) pm.collectionVariables.set('deviceToken', body.token);",
-                  "    if (body.userId !== undefined && body.userId !== null) pm.collectionVariables.set('userId', body.userId);",
                   "    if (body.deviceId !== undefined && body.deviceId !== null) pm.collectionVariables.set('deviceId', body.deviceId);",
                   "    if (body.householdId !== undefined && body.householdId !== null) pm.collectionVariables.set('householdId', body.householdId);",
-                  "    if (body.invitationId !== undefined && body.invitationId !== null) pm.collectionVariables.set('invitationId', body.invitationId);",
-                  "    if (body.code !== undefined && body.code !== null) pm.collectionVariables.set('invitationCode', body.code);",
                   "}"
                 ]
               }
@@ -1956,11 +2112,8 @@
                   "if (pm.response.code < 300 && pm.response.text()) {",
                   "    const body = pm.response.json();",
                   "    if (body.token !== undefined && body.token !== null) pm.collectionVariables.set('deviceToken', body.token);",
-                  "    if (body.userId !== undefined && body.userId !== null) pm.collectionVariables.set('userId', body.userId);",
                   "    if (body.deviceId !== undefined && body.deviceId !== null) pm.collectionVariables.set('deviceId', body.deviceId);",
                   "    if (body.householdId !== undefined && body.householdId !== null) pm.collectionVariables.set('householdId', body.householdId);",
-                  "    if (body.invitationId !== undefined && body.invitationId !== null) pm.collectionVariables.set('invitationId', body.invitationId);",
-                  "    if (body.code !== undefined && body.code !== null) pm.collectionVariables.set('invitationCode', body.code);",
                   "}"
                 ]
               }
@@ -1988,7 +2141,7 @@
                 "households"
               ]
             },
-            "description": "Without users, beyond the household limit, with the template for new households; optional limits = overrides on top of it ({value, until} or null). The first user who joins with an invitation becomes the owner. 201.",
+            "description": "Creates a household without persons and without an owner (owner actions 409 owner_missing), with the template for new households; devices come from admin enrollments. 201; 400.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"name\": \"Znajomi\",\n  \"limits\": {\n    \"recipes\": {\n      \"value\": 60,\n      \"until\": null\n    }\n  }\n}",
@@ -2008,8 +2161,6 @@
                   "if (pm.response.code < 300 && pm.response.text()) {",
                   "    const body = pm.response.json();",
                   "    if (body.householdId) pm.collectionVariables.set('householdId', body.householdId);",
-                  "    if (body.invitationId) pm.collectionVariables.set('invitationId', body.invitationId);",
-                  "    if (body.code) pm.collectionVariables.set('invitationCode', body.code);",
                   "}"
                 ]
               }
@@ -2033,7 +2184,7 @@
                 "{{householdId}}"
               ]
             },
-            "description": "With all its users. 204; 404; 409 default_household."
+            "description": "With all its persons. 204; 404; 409 default_household."
           },
           "event": [
             {
@@ -2044,8 +2195,6 @@
                   "if (pm.response.code < 300 && pm.response.text()) {",
                   "    const body = pm.response.json();",
                   "    if (body.householdId) pm.collectionVariables.set('householdId', body.householdId);",
-                  "    if (body.invitationId) pm.collectionVariables.set('invitationId', body.invitationId);",
-                  "    if (body.code) pm.collectionVariables.set('invitationCode', body.code);",
                   "}"
                 ]
               }
@@ -2156,7 +2305,7 @@
                 "limits"
               ]
             },
-            "description": "Plan, every limit (effective value, source, plan value, override), usage, AI recipes per user, entitlements, AI grants, change history. 200; 404."
+            "description": "Plan, every limit (effective value, source, plan value, override), usage, AI recipes per person (aiByPerson), entitlements, AI grants, change history. 200; 404."
           }
         },
         {
@@ -2327,118 +2476,6 @@
           }
         },
         {
-          "name": "Create invitation (admin)",
-          "request": {
-            "method": "POST",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/v1/admin/households/{{householdId}}/invitations",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "v1",
-                "admin",
-                "households",
-                "{{householdId}}",
-                "invitations"
-              ]
-            },
-            "description": "Single-use code, 48 h; shown only here. 201; 404."
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "if (pm.response.code < 300 && pm.response.text()) {",
-                  "    const body = pm.response.json();",
-                  "    if (body.householdId) pm.collectionVariables.set('householdId', body.householdId);",
-                  "    if (body.invitationId) pm.collectionVariables.set('invitationId', body.invitationId);",
-                  "    if (body.code) pm.collectionVariables.set('invitationCode', body.code);",
-                  "}"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Household invitations",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/v1/admin/households/{{householdId}}/invitations",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "v1",
-                "admin",
-                "households",
-                "{{householdId}}",
-                "invitations"
-              ]
-            },
-            "description": "Invitations that still work, without codes."
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "if (pm.response.code < 300 && pm.response.text()) {",
-                  "    const body = pm.response.json();",
-                  "    if (body.householdId) pm.collectionVariables.set('householdId', body.householdId);",
-                  "    if (body.invitationId) pm.collectionVariables.set('invitationId', body.invitationId);",
-                  "    if (body.code) pm.collectionVariables.set('invitationCode', body.code);",
-                  "}"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Revoke invitation (admin)",
-          "request": {
-            "method": "DELETE",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/v1/admin/households/{{householdId}}/invitations/{{invitationId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "v1",
-                "admin",
-                "households",
-                "{{householdId}}",
-                "invitations",
-                "{{invitationId}}"
-              ]
-            },
-            "description": "204; 404."
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "if (pm.response.code < 300 && pm.response.text()) {",
-                  "    const body = pm.response.json();",
-                  "    if (body.householdId) pm.collectionVariables.set('householdId', body.householdId);",
-                  "    if (body.invitationId) pm.collectionVariables.set('invitationId', body.invitationId);",
-                  "    if (body.code) pm.collectionVariables.set('invitationCode', body.code);",
-                  "}"
-                ]
-              }
-            }
-          ]
-        },
-        {
           "name": "Rename device",
           "request": {
             "method": "PATCH",
@@ -2460,7 +2497,7 @@
                 "{{deviceId}}"
               ]
             },
-            "description": "Unique per user (case ignored). 200; 400; 404; 409 device_exists.",
+            "description": "Renames a device (deviceName, 1–100 characters; names need not be unique). 200; 400; 404.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"deviceName\": \"Pixel 9\"\n}",
@@ -2480,8 +2517,6 @@
                   "if (pm.response.code < 300 && pm.response.text()) {",
                   "    const body = pm.response.json();",
                   "    if (body.householdId) pm.collectionVariables.set('householdId', body.householdId);",
-                  "    if (body.invitationId) pm.collectionVariables.set('invitationId', body.invitationId);",
-                  "    if (body.code) pm.collectionVariables.set('invitationCode', body.code);",
                   "}"
                 ]
               }
@@ -2533,19 +2568,19 @@
           }
         },
         {
-          "name": "Users",
+          "name": "Persons",
           "request": {
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/v1/admin/users?deleted=false",
+              "raw": "{{baseUrl}}/v1/admin/persons?deleted=false",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "v1",
                 "admin",
-                "users"
+                "persons"
               ],
               "query": [
                 {
@@ -2554,11 +2589,11 @@
                 }
               ]
             },
-            "description": "Optional householdId; deleted=true adds deleted users."
+            "description": "All households; deleted=true for removed ones."
           }
         },
         {
-          "name": "Change user",
+          "name": "Rename person",
           "request": {
             "method": "PATCH",
             "header": [
@@ -2568,21 +2603,140 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/v1/admin/users/{{userId}}",
+              "raw": "{{baseUrl}}/v1/admin/persons/{{personId}}",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "v1",
                 "admin",
-                "users",
-                "{{userId}}"
+                "persons",
+                "{{personId}}"
               ]
             },
-            "description": "Any of role, userName, password. 200; 400; 404; 409 user_exists.",
+            "description": "200 the person.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"role\": \"owner\",\n  \"userName\": \"{{userName}}\"\n}",
+              "raw": "{\n  \"name\": \"Ania\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Remove person",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/persons/{{personId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "persons",
+                "{{personId}}"
+              ]
+            },
+            "description": "204; 409 owner_cannot_leave."
+          }
+        },
+        {
+          "name": "Test ticket (stage)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/test-tickets",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "test-tickets"
+              ]
+            },
+            "description": "Only with AUTH_TEST_TICKETS: a Ticket for an @test.recipedealer.com address.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"postman@test.recipedealer.com\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code < 300 && pm.response.text()) {",
+                  "    const body = pm.response.json();",
+                  "    if (body.ticket !== undefined && body.ticket !== null) pm.collectionVariables.set('ticket', body.ticket);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login settings",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/login-settings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "login-settings"
+              ]
+            },
+            "description": "200 {emailLoginDisabled}."
+          }
+        },
+        {
+          "name": "E-mail login switch",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/login-settings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "login-settings"
+              ]
+            },
+            "description": "Emergency switch for e-mail codes.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"emailLoginDisabled\": false\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2718,26 +2872,6 @@
               ]
             },
             "description": "Revokes the token. Ask before using it."
-          }
-        },
-        {
-          "name": "Delete user",
-          "request": {
-            "method": "DELETE",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/v1/admin/users/{{userId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "v1",
-                "admin",
-                "users",
-                "{{userId}}"
-              ]
-            },
-            "description": "Soft delete of a real user. Ask before using it."
           }
         },
         {
@@ -2996,28 +3130,8 @@
       "type": "string"
     },
     {
-      "key": "userName",
-      "value": "",
-      "type": "string"
-    },
-    {
-      "key": "password",
-      "value": "",
-      "type": "string"
-    },
-    {
       "key": "deviceName",
       "value": "Postman",
-      "type": "string"
-    },
-    {
-      "key": "registrationCode",
-      "value": "",
-      "type": "string"
-    },
-    {
-      "key": "userId",
-      "value": "",
       "type": "string"
     },
     {
@@ -3076,27 +3190,57 @@
       "type": "string"
     },
     {
-      "key": "invitationId",
-      "value": "",
-      "type": "string"
-    },
-    {
-      "key": "invitationCode",
-      "value": "",
-      "type": "string"
-    },
-    {
-      "key": "loginCode",
-      "value": "",
-      "type": "string"
-    },
-    {
       "key": "entitlementId",
       "value": ""
     },
     {
       "key": "alarmId",
       "value": ""
+    },
+    {
+      "key": "personId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "ticket",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "email",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "emailCode",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "googleIdToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "pairingCode",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "restoreSecret",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "loginId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "revertToken",
+      "value": "",
+      "type": "string"
     }
   ]
 }

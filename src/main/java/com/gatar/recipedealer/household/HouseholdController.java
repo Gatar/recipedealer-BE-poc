@@ -15,75 +15,43 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.gatar.recipedealer.auth.AccountService.Session;
 import com.gatar.recipedealer.auth.DevicePrincipal;
+import com.gatar.recipedealer.auth.LoginIdentities;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
-/**
- * Households: creating one and joining one need no token ({@code /v1/auth/**}); everything else acts on the
- * caller's household.
- */
+/** The calling device, its person and household (device token). Rights: {@link HouseholdService}. */
 @RestController
 @EnableConfigurationProperties(HouseholdProperties.class)
 public class HouseholdController {
 
     private final HouseholdService households;
+    private final SessionService sessions;
 
-    public HouseholdController(HouseholdService households) {
+    public HouseholdController(HouseholdService households, SessionService sessions) {
         this.households = households;
+        this.sessions = sessions;
     }
 
-    /** {@code email}: required, the owner's. */
-    public record CreateRequest(@NotBlank @Size(max = 100) String householdName,
-                                @NotBlank @Size(max = 100) String userName, @NotEmpty String password,
-                                @NotBlank @Size(max = 100) String deviceName, String email) {
+    public record DeviceUpdate(@Size(max = 100) String deviceName, @Size(max = 100) String deviceModel) {
     }
 
-    /** {@code email}: optional, required when the new user becomes the owner of a household without one. */
-    public record JoinRequest(@NotBlank String invitationCode, @NotBlank @Size(max = 100) String userName,
-                              @NotEmpty String password, @NotBlank @Size(max = 100) String deviceName, String email) {
+    public record NameRequest(@NotBlank @Size(max = 100) String name) {
     }
 
-    /** {@code deviceName}: optional. */
-    public record CodeLoginRequest(@NotBlank String loginCode, @Size(max = 100) String deviceName) {
+    public record TicketRequest(@NotBlank String ticket) {
     }
 
-    /** Optional body of a new login code: the device it logs in as. */
-    public record LoginCodeRequest(UUID deviceId) {
+    public record LoginRequest(@NotBlank String ticket, @NotBlank String role) {
     }
 
-    /** {@code email}: null or blank removes it. */
-    public record MeUpdate(String email) {
+    public record TransferRequest(@NotNull UUID personId) {
     }
 
-    public record RenameRequest(@NotBlank @Size(max = 100) String name) {
-    }
-
-    public record RoleRequest(@NotBlank String role) {
-    }
-
-    @PostMapping("/v1/auth/households")
-    @ResponseStatus(HttpStatus.CREATED)
-    public Session create(@Valid @RequestBody CreateRequest request) {
-        return households.createHousehold(request.householdName(), request.userName(), request.password(),
-                request.deviceName(), request.email());
-    }
-
-    @PostMapping("/v1/auth/join")
-    @ResponseStatus(HttpStatus.CREATED)
-    public Session join(@Valid @RequestBody JoinRequest request) {
-        return households.join(request.invitationCode(), request.userName(), request.password(), request.deviceName(),
-                request.email());
-    }
-
-    @PostMapping("/v1/auth/login-code")
-    @ResponseStatus(HttpStatus.CREATED)
-    public Session loginWithCode(@Valid @RequestBody CodeLoginRequest request) {
-        return households.loginWithCode(request.loginCode(), request.deviceName());
+    public record RestoreSecret(String restoreSecret) {
     }
 
     @GetMapping("/v1/me")
@@ -91,19 +59,31 @@ public class HouseholdController {
         return households.me(caller);
     }
 
-    @PatchMapping("/v1/me")
-    public HouseholdService.MeView updateMe(@RequestBody MeUpdate request, @AuthenticationPrincipal DevicePrincipal caller) {
-        return households.updateMe(caller, request.email());
+    @PatchMapping("/v1/me/device")
+    public HouseholdService.MeView updateDevice(@Valid @RequestBody DeviceUpdate request,
+                                                @AuthenticationPrincipal DevicePrincipal caller) {
+        return households.updateDevice(caller, request.deviceName(), request.deviceModel());
     }
 
-    @DeleteMapping("/v1/me")
+    @DeleteMapping("/v1/me/device")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void deleteMe(@AuthenticationPrincipal DevicePrincipal caller) {
-        households.deleteMe(caller);
+    public void leaveDevice(@AuthenticationPrincipal DevicePrincipal caller) {
+        households.leaveDevice(caller);
+    }
+
+    @DeleteMapping("/v1/me/person")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void leave(@AuthenticationPrincipal DevicePrincipal caller) {
+        households.leave(caller);
+    }
+
+    @PostMapping("/v1/me/restore-secret")
+    public RestoreSecret restoreSecret(@AuthenticationPrincipal DevicePrincipal caller) {
+        return new RestoreSecret(sessions.newRestoreSecret(caller));
     }
 
     @PatchMapping("/v1/household")
-    public HouseholdService.HouseholdView rename(@Valid @RequestBody RenameRequest request,
+    public HouseholdService.HouseholdView rename(@Valid @RequestBody NameRequest request,
                                                  @AuthenticationPrincipal DevicePrincipal caller) {
         return households.rename(caller, request.name());
     }
@@ -114,29 +94,29 @@ public class HouseholdController {
         households.deleteHousehold(caller);
     }
 
-    @GetMapping("/v1/household/members")
-    public List<HouseholdService.MemberView> members(@AuthenticationPrincipal DevicePrincipal caller) {
-        return households.members(caller);
+    @GetMapping("/v1/household/persons")
+    public List<HouseholdService.PersonView> persons(@AuthenticationPrincipal DevicePrincipal caller) {
+        return households.persons(caller);
     }
 
-    @PatchMapping("/v1/household/members/{userId}")
-    public List<HouseholdService.MemberView> setRole(@PathVariable UUID userId, @Valid @RequestBody RoleRequest request,
-                                                     @AuthenticationPrincipal DevicePrincipal caller) {
-        return households.setRole(caller, userId, request.role());
-    }
-
-    @DeleteMapping("/v1/household/members/{userId}")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void removeMember(@PathVariable UUID userId, @AuthenticationPrincipal DevicePrincipal caller) {
-        households.removeMember(caller, userId);
-    }
-
-    @PostMapping("/v1/household/members/{userId}/login-code")
-    @ResponseStatus(HttpStatus.CREATED)
-    public HouseholdService.LoginCodeView createLoginCode(@PathVariable UUID userId,
-                                                          @RequestBody(required = false) LoginCodeRequest request,
+    @PatchMapping("/v1/household/persons/{personId}")
+    public List<HouseholdService.PersonView> renamePerson(@PathVariable UUID personId,
+                                                          @Valid @RequestBody NameRequest request,
                                                           @AuthenticationPrincipal DevicePrincipal caller) {
-        return households.createLoginCode(caller, userId, request == null ? null : request.deviceId());
+        return households.renamePerson(caller, personId, request.name());
+    }
+
+    @DeleteMapping("/v1/household/persons/{personId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void removePerson(@PathVariable UUID personId, @AuthenticationPrincipal DevicePrincipal caller) {
+        households.removePerson(caller, personId);
+    }
+
+    @PatchMapping("/v1/household/devices/{deviceId}")
+    public List<HouseholdService.PersonView> renameDevice(@PathVariable UUID deviceId,
+                                                          @Valid @RequestBody NameRequest request,
+                                                          @AuthenticationPrincipal DevicePrincipal caller) {
+        return households.renameDevice(caller, deviceId, request.name());
     }
 
     @DeleteMapping("/v1/household/devices/{deviceId}")
@@ -145,20 +125,62 @@ public class HouseholdController {
         households.revokeDevice(caller, deviceId);
     }
 
-    @PostMapping("/v1/household/invitations")
+    @PostMapping("/v1/household/pairing-codes")
     @ResponseStatus(HttpStatus.CREATED)
-    public HouseholdService.InvitationView invite(@AuthenticationPrincipal DevicePrincipal caller) {
-        return households.invite(caller);
+    public HouseholdService.PairingCodeView pairingCode(@AuthenticationPrincipal DevicePrincipal caller) {
+        return households.pairingCode(caller);
     }
 
-    @GetMapping("/v1/household/invitations")
-    public List<HouseholdService.InvitationView> invitations(@AuthenticationPrincipal DevicePrincipal caller) {
-        return households.invitations(caller);
+    @PostMapping("/v1/household/owner-confirmation")
+    public HouseholdService.ConfirmationView confirmOwner(@Valid @RequestBody TicketRequest request,
+                                                          @AuthenticationPrincipal DevicePrincipal caller) {
+        return households.confirmOwner(caller, request.ticket());
     }
 
-    @DeleteMapping("/v1/household/invitations/{invitationId}")
+    @GetMapping("/v1/household/logins")
+    public List<LoginIdentities.LoginView> logins(@AuthenticationPrincipal DevicePrincipal caller) {
+        return households.logins(caller);
+    }
+
+    @PostMapping("/v1/household/logins")
+    public List<LoginIdentities.LoginView> addLogin(@Valid @RequestBody LoginRequest request,
+                                                    @AuthenticationPrincipal DevicePrincipal caller) {
+        return households.addLogin(caller, request.ticket(), request.role());
+    }
+
+    @PostMapping("/v1/household/logins/{loginId}/promote")
+    public List<LoginIdentities.LoginView> promoteLogin(@PathVariable UUID loginId,
+                                                        @AuthenticationPrincipal DevicePrincipal caller) {
+        return households.promoteLogin(caller, loginId);
+    }
+
+    @DeleteMapping("/v1/household/logins/{loginId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void revokeInvitation(@PathVariable UUID invitationId, @AuthenticationPrincipal DevicePrincipal caller) {
-        households.revokeInvitation(caller, invitationId);
+    public void removeLogin(@PathVariable UUID loginId, @AuthenticationPrincipal DevicePrincipal caller) {
+        households.removeLogin(caller, loginId);
+    }
+
+    @PostMapping("/v1/household/owner-transfer")
+    public HouseholdService.HouseholdView proposeTransfer(@Valid @RequestBody TransferRequest request,
+                                                          @AuthenticationPrincipal DevicePrincipal caller) {
+        return households.proposeTransfer(caller, request.personId());
+    }
+
+    @DeleteMapping("/v1/household/owner-transfer")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void cancelTransfer(@AuthenticationPrincipal DevicePrincipal caller) {
+        households.cancelTransfer(caller);
+    }
+
+    @PostMapping("/v1/household/owner-transfer/accept")
+    public HouseholdService.MeView acceptTransfer(@Valid @RequestBody TicketRequest request,
+                                                  @AuthenticationPrincipal DevicePrincipal caller) {
+        return households.acceptTransfer(caller, request.ticket());
+    }
+
+    @PostMapping("/v1/household/claim-owner")
+    public HouseholdService.MeView claimOwner(@Valid @RequestBody TicketRequest request,
+                                              @AuthenticationPrincipal DevicePrincipal caller) {
+        return households.claimOwner(caller, request.ticket());
     }
 }

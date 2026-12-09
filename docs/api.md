@@ -15,10 +15,10 @@ same commit.
   - `/v1/admin/**`: HTTP Basic with the admin credentials (`RECIPEDEALER_ADMIN_USERNAME` / `_PASSWORD_HASH`).
     After 5 failed admin logins within an hour every admin call answers 429 `too_many_requests` until the limit
     refills (one attempt every 12 minutes).
-  - `/v1/auth/**` (registration, login): no authentication.
-  - Everything else: `Authorization: Bearer <device token>`. A token comes from registration, login or an admin
-    enrollment and does not expire. A missing, unknown or revoked token answers 401 `unauthorized`; the app then
-    asks the user to log in again.
+  - `/v1/auth/**` (logins, sessions, pairing) and `POST /v1/devices/rotate`: no authentication.
+  - Everything else: `Authorization: Bearer <device token>`. A token comes from a Session (Logins and sessions) or an
+    admin enrollment and does not expire. A missing or unknown token answers 401 `unauthorized`; a token of a revoked
+    device (also a replaced one), a removed person or a deleted household answers 401 `device_revoked`.
 - **JSON:** UTF-8, camelCase fields. Times are ISO-8601 UTC (`2026-10-26T16:30:00.123456Z`). IDs are UUIDs;
   server-generated ones are UUIDv7. Fields that have no value are `null`, except where marked *omitted when empty*.
 - **Errors:** `{"error": "<code>", "details": ["<message>", …]}`. The code is stable and meant for the client; the
@@ -27,19 +27,23 @@ same commit.
   | Status | `error` | When |
   |---|---|---|
   | 400 | `invalid_request` | Malformed JSON or multipart, invalid parameter or field |
-  | 401 | `unauthorized` | No valid device token / admin credentials |
+  | 401 | `unauthorized`, `device_revoked` | No valid device token / admin credentials; the device was removed |
   | 403 | *(endpoint-specific)* | Authenticated, but not allowed, see the endpoint |
   | 404 | `not_found` | The resource does not exist. A 404 **without** this body means the route is missing (older backend) |
   | 409 | *(endpoint-specific)* | Conflict, see the endpoint |
   | 410 | `recipe_gone`, `recipe_deleted`, `recipe_merged` | The recipe was deleted or merged |
   | 413 | `payload_too_large` | Over 25 MiB per file or 50 MiB per request |
+  | 422 | `email_domain_invalid` | The address's domain does not accept mail |
   | 429 | `too_many_requests` | Admin or login rate limit |
+  | 503 | *(endpoint-specific)* | A feature switched off on the server (Google, e-mail codes, transcription) |
 
-- **Households:** every user belongs to one household, and a device token acts for its user's household. Captures,
-  recipes, tags, uploaded photos and blobs belong to one household: lists, search and the sync feed show only the
-  caller's household, and an id of another household answers **404** `not_found` like an unknown id (a capture id
-  already used by another household: 409 `capture_id_taken`). User names stay unique across households. Users who
-  register with the registration code or are enrolled by the admin belong to the default household.
+  Errors may carry more fields next to `error` and `details` (e.g. `replaceCandidate` of `device_limit_reached`).
+
+- **Households:** every person belongs to one household, and a device token acts for its person's household.
+  Captures, recipes, tags, uploaded photos and blobs belong to one household: lists, search and the sync feed show only
+  the caller's household, and an id of another household answers **404** `not_found` like an unknown id (a capture id
+  already used by another household: 409 `capture_id_taken`). Persons the admin enrolls without `householdId` belong
+  to the default household.
 - **ETags:** a recipe's `ETag` is its head revision id, a blob's is its SHA-256. Caddy's gzip turns the header into
   a weak `W/"…"` tag; the server accepts both forms, and the app builds `If-Match` from `headRevisionId` rather than
   from the header.
@@ -172,106 +176,208 @@ Categories and tags are in the user's order.
 `schemaVersion` is the last applied Flyway migration. `label` is `null` without a label; `manifest` is *omitted*
 for a ZIP whose manifest cannot be read.
 
-## Accounts
+## Logins and sessions
 
-A user has a unique name (case is ignored) and a password. A working device is identified by its user and its name
-(case is ignored): registering or logging in on a new device name adds a device; logging in again with the name of a
-working device keeps the device (and its history) and replaces its token, so the previous token stops working. A
-revoked device frees its name: the next login with it adds a new device (since 2026-11-26). Other users may use the
-same device names. Passwords have no rules
-except: not empty, at most 72 bytes in UTF-8 (a bcrypt limit).
+Rebuilt 2026-12 (stage 4 of `docs/accounts-simplification.md`, no compatibility with app 1.x): one login per
+household, held by its **owner**; the other people of a household are **persons** (names without logins); devices join
+with a **pairing code** from any device of the household. Every login ends in a **ticket**; a ticket, a pairing code or
+a restore secret gives a device a **Session**.
 
-Rate limit for failed attempts (wrong password, wrong current password, wrong registration, invitation or login code;
-since 2026-12-08 without a global limit, so one client cannot lock everyone out):
-- 5 per user name within 15 minutes, from any address; 5 wrong codes of one kind (registration, invitation, login
-  code) per client address within 15 minutes;
-- 20 per client address within an hour, all kinds together (IPv6: per /64 network).
+**Logins.** Google (an ID token with a server nonce) or an e-mail address with a 6-digit code. Rules for addresses
+(§1 there): an address belongs to at most one household; gmail.com / googlemail.com addresses are compared without
+dots and `+suffix`; a code sent to the address of a Google account opens its household only for Gmail and Google
+Workspace accounts (the provider confirms those addresses). A household's owner has one primary login (Google or an
+address) and optionally one backup address.
 
-While a limit is exhausted, the request answers 429 `too_many_requests`, even with the right password.
-
-**Session** (registration and login):
+**Ticket** (`POST /v1/auth/google`, `POST /v1/auth/email/verify`, `POST /v1/admin/test-tickets`):
 
 ```json
-{"token": "rd_…", "userId": "…", "deviceId": "…", "userName": "Ania", "householdId": "…"}
+{"ticket": "rt_…", "email": "ania@example.org", "expiresAt": "…",
+ "household": {"householdId": "…", "name": "Dom", "ownerPersonId": "…",
+               "persons": [{"personId": "…", "name": "Ania"}],
+               "devices": {"limit": 10, "count": 3, "replaceCandidate": null}},
+ "addressTaken": false}
 ```
 
-The token is shown only in this response; the server keeps only its hash. `userName` is spelled as stored.
-`householdId` is the user's household (added 2026-11-25; older backends omit it).
+Single use, 15 minutes. `household`: the household this login opens (`null`: none, `POST /v1/auth/sessions` founds
+one); `addressTaken`: no household opens, but the address belongs to one (a Google account's address outside Gmail and
+Workspace), so it founds none (409 `email_has_household`). `devices`: see the device limit below.
 
-### POST /v1/auth/register
-
-Creates a member of the default household with the first device. No token needed. New households register with
-`POST /v1/auth/households`, members of other households join with `POST /v1/auth/join`.
+**Session** (`POST /v1/auth/sessions`, `POST /v1/auth/pair`, `POST /v1/devices/rotate`):
 
 ```json
-{"userName": "Ania", "password": "…", "deviceName": "Pixel 9", "registrationCode": "…"}
+{"token": "rd_…", "restoreSecret": "rs_…", "me": Me}
 ```
 
-- `userName`, `deviceName`: 1–100 characters.
-- `registrationCode`: the default household's code, `REGISTRATION_CODE` in the server's `.env`.
-- At most 10 users per household (`MAX_USERS`), counting users enrolled by the admin, who is not limited.
+`token`: the device token (does not expire, shown only here). `restoreSecret`: for Block Store, good for one
+`POST /v1/devices/rotate`; shown only here (`POST /v1/me/restore-secret` makes a new one). `me` as `GET /v1/me`.
 
-Responses:
+**Device limit.** A household has at most `devices` working devices (plan limit, 10). A new session in a full
+household answers 409 `device_limit_reached` with the field `replaceCandidate` (`{deviceId, deviceName, personId,
+personName, lastUsedAt}`: the least recently used device); the same request with `replaceDeviceId` = that device
+revokes it and goes on. Joins run under a household lock: parallel requests never exceed the limit.
 
-- **201** Session.
-- **400** `invalid_request`: missing field, empty or too long password.
-- **403** `registration_disabled`: the server has no registration code.
-- **403** `invalid_registration_code`.
-- **409** `user_exists`: also for a user enrolled by the admin; that user sets a password with `PUT /v1/me/password`.
-- **409** `user_limit_reached`.
+**Rate limits.** Wrong pairing codes, restore secrets and e-mail codes count as failed attempts: 5 per kind and client
+address within 15 minutes, 20 per client address within an hour (IPv6: per /64); then 429 `too_many_requests`. E-mails
+with a code: 5 per address within an hour and 10 within 24 hours, 10 per client address and 30 per network (IPv4 /24,
+IPv6 /48) within an hour; 15 wrong codes per address within 24 hours void all its codes. At most 2 codes of an address
+are valid at once (a new one voids the oldest); a code is valid 15 minutes and for 5 wrong attempts.
+
+**Stage test path.** With `AUTH_TEST_TICKETS` (stage only) `POST /v1/admin/test-tickets` gives tickets for addresses
+`@test.recipedealer.com` without a mail; those addresses skip the MX check and never get mail (logged only).
+
+### POST /v1/auth/google/nonce
+
+**200** `{"nonce": "…"}`: signed by the server, valid 5 minutes, for one Google sign-in (the app passes it to
+Credential Manager). **503** `google_disabled`: no Google client id on the server.
+
+### POST /v1/auth/google
+
+Body `{"idToken": "…"}` (Google ID token for the server's web client id, with the nonce above).
+
+- **200** Ticket.
+- **403** `invalid_google_token`: the token does not verify, the address is not verified by Google, or the nonce is
+  missing, expired, forged or used.
+- **503** `google_disabled`: no Google client id on the server.
+
+### POST /v1/auth/email/start
+
+Mails a login code. Body `{"email": "ania@example.org", "purpose": "login | owner_confirmation | new_address"}`
+(`purpose` optional, default `login`; only the mail's text differs).
+
+- **202** for every address whose domain accepts mail (whether it has a household or not).
+- **400** `invalid_request`: not an address, or another purpose.
+- **422** `email_domain_invalid`: the domain has no MX record.
+- **429** `too_many_requests`.
+- **503** `email_login_disabled`: the admin's emergency switch (`PATCH /v1/admin/login-settings`); Google and pairing
+  codes keep working.
+
+### POST /v1/auth/email/verify
+
+Body `{"email": "ania@example.org", "code": "123456"}`.
+
+- **200** Ticket. The other codes of the address stop working.
+- **403** `invalid_code`: wrong, used, replaced or expired. Counts as a failed attempt.
 - **429** `too_many_requests`.
 
-### POST /v1/auth/login
+### POST /v1/auth/sessions
 
-A new device token for an existing user, e.g. after reinstalling the app or on a new device. With the name of a
-working device of the user, it replaces that device's token; tokens of the user's other devices stay valid. No token
-needed.
+A device for a login. Body `{"ticket": "rt_…", "personId": "…", "personName": "Ania", "householdName": "Dom",
+"deviceName": "Pixel 9", "deviceModel": "Pixel 9 Pro", "replaceDeviceId": "…"}`:
+- the ticket opens a household: exactly one of `personId` (a person of that household, the owner included) and
+  `personName` (a new person, 1–50 characters); the owner's new device is confirmed for 15 minutes (below);
+- no household: a new one is founded (`householdName` optional, default `"Dom"`; `personName` required), the caller
+  is its owner and the login its primary login. At most 20 households on the server and 10 new ones per hour.
+  Free AI recipes the login already used in an earlier household count against the new one (`usage.aiCarried`).
 
-```json
-{"userName": "Ania", "password": "…", "deviceName": "Pixel 9"}
-```
+`deviceName` 1–100 characters, `deviceModel` optional (at most 100).
 
 - **201** Session.
-- **400** `invalid_request`: missing field.
-- **401** `invalid_credentials`: same answer for a wrong password, an unknown or deleted user and a user without a
-  password.
+- **400** `invalid_request`: both or none of `personId` / `personName`, bad names.
+- **403** `invalid_ticket`.
+- **404** `not_found`: `personId` is not a person of the household.
+- **409** `email_has_household` (`addressTaken`), `household_limit_reached`, `household_deleted`,
+  `device_limit_reached`.
+- **429** `too_many_requests`: too many new households.
+
+### POST /v1/auth/pair/preview
+
+What a pairing code opens, without using it. Body `{"code": "ABCDE-FGHJK"}` (case, spaces and dashes ignored).
+
+- **200** `{"household": {householdId, name, ownerPersonId, persons, devices}, "code": "ABCDEFGHJK"}` (as in the
+  Ticket): the app shows "Kim jesteś?" with the owner greyed out and, in a full household, the device to replace.
+- **403** `invalid_pairing_code`: wrong, used, replaced or expired. Counts as a failed attempt.
 - **429** `too_many_requests`.
 
-### PUT /v1/me/password
+### POST /v1/auth/pair
 
-Sets or changes the password of the token's user. This is how a user enrolled by the admin gets a password.
+Joins with a pairing code. Body `{"code": "ABCDE-FGHJK", "personId": "…", "personName": "Ania", "deviceName":
+"Pixel 9", "deviceModel": "…", "replaceDeviceId": "…"}`; exactly one of `personId` / `personName`. The code is used up.
 
-```json
-{"password": "new", "currentPassword": "old"}
-```
+- **201** Session.
+- **400** `invalid_request` · **404** `not_found` (person).
+- **403** `invalid_pairing_code`; `owner_identity_required`: `personId` is the owner (the owner logs in with its
+  login instead).
+- **409** `device_limit_reached`, `household_deleted`.
+- **429** `too_many_requests`.
 
-`currentPassword` is required once the user has a password.
+### POST /v1/devices/rotate
+
+Exchanges a restore secret (Block Store, a new phone) for a new device. Body `{"restoreSecret": "rs_…", "personId":
+"…", "deviceName": "…", "deviceModel": "…", "replaceDeviceId": "…"}`; all but the secret optional. The new device
+belongs to the old device's person, or to `personId` (another person of the household; the owner only when the old
+device was the owner's). Name and model default to the old device's. The secret is used up; **the old device keeps
+working** (its `GET /v1/me` then says `restoreSecretValid: false`).
+
+- **201** Session with a new `restoreSecret`.
+- **400** `invalid_request`: bad names.
+- **403** `invalid_restore_secret`: wrong or used, or its device, person or household is gone. Counts as a failed
+  attempt. `owner_identity_required`: `personId` is the owner.
+- **404** `not_found` (person) · **409** `device_limit_reached`.
+- **429** `too_many_requests`.
+
+### POST /v1/auth/identity-change/revert
+
+The "To nie ja" link of an identity-change mail (`https://recipedealer.com/revert#<token>`). Body `{"token": "…"}`.
+Within 7 days of the change: the owner and its logins as they were before it (also undoing later changes), open
+handovers cancelled, every owner confirmation in the household dropped.
 
 - **204**.
-- **400** `invalid_request`.
-- **401** `unauthorized`: no valid token.
-- **403** `invalid_credentials`: wrong or missing `currentPassword`.
-- **429** `too_many_requests`.
+- **403** `invalid_link`: wrong, used or older than 7 days.
 
 ## Households
 
-Every user belongs to one household. Anyone creates a household and becomes its **owner**; owners invite
-**members** with single-use codes and manage members and devices. At most 20 households (`MAX_HOUSEHOLDS`, the
-default household included) and at most 10 new ones per hour on the server; at most 10 users per household
-(`MAX_USERS`). Recipes and AI use are limited per plan ("Plans and limits" below). Deleting is permanent: a deleted account loses its name, e-mail,
-password and devices at once (its recipes stay in the household without an author name; the name and e-mail are free
-again); a deleted household is purged with all its data (recipes, captures, photos, tags, accounts) a few minutes
-later. Nothing can be restored.
+A household has persons (names; two "Ania" are fine), their devices and at most one owner. Recipes, captures, tags and
+photos belong to the household; recipes a person made stay when it leaves. At most 20 households on the server
+(`MAX_HOUSEHOLDS`, the default household included). Deleting a household is permanent (purged a few minutes later
+with all its data). Migrated households (accounts before the rebuild) have no owner until a person who was an owner
+before claims it (`POST /v1/household/claim-owner`); owner actions answer 409 `owner_missing` until then.
 
-Errors of this section: **403** `owner_required` (the caller is a member, the action needs an owner), **409**
-`last_owner` (the household would be left without an owner while it has other members).
+**Rights.** Everyone: rename the household, rename oneself and one's devices, create a pairing code, leave. The
+owner: rename and remove other persons and their devices, its logins, hand the household over, delete it.
 
-**E-mail addresses.** Every owner has one, a member may (for a password reset later, by user name or address). Only
-the shape is checked (`name@domain.tld`, at most 254 characters, no verification); surrounding spaces are dropped;
-unique across all live users, case ignored (409 `email_exists`). Owners from before e-mail addresses may have none:
-their owner actions (rename, roles, removing members, invitations, login codes) answer 409 `email_required` until
-they set one with `PATCH /v1/me`; everything else keeps working. Only a user with an address becomes an owner (409
-`member_email_required`).
+**Owner confirmation.** Owner actions need the owner's login on the calling device: `POST
+/v1/household/owner-confirmation` with a ticket of one of the owner's logins (the app asks for Google or a code and
+repeats the action). Without it **403** `owner_confirmation_required`; with a login that is not the owner's **403**
+`owner_identity_required`.
+- On the owner's own device a confirmation holds 15 minutes, for any number of actions; a session of the owner gets
+  one at once.
+- On another person's device it holds for one action.
+- Actions that change identities (logins, handover, deleting the household) always use it up, so each needs a fresh
+  login, and mail the owner's addresses: the previous ones get the "To nie ja" link (above) where a code reaches
+  them.
+
+**Me** (`GET /v1/me`, `me` of a Session):
+
+```json
+{"personId": "…", "personName": "Ania", "deviceId": "…", "deviceName": "Pixel 9", "deviceModel": "Pixel 9 Pro",
+ "owner": false, "ownerConfirmedUntil": null, "restoreSecretValid": true, "canClaimOwner": false,
+ "household": HouseholdView, "environmentSwitch": false}
+```
+
+`owner`: this device's person owns the household; `ownerConfirmedUntil`: the owner confirmation on this device (null:
+none); `restoreSecretValid`: false when the device has no restore secret (migrated, or it was used on another phone):
+the app fetches one with `POST /v1/me/restore-secret`; `canClaimOwner`: the household has no owner and this person
+was an owner before the rebuild; `environmentSwitch`: persons of the default household (the app's production / stage
+switch).
+
+**HouseholdView:**
+
+```json
+{"householdId": "…", "name": "Dom", "createdAt": "…", "ownerPersonId": "…", "ownerName": "Bartek",
+ "ownerLogins": [{"loginId": "…", "kind": "google | email", "role": "primary | backup", "email": "…", "verifiedAt": "…"}],
+ "ownerTransfer": {"fromPersonId": "…", "toPersonId": "…", "toName": "Ania", "expiresAt": "…"},
+ "plan": "free", "premiumUntil": null, "premiumPaidBy": null,
+ "limits": {"recipes": 25, "aiTotal": 10, "aiMonthly": null, "aiMissesPerDay": 10, "devices": 10},
+ "usage": {"recipes": 12, "aiTotal": 4, "aiCarried": 0, "aiThisMonth": 2, "aiCredits": 0, "aiMissesToday": 1,
+           "devices": 3, "aiByPerson": [{"personId": "…", "name": "Ania", "aiThisMonth": 2, "aiTotal": 4}]}}
+```
+
+`ownerLogins`: full addresses, visible to every person. `ownerTransfer`: an open handover (null: none).
+`premiumPaidBy`: always `null` until Google Play billing. Limits are effective values, `null` = no limit.
+`usage.aiTotal` and `aiThisMonth` count AI recipes, readings in progress included; `aiCarried`: free AI recipes the
+owner's login used in earlier households, counted against `limits.aiTotal`; `aiCredits`: extra AI recipes left;
+`aiMissesToday`: within the last 24 hours; `devices`: working devices.
 
 **Plans and limits** (2026-12-08). A household is on plan `free`, or `premium` while an entitlement covers now (from
 the admin today, Google Play later). Each plan has limits the admin changes without a deployment (`GET /v1/admin/plans`);
@@ -281,13 +387,14 @@ limit". Limits (keys as in the admin API):
 - `recipes`: live recipes. A NEW request at the limit answers 409 `recipe_limit_reached`; a stored or automatic NEW
   waits (`RECIPE_LIMIT_REACHED`). AI does not read a capture while live recipes plus AI readings in progress reach
   the limit. Lowering it removes nothing.
-- `aiTotal` (free: 10 in the household's whole life) and `aiMonthly` (premium: 50 per calendar month, Polish time):
-  AI recipes, i.e. captures AI read into a recipe. A capture counts once, whatever number of steps or re-reads it
-  takes; a reading that finds no recipe or fails does not count. AI is reserved for a capture before its first AI
-  step, under a household lock, so parallel captures cannot overshoot the limit. Extra AI recipes from the admin
-  (credits) are used once the plan's are used up.
+- `aiTotal` (free: 10 in the household's whole life, `usage.aiCarried` included) and `aiMonthly` (premium: 50 per
+  calendar month, Polish time): AI recipes, i.e. captures AI read into a recipe. A capture counts once, whatever
+  number of steps or re-reads it takes; a reading that finds no recipe or fails does not count. AI is reserved for a
+  capture before its first AI step, under a household lock, so parallel captures cannot overshoot the limit. Extra AI
+  recipes from the admin (credits) are used once the plan's are used up.
 - `aiMissesPerDay` (10): AI readings without a recipe within 24 hours; at the limit AI waits.
-- `capturesPerDay`, `devices`: stored, not enforced yet.
+- `capturesPerDay` (100): new captures within 24 hours (429 `too_many_captures`).
+- `devices` (10): working devices (Logins and sessions, "Device limit").
 - `llmBudgetUsd`: a cost fuse per household and calendar month (Polish time; free 0.50 USD, premium 5 USD): Claude
   and speech-to-text costs of extraction, tagging, translation and transcriptions (admin comparisons do not count).
   A call starts only below it.
@@ -297,170 +404,147 @@ When AI may not read a capture, the heuristic result still counts; a capture wit
 extraction answers 409 `llm_budget_exceeded` or `recipe_limit_reached`; over the fuse new recipes are not tagged or
 translated.
 
-**HouseholdView:** `{"householdId": "…", "name": "Dom", "recipeLimit": 25, "recipeCount": 12, "userLimit": 10,
-"userCount": 3, "llmBudgetUsd": 0.50, "llmSpentUsd": 0.0123, "createdAt": "…", "plan": "free", "premiumUntil": null,
-"limits": {"recipes": 25, "aiTotal": 10, "aiMonthly": null, "aiMissesPerDay": 10}, "usage": {"recipes": 12,
-"aiTotal": 4, "aiThisMonth": 2, "aiCredits": 0, "aiMissesToday": 1, "aiByUser": [{"userId": "…", "userName": "Ania",
-"aiThisMonth": 2, "aiTotal": 4}]}}`. Effective limits, `null` for no limit; `recipeLimit` = `limits.recipes`,
-`llmBudgetUsd` = the fuse, `llmSpentUsd` this month's costs (Polish month). `plan`, `premiumUntil` (`null`: no end, or
-not premium), `limits` and `usage` were added 2026-12-08. `usage.aiTotal` and `aiThisMonth` count AI recipes,
-readings in progress included; `aiCredits`: extra AI recipes left; `aiMissesToday`: within the last 24 hours.
-
-### POST /v1/auth/households
-
-Creates a household with its owner and the owner's first device. No token needed.
-
-```json
-{"householdName": "Dom Kowalskich", "userName": "Ania", "password": "…", "deviceName": "Pixel 9",
- "email": "ania@example.org"}
-```
-
-- **201** Session (Accounts), `householdId` = the new household.
-- **400** `invalid_request`: a missing field (`email` included), a name over 100 characters, an empty or too long
-  password, an address of the wrong shape.
-- **409** `user_exists`: user names are unique across all households. **409** `email_exists`.
-- **409** `household_limit_reached`.
-- **429** `too_many_requests`: too many new households within the last hour.
-
-### POST /v1/auth/join
-
-Joins the household of an invitation code as a member; into a household without an owner (one the admin created)
-as its owner. No token needed.
-
-```json
-{"invitationCode": "ABCD-EFGH", "userName": "Bartek", "password": "…", "deviceName": "Pixel 9",
- "email": "bartek@example.org"}
-```
-
-The code is read without case, spaces or dashes. It works once, for 48 hours, while the household exists. `email` is
-optional (omit it or send `null`), but required for the first user of a household without an owner.
-
-- **201** Session.
-- **400** `invalid_request`: also an address of the wrong shape.
-- **403** `invalid_invitation_code`: wrong, used, revoked or expired. Counts as a failed attempt (rate limit as for
-  logins, Accounts).
-- **409** `user_exists`, `user_limit_reached`, `email_exists`, `email_required` (the joiner becomes the owner).
-- **429** `too_many_requests`.
-
-### POST /v1/auth/login-code
-
-Logs a new device into an existing account with a login code an owner created (`POST
-/v1/household/members/{userId}/login-code`). No token needed. Simpler than a password login (the owner vouches for
-the device): a code made for a device logs in as that device (its name; `deviceName` is ignored), otherwise
-`deviceName` is optional (`"Urządzenie"` without one). As with `POST /v1/auth/login`, the name of a working device of
-the account replaces that device's token instead of adding a device.
-
-```json
-{"loginCode": "ABCD-EFGH", "deviceName": "Tablet"}
-```
-
-Read like an invitation code; it works once, for 48 hours, while the user and the household exist.
-
-- **201** Session.
-- **400** `invalid_request`.
-- **403** `invalid_login_code`: wrong, used, replaced or expired. Counts as a failed attempt (rate limit as for
-  logins, Accounts).
-- **429** `too_many_requests`.
-
 ### GET /v1/me
 
-The token's user, device and household:
+**200** Me.
 
-```json
-{"userId": "…", "userName": "Ania", "role": "owner | member", "hasPassword": true, "email": "ania@example.org",
- "deviceId": "…", "deviceName": "Pixel 9", "household": HouseholdView, "environmentSwitch": false}
-```
+### PATCH /v1/me/device
 
-`email` is `null` without an address. `environmentSwitch` (added 2026-12-01): `true` for users of the default
-household, the only ones the app shows its production / stage switch to (on stage too, so they can switch back).
+The calling device's name and model. Body `{"deviceName": "Pixel 9", "deviceModel": "Pixel 9 Pro"}`, both optional.
+**200** Me · **400** `invalid_request`.
 
-### PATCH /v1/me
+### DELETE /v1/me/device
 
-Sets the caller's e-mail address. Body `{"email": "ania@example.org"}`; `null` or `""` removes it.
+"Odłącz to urządzenie": revokes the calling device. **204**.
 
-- **200** as `GET /v1/me`.
-- **400** `invalid_request`: malformed body, or an address that does not look like `name@domain.tld` (at most 254
-  characters; the shape is checked, the address is not verified).
-- **409** `email_exists`; `email_required`: an owner removing its address.
+### DELETE /v1/me/person
 
-### DELETE /v1/me
-
-Deletes the caller's account for good, like `DELETE /v1/admin/users/{userId}` (personal data wiped, all its devices
-stop working; its recipes stay in the household without an author name). The last user of a household takes the
-household along (purged with all its data), except the default household.
+"Usuń mnie z domu": the caller's person goes for good (name wiped, all its devices revoked; its recipes stay without
+an author name).
 
 - **204**.
-- **409** `last_owner`: the caller is the only owner and the household has other members; make one an owner first.
+- **409** `owner_cannot_leave`: the owner hands the household over or deletes it; `last_person`: the only person
+  deletes the household instead.
+
+### POST /v1/me/restore-secret
+
+**200** `{"restoreSecret": "rs_…"}`: a new restore secret of the calling device (the previous one stops working).
 
 ### PATCH /v1/household
 
-Renames the household (owner). Body `{"name": "Dom"}` (1–100 characters). **200** HouseholdView · **403**.
+Renames the household (anyone). Body `{"name": "Dom"}` (1–100 characters). **200** HouseholdView · **400**.
 
 ### DELETE /v1/household
 
-Deletes the household with all its users (owner). Its devices and invitations stop working at once; a few minutes
-later all its data (recipes, captures, photos, tags, accounts, the household itself) is purged for good.
+Deletes the household (owner, confirmation used up). Its devices and pairing codes stop working at once; a few
+minutes later all its data is purged for good. The owner's addresses get a mail.
 
 - **204**.
-- **403** `owner_required`.
-- **409** `default_household`: the default household cannot be deleted.
+- **403** `owner_confirmation_required`.
+- **409** `default_household`, `owner_missing`.
 
-### GET /v1/household/members
+### GET /v1/household/persons
 
-**200** the household's users, oldest first, with their devices that work:
+**200** the live persons, oldest first, with their working devices:
 
 ```json
-[{"userId": "…", "userName": "Ania", "role": "owner", "hasEmail": true, "createdAt": "…",
-  "devices": [{"deviceId": "…", "deviceName": "Pixel 9", "createdAt": "…", "lastUsedAt": "…", "current": true}]}]
+[{"personId": "…", "name": "Ania", "owner": false, "createdAt": "…",
+  "devices": [{"deviceId": "…", "deviceName": "Pixel 9", "deviceModel": "…", "createdAt": "…", "lastUsedAt": "…",
+               "current": true}]}]
 ```
 
-`current`: the caller's device. `hasEmail`: the user has an e-mail address (the address itself is not shown).
+`current`: the caller's device. AI use per person: `household.usage.aiByPerson` of `GET /v1/me`.
 
-### PATCH /v1/household/members/{userId}
+### PATCH /v1/household/persons/{personId}
 
-Changes a member's role (owner). Body `{"role": "owner | member"}`.
+Renames a person: oneself freely, another person with the owner confirmation. Body `{"name": "Ania"}` (1–50
+characters). **200** the persons · **400** · **403** `owner_confirmation_required` · **404** · **409**
+`owner_missing`.
 
-- **200** the members, as `GET /v1/household/members`.
-- **400** `invalid_request`: another role. **403** `owner_required`. **404**: not a user of the household.
-- **409** `last_owner`: demoting the only owner. `member_email_required`: the user has no e-mail address.
-  `email_required`: the caller has none.
+### DELETE /v1/household/persons/{personId}
 
-### POST /v1/household/members/{userId}/login-code
-
-Creates a login code for a user of the household (owner; also for the owner itself), e.g. for a tablet. A new code
-replaces the user's earlier one. Optional body `{"deviceId": "…"}` (added 2026-11-26): a working device of that user;
-the code then logs in as that device. **201** `{"code": "ABCD-EFGH", "userId": "…", "userName": "Ania", "deviceId":
-"…", "deviceName": "Pixel 9", "expiresAt": "…"}` (`deviceId`, `deviceName`: `null` without a device); the code is
-shown only here. **403** `owner_required` · **404**: not a user of the household, or not a working device of the user
-· **409** `email_required`.
-
-### DELETE /v1/household/members/{userId}
-
-Removes a user from the household (owner): it is deleted like with `DELETE /v1/me`.
+Removes another person (owner confirmation), like `DELETE /v1/me/person` for it.
 
 - **204**.
-- **400** `invalid_request`: the caller itself (use `DELETE /v1/me`). **403** `owner_required`. **404**.
+- **400** `invalid_request`: the caller itself. **403** `owner_confirmation_required`. **404**.
+- **409** `owner_cannot_leave`: the owner.
+
+### PATCH /v1/household/devices/{deviceId}
+
+Renames a device: one's own freely, another person's with the owner confirmation. Body `{"name": "Tablet"}`
+(1–100 characters). **200** the persons · **400** · **403** · **404**.
 
 ### DELETE /v1/household/devices/{deviceId}
 
-Revokes a device and frees its name: owners any device of the household, members only their own. Logging in again
-adds a new device.
+Revokes a device: one's own freely, another person's with the owner confirmation. **204**, also when already revoked
+· **403** · **404**.
 
-- **204**, also when already revoked.
-- **403** `owner_required`: a member and another user's device. **404**: not a device of the household.
+### POST /v1/household/pairing-codes
 
-### POST /v1/household/invitations
+A pairing code of the caller's person (anyone): **201** `{"code": "ABCDE-FGHJK", "url":
+"https://recipedealer.com/j#ABCDEFGHJK", "expiresAt": "…"}`. 10 characters without 0/O/1/I/L, single use, 48 hours;
+a new code voids the person's previous unused one. The QR shows `url` (the code is in the fragment; `/j` tells people
+who scan it with the camera to open the app). Shown only here.
 
-Creates an invitation (owner). **201** `{"invitationId": "…", "code": "ABCD-EFGH", "createdBy": "Ania", "createdAt":
-"…", "expiresAt": "…"}`; the code is shown only here (the server keeps its hash). **403** `owner_required`.
+### POST /v1/household/owner-confirmation
 
-### GET /v1/household/invitations
+Body `{"ticket": "rt_…"}`: a ticket of one of the owner's logins. **200** `{"confirmedUntil": "…"}` · **403**
+`invalid_ticket`, `owner_identity_required` (also in a household without an owner: claim it instead).
 
-**200** the invitations that still work, newest first, without `code` (owner). **403** `owner_required`.
+### GET /v1/household/logins
 
-### DELETE /v1/household/invitations/{invitationId}
+**200** the owner's live logins: `[{"loginId": "…", "kind": "google | email", "role": "primary | backup", "email":
+"…", "verifiedAt": "…"}]`.
 
-Revokes an invitation (owner). **204** · **403** `owner_required` · **404**.
+### POST /v1/household/logins
+
+A new login of the owner (owner, confirmation used up). Body `{"ticket": "rt_…", "role": "primary | backup"}`: the
+ticket of the new Google account or address. `primary` replaces the primary login, `backup` (an e-mail address only)
+adds or replaces the backup. The replaced login stops working but keeps its address taken for 7 days ("To nie ja").
+
+- **200** the logins.
+- **400** `invalid_request`: another role, a Google account as backup.
+- **403** `owner_confirmation_required`, `invalid_ticket`.
+- **409** `email_has_household`: the new login belongs to another household.
+
+### POST /v1/household/logins/{loginId}/promote
+
+The backup address becomes the primary login; the previous primary is retired (owner, confirmation used up).
+**200** the logins · **403** · **404** · **409** `already_primary`.
+
+### DELETE /v1/household/logins/{loginId}
+
+Removes the backup address (owner, confirmation used up). **204** · **403** · **404** · **409**
+`primary_login_required`: the primary login is replaced, never removed.
+
+### POST /v1/household/owner-transfer
+
+Step one of a handover (owner, confirmation used up). Body `{"personId": "…"}`. Valid 24 hours; a new proposal
+replaces an open one. **200** HouseholdView (`ownerTransfer`) · **400**: the owner itself · **403** · **404**.
+
+### DELETE /v1/household/owner-transfer
+
+Withdraws an open handover (the owner, no confirmation). **204** · **403** `owner_required`.
+
+### POST /v1/household/owner-transfer/accept
+
+Step two, on the proposed person's device: body `{"ticket": "rt_…"}` with its own login (no other household's). The
+caller becomes the owner with that login as primary; the previous owner stays a person, its logins are retired (7
+days to undo through the link mailed at step one).
+
+- **200** Me.
+- **403** `invalid_ticket`.
+- **404** `not_found`: no open handover to the caller.
+- **409** `email_has_household`.
+
+### POST /v1/household/claim-owner
+
+A migrated household without an owner: a person who was an owner before the rebuild (`canClaimOwner`) becomes its
+owner with the ticket's login as primary. Body `{"ticket": "rt_…"}`.
+
+- **200** Me.
+- **403** `owner_claim_not_allowed`, `invalid_ticket`.
+- **409** `owner_exists`, `email_has_household`.
 
 ## Captures
 
@@ -882,15 +966,14 @@ HTTP Basic with the admin credentials; see Conventions for the rate limit.
 
 ### POST /v1/admin/enrollments
 
-Body `{"userName": "Ania", "deviceName": "Pixel 9", "householdId": "…"}` (names 1–100 characters; `householdId`
-optional). The user is created in that household, or in the default household without `householdId`, when the name
-is new (an existing user keeps its household); shared devices are users too (e.g. `"userName": "Tablet"`). It works without a password and beyond the user
-limit; the user can set a password later with `PUT /v1/me/password`. The name of a working device of the user replaces
-that device's token, as a login does.
+A device without a login, beyond the device limit. Body `{"personName": "Ania", "deviceName": "Pixel 9",
+"householdId": "…"}` (a new person of that household, or of the default household without `householdId`) or
+`{"personId": "…", "deviceName": "Tablet"}` (another device of a live person). Names: person 1–50, device 1–100
+characters.
 
-- **201** `{token, userId, deviceId}`. The token is shown only this once.
-- **400** `invalid_request`.
-- **404**: `householdId` names no household, or a deleted one.
+- **201** `{token, personId, deviceId}`. The token is shown only this once.
+- **400** `invalid_request`: both or none of `personId` / `personName`.
+- **404**: unknown or deleted household or person.
 
 ### GET /v1/admin/households
 
@@ -900,13 +983,16 @@ that device's token, as a login does.
 [{"householdId": "…", "name": "Dom", "plan": "free", "premiumUntil": null,
   "limits": {"recipes": {"value": 25, "source": "plan", "overrideUntil": null}, "aiTotal": {…}, "aiMonthly": {…},
              "capturesPerDay": {…}, "aiMissesPerDay": {…}, "devices": {…}, "llmBudgetUsd": {…}},
-  "usage": UsageView, "users": 3, "captures": 30, "createdAt": "…", "deletedAt": null}]
+  "usage": UsageView, "ownerPersonId": "…", "ownerName": "Bartek",
+  "ownerLogins": ["bartek@example.org (email, primary)"], "persons": 3, "devices": 4, "captures": 30,
+  "createdAt": "…", "deletedAt": null}]
 ```
 
 Changed 2026-12-08 (was `recipeLimit`, `llmBudgetUsd`, `llmSpentUsd`, `devices`, `recipes`): `limits` holds the
 effective value of every limit (`null` = no limit), `source` `plan | override`, `overrideUntil` the end of an
-override (`null`: none or no end). UsageView as in `GET /v1/admin/households/{householdId}/limits`; `users` counts
-live users.
+override (`null`: none or no end). UsageView as in `GET /v1/admin/households/{householdId}/limits`. `ownerName`
+`null`: no owner (migrated and not claimed yet, or created by the admin); `persons` counts live persons, `devices`
+working devices.
 
 ### PATCH /v1/admin/households/{householdId}
 
@@ -919,18 +1005,19 @@ Renames a household. Body `{"name": "Dom"}` (a missing name changes nothing). Li
 
 ### POST /v1/admin/households
 
-Creates a household without users, also beyond `MAX_HOUSEHOLDS`, with the template for new households
+Creates a household without persons and without an owner, also beyond `MAX_HOUSEHOLDS`, with the template for new
+households
 (`GET /v1/admin/plans`, `template`). Body `{"name": "Znajomi", "limits": {"recipes": {"value": 60, "until": null}}}`:
 `name` required; `limits` optional, overrides on top of the template as in
-`PATCH /v1/admin/households/{householdId}/limits`. The first user who joins it with an invitation
-(`POST /v1/admin/households/{householdId}/invitations`) becomes its owner.
+`PATCH /v1/admin/households/{householdId}/limits`. Its devices come from admin enrollments; owner actions answer
+409 `owner_missing` (households of the app are founded with a login, `POST /v1/auth/sessions`).
 
 - **201** the household, as in `GET /v1/admin/households`.
 - **400** `invalid_request`.
 
 ### DELETE /v1/admin/households/{householdId}
 
-Deletes a household with all its users, as `DELETE /v1/household` by its owner (purged a few minutes later). **204**,
+Deletes a household with all its persons, as `DELETE /v1/household` by its owner (purged a few minutes later). **204**,
 also when already deleted and not yet purged · **404** (also once purged) · **409** `default_household`.
 
 ### GET /v1/admin/plans
@@ -980,7 +1067,7 @@ A household's plan, limits, usage, premium, extra AI recipes and change history:
              "override": {"value": 40, "until": null}}],
  "usage": {"recipes": 12, "aiTotal": 4, "aiThisMonth": 2, "aiReserved": 0, "aiCredits": 0, "aiMissesToday": 1,
            "capturesToday": 3, "devices": 2, "llmSpentUsd": 0.0123},
- "aiByUser": [{"userId": "…", "userName": "Ania", "aiThisMonth": 2, "aiTotal": 4}],
+ "aiByPerson": [{"personId": "…", "name": "Ania", "aiThisMonth": 2, "aiTotal": 4}],
  "entitlements": [{"entitlementId": "…", "plan": "premium", "source": "admin", "startsAt": "…", "endsAt": null,
                    "state": "active | revoked", "note": "tester", "createdBy": "admin", "createdAt": "…"}],
  "grants": [{"grantId": "…", "amount": 5, "source": "admin", "note": "…", "createdBy": "admin", "createdAt": "…"}],
@@ -991,7 +1078,7 @@ A household's plan, limits, usage, premium, extra AI recipes and change history:
 household's override as set (`null` without one; an expired one is shown, `source` is then `plan`). Usage (UsageView):
 `aiTotal`, `aiThisMonth` AI recipes (reserved ones included; month in Polish time), `aiReserved` readings in
 progress, `aiCredits` extra AI recipes left, `aiMissesToday` and `capturesToday` within 24 hours, `devices` working
-devices, `llmSpentUsd` this month's AI costs. `userName` is `null` for a deleted user.
+devices, `llmSpentUsd` this month's AI costs. `name` is `null` for a person who left.
 
 - **200** · **404**.
 
@@ -1029,54 +1116,61 @@ whole number 1–10000, `note` optional, at most 500 characters).
 
 ### GET /v1/admin/alarms
 
-**200** `[{"alarmId": "…", "kind": "hanging_ai_reservation", "householdId": "…", "captureId": "…", "message": "…",
-"createdAt": "…", "resolvedAt": null}]`, open ones first, then newest, at most 200. `hanging_ai_reservation`: an AI
-reading was reserved over 30 minutes ago with no job running; the server released it and set the capture to
-`needs_attention` / `PROCESSING_FAILED`.
+**200** `[{"alarmId": "…", "kind": "hanging_ai_reservation | login_traffic", "householdId": "… | null",
+"captureId": "… | null", "message": "…", "createdAt": "…", "resolvedAt": null}]`, open ones first, then newest, at
+most 200. Kinds:
+- `hanging_ai_reservation`: an AI reading was reserved over 30 minutes ago with no job running; the server released
+  it and set the capture to `needs_attention` / `PROCESSING_FAILED`.
+- `login_traffic` (no household or capture): unusually many login e-mails (100) or wrong e-mail codes (200) within
+  an hour on the whole server, at most one alarm of each per hour; consider the e-mail login switch
+  (`PATCH /v1/admin/login-settings`).
 
 ### POST /v1/admin/alarms/{alarmId}/resolve
 
 Marks an alarm resolved. **204** · **404**.
 
-### POST /v1/admin/households/{householdId}/invitations
-
-A single-use invitation code to the household, as an owner's (`POST /v1/household/invitations`), `createdBy`
-`"admin"`. **201** with the code (shown only here) · **404** unknown or deleted household.
-
-### GET /v1/admin/households/{householdId}/invitations
-
-**200** the household's invitations that still work, without codes (also those of its owners) · **404**.
-
-### DELETE /v1/admin/households/{householdId}/invitations/{invitationId}
-
-Revokes an invitation. **204** · **404** (also an invitation of another household).
-
 ### GET /v1/admin/devices
 
-**200** `[{deviceId, deviceName, userId, userName, householdId, createdAt, lastUsedAt, revokedAt}]`: devices of users
-that are not deleted, of all households.
+**200** `[{deviceId, deviceName, deviceModel, personId, personName, householdId, createdAt, lastUsedAt,
+revokedAt}]`: devices of live persons of all households, revoked ones included (`revokedAt` set).
 
 ### PATCH /v1/admin/devices/{deviceId}
 
-Renames a device. Body `{"deviceName": "Pixel 9"}` (1–100 characters, unique among the user's working devices, case
-ignored: a login with that name takes the device over; revoked devices do not count).
+Renames a device. Body `{"deviceName": "Pixel 9"}` (1–100 characters; names need not be unique).
 
 - **200** the device, as in `GET /v1/admin/devices`.
-- **400** `invalid_request` · **404** · **409** `device_exists`.
+- **400** `invalid_request` · **404**.
 
 ### DELETE /v1/admin/devices/{deviceId}
 
-Revokes the device token and frees its name; logging in again adds a new device. **204** · **404**.
+Revokes the device (its token answers 401 `device_revoked`). **204** · **404**.
 
-### DELETE /v1/admin/users/{userId}
+### DELETE /v1/admin/persons/{personId}
 
-Deletes a user for good, also one with history:
-- its name, e-mail, password, device names and tokens are wiped, its devices revoked, its edit locks and login codes
-  dropped;
-- its captures, decisions and revisions stay in the household without an author name (`userName` absent);
-- the name, the e-mail and the slot in the user limit are free, so the same name can register again as a new user.
+Removes a person for good, as `DELETE /v1/me/person` (name wiped, devices revoked, edit locks and its pairing code
+dropped; its captures and revisions stay without an author name).
 
-**204**, also when already deleted · **404**.
+- **204**, also when already removed.
+- **404**.
+- **409** `owner_cannot_leave`: the owner of its household (the admin assigns no logins or owners).
+
+### POST /v1/admin/test-tickets
+
+The stage test path (only with `AUTH_TEST_TICKETS`, off in production). Body `{"email": "x@test.recipedealer.com"}`.
+
+- **200** Ticket, as after an e-mail code, without a mail.
+- **403** `not_test_address`: not an address of the test domain.
+- **404**: test tickets are off.
+
+### GET /v1/admin/login-settings
+
+**200** `{"emailLoginDisabled": false}`.
+
+### PATCH /v1/admin/login-settings
+
+The emergency switch for e-mail codes (e.g. a flood of code mails). Body `{"emailLoginDisabled": true}`. While on,
+`POST /v1/auth/email/start` answers 503 `email_login_disabled`; Google and pairing codes keep working. **200** ·
+**400**.
 
 ### Admin dashboard
 
@@ -1089,10 +1183,11 @@ The dashboard's views across all households (at most 500 rows each, newest first
 
 ### GET /v1/admin/overview
 
-**200** `{"serverTime": "…", "households": 2, "users": 5, "devices": 7, "recipes": 40, "deletedRecipes": 3,
+**200** `{"serverTime": "…", "households": 2, "persons": 5, "devices": 7, "recipes": 40, "deletedRecipes": 3,
 "captures": 80, "capturesByStatus": {"done": 70, "needs_decision": 2}, "blobs": 300, "blobBytes": 123456789,
 "llmCostThisMonthUsd": 0.12, "llmCostTotalUsd": 1.85, "lastApiKeyCheck": {"checkedAt": "…", "success": true,
 "errorType": null}}`; counts of live rows; costs of all Claude calls (comparisons and key checks included).
+`lastApiKeyCheck` is `null` before the first check.
 
 ### GET /v1/admin/llm-costs
 
@@ -1101,25 +1196,17 @@ Query `months` (1–120, default 6: this month and the 5 before, UTC). **200** `
 "calls": 12, "costUsd": 0.0214}]`, newest month first, then by cost; key checks have no household. **400** for
 `months` out of range.
 
-### GET /v1/admin/users
+### GET /v1/admin/persons
 
-Query `householdId` (optional), `deleted` (default `false`: only live users). **200** `[{"userId": "…", "userName":
-"Ania", "householdId": "…", "householdName": "Dom", "role": "owner", "email": "ania@example.org", "hasPassword": true,
-"devices": 2, "createdAt": "…", "lastUsedAt": "…", "deletedAt": null}]`; `devices` counts working devices.
+Query `householdId` (optional), `deleted` (default `false`: only live persons). **200** `[{"personId": "…", "name":
+"Ania", "householdId": "…", "householdName": "Dom", "owner": false, "formerOwner": false, "devices": 2, "createdAt":
+"…", "lastUsedAt": "…", "deletedAt": null}]`; `devices` counts working devices; `formerOwner`: an owner before the
+accounts rebuild (may claim a household without an owner).
 
-### PATCH /v1/admin/users/{userId}
+### PATCH /v1/admin/persons/{personId}
 
-Body: any of `{"role": "owner | member", "userName": "Ania", "password": "…", "email": "ania@example.org"}`; a missing
-field stays as it is, all changes in one transaction. The admin may also leave a household without an owner.
-`userName` (1–100 characters) must not be another live user's (case ignored); the user logs in with it from now on,
-its devices keep working. A `password` follows the account rules (not empty, at most 72 bytes) and needs no current
-password (a forgotten one). `email` follows the rules of "E-mail addresses"; `""` removes it.
-
-- **200** the user, as in `GET /v1/admin/users`.
-- **400** `invalid_request`: no field, another role, a bad name, password or address.
-- **404**: unknown or deleted user.
-- **409** `user_exists`, `email_exists`; `member_email_required`: after a request that changes `role` or `email`, the
-  user would be an owner without an address.
+Renames a live person. Body `{"name": "Ania"}` (1–50 characters). **200** the person, as in `GET /v1/admin/persons` ·
+**400** · **404**.
 
 ### GET /v1/admin/recipes
 
@@ -1131,14 +1218,15 @@ Query `householdId`, `q` (part of the title; case and accents ignored), `deleted
 
 **200** `{"recipe": {…as in the list}, "content": Recipe, "tags": ["meal:dinner"], "urls": ["https://…"],
 "revisions": [{"revisionId": "…", "head": true, "origin": "MACHINE | USER", "needsReview": false, "captureId": "…",
-"userName": "Ania", "createdAt": "…"}]}`, also for a deleted recipe (`content` of its last head) · **404**.
+"personName": "Ania", "createdAt": "…"}]}`, also for a deleted recipe (`content` of its last head) · **404**.
 
 ### GET /v1/admin/captures
 
 Query `householdId`, `status` (comma-separated capture states). **200** `[{"captureId": "…", "householdId": "…",
-"householdName": "Dom", "userName": "Ania", "deviceName": "Pixel 9", "sourceType": "WEB", "sourceUrl": "…", "title":
+"householdName": "Dom", "personName": "Ania", "deviceName": "Pixel 9", "sourceType": "WEB", "sourceUrl": "…", "title":
 "…", "status": "done", "reason": null, "message": "…", "attachments": 1, "llmCostUsd": 0.0021, "receivedAt": "…",
-"recipeIds": ["…"]}]`; `llmCostUsd`: the capture's extraction runs.
+"recipeIds": ["…"]}]`; `llmCostUsd`: the capture's extraction runs. `personName` and `deviceName` are `null` for a
+person who left.
 
 ### GET /v1/admin/blobs/{sha256}
 

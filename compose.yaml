@@ -38,14 +38,21 @@ services:
       BACKUP_DIR: /data/backups
       RECIPEDEALER_ADMIN_USERNAME: ${ADMIN_USERNAME:?ADMIN_USERNAME must be set in .env}
       RECIPEDEALER_ADMIN_PASSWORD_HASH: ${ADMIN_PASSWORD_HASH:?ADMIN_PASSWORD_HASH must be set in .env}
-      # Household registration code for POST /v1/auth/register; empty disables registration.
-      REGISTRATION_CODE: ${REGISTRATION_CODE:-}
-      # Households: users per household, households on the server, recipe limit of a new household.
-      MAX_USERS: ${MAX_USERS:-10}
+      # Households on the server (the default one included); limits of households are plans in the database.
       MAX_HOUSEHOLDS: ${MAX_HOUSEHOLDS:-20}
-      DEFAULT_RECIPE_LIMIT: ${DEFAULT_RECIPE_LIMIT:-40}
-      # Monthly Claude budget (USD) of a new household.
-      DEFAULT_LLM_BUDGET_USD: ${DEFAULT_LLM_BUDGET_USD:-1.00}
+      # Logins (docs/accounts-simplification.md): server secret (HMAC), website for QR and mail links, Google web
+      # client id, stage-only test tickets.
+      AUTH_SECRET: ${AUTH_SECRET:?AUTH_SECRET must be set in .env}
+      PUBLIC_URL: ${PUBLIC_URL:-https://recipedealer.com}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      AUTH_TEST_TICKETS: ${AUTH_TEST_TICKETS:-false}
+      # SMTP (Scaleway Transactional Email): one key for production and stage; empty host only logs mails.
+      MAIL_HOST: ${MAIL_HOST:-}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-RecipeDealer <noreply@mail.recipedealer.com>}
+      MAIL_SUBJECT_PREFIX: ${MAIL_SUBJECT_PREFIX:-}
       # Claude API key for LLM extraction; empty disables the LLM steps (the cascade stops after the heuristic).
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       # Mistral API key for speech-to-text of reel audio (POST /v1/transcriptions); empty: that endpoint answers 503.

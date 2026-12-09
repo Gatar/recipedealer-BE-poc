@@ -74,13 +74,16 @@ class StageRegressionTest {
         deleteOldHouseholds();
         String label = env("REGRESSION_LABEL", "local");
         String stamp = Instant.now().truncatedTo(ChronoUnit.SECONDS).toString();
-        JsonNode household = admin("POST", "/v1/admin/households", JSON.createObjectNode()
-                .put("name", HOUSEHOLD_PREFIX + stamp + " " + label).set("limits", regressionLimits()));
-        String householdId = household.path("householdId").asString();
-        JsonNode enrollment = admin("POST", "/v1/admin/enrollments", JSON.createObjectNode()
-                .put("userName", "regression-" + UUID.randomUUID().toString().substring(0, 8))
-                .put("deviceName", "regression runner").put("householdId", householdId));
-        deviceAuth = "Bearer " + enrollment.path("token").asString();
+        // the stage test path: a ticket for a test-domain address without a mail, then a new household like the app
+        String email = "regression-" + UUID.randomUUID().toString().substring(0, 8) + "@test.recipedealer.com";
+        JsonNode ticket = admin("POST", "/v1/admin/test-tickets", JSON.createObjectNode().put("email", email));
+        JsonNode session = call("POST", "/v1/auth/sessions", JSON.createObjectNode()
+                .put("ticket", ticket.path("ticket").asString()).put("personName", "Regresja")
+                .put("householdName", HOUSEHOLD_PREFIX + stamp + " " + label)
+                .put("deviceName", "regression runner").put("deviceModel", "CI"), adminAuth);
+        String householdId = session.path("me").path("household").path("householdId").asString();
+        admin("PATCH", "/v1/admin/households/" + householdId + "/limits", (ObjectNode) regressionLimits());
+        deviceAuth = "Bearer " + session.path("token").asString();
         seedTagCatalog();
 
         for (Case c : cases) {

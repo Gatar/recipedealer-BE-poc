@@ -48,17 +48,19 @@ public class AiLedger {
     public record Usage(int aiTotal, int aiThisMonth, int aiReserved, int aiCredits, int aiMissesToday) {
     }
 
-    public record UserUsage(UUID userId, String userName, int aiThisMonth, int aiTotal) {
+    public record PersonUsage(UUID personId, String name, int aiThisMonth, int aiTotal) {
     }
 
     private final JdbcClient jdbc;
     private final Limits limits;
     private final LlmBudget budget;
+    private final FreeAiTrace trace;
 
-    public AiLedger(JdbcClient jdbc, Limits limits, LlmBudget budget) {
+    public AiLedger(JdbcClient jdbc, Limits limits, LlmBudget budget, FreeAiTrace trace) {
         this.jdbc = jdbc;
         this.limits = limits;
         this.budget = budget;
+        this.trace = trace;
     }
 
     /**
@@ -127,8 +129,9 @@ public class AiLedger {
                 .param("id", captureId).query(Boolean.class).single();
     }
 
+    /** The plan's total counts the free AI recipes the owner's logins used in earlier households too (§1). */
     private boolean withinPlan(UUID householdId, Long total, Long monthly) {
-        if (total != null && count("kind = 'usage' AND covered_by = 'plan'", householdId) >= total) {
+        if (total != null && count("kind = 'usage' AND covered_by = 'plan'", householdId) + carried(householdId) >= total) {
             return false;
         }
         return monthly == null
@@ -138,8 +141,22 @@ public class AiLedger {
     /** The capture's AI result was applied: its usage counts for good. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void markUsed(UUID captureId) {
-        jdbc.sql("UPDATE ai_ledger SET state = 'used', used_at = now() WHERE kind = 'usage' AND capture_id = :id AND state = 'reserved'")
-                .param("id", captureId).update();
+        var used = jdbc.sql("""
+                        UPDATE ai_ledger SET state = 'used', used_at = now()
+                        WHERE kind = 'usage' AND capture_id = :id AND state = 'reserved'
+                        RETURNING household_id, covered_by""")
+                .param("id", captureId)
+                .query((rs, n) -> new Object[] {rs.getObject("household_id", UUID.class), rs.getString("covered_by")})
+                .optional();
+        if (used.isPresent() && "plan".equals(used.get()[1])
+                && Limits.FREE.equals(limits.effective((UUID) used.get()[0]).plan().plan())) {
+            trace.record((UUID) used.get()[0]);
+        }
+    }
+
+    private int carried(UUID householdId) {
+        return jdbc.sql("SELECT free_ai_carried FROM household WHERE id = :id").param("id", householdId)
+                .query(Integer.class).optional().orElse(0);
     }
 
     /** Removes the capture's reservation (an error, or AI found nothing); a used usage stays. True if one was removed. */
@@ -178,16 +195,16 @@ public class AiLedger {
                 reserved(householdId), Math.max(0, credits(householdId)), missesToday(householdId));
     }
 
-    /** AI recipes per user of the household (users with none are left out). */
-    public List<UserUsage> usageByUser(UUID householdId) {
+    /** AI recipes per person of the household (persons with none are left out; a removed person has no name). */
+    public List<PersonUsage> usageByPerson(UUID householdId) {
         return jdbc.sql("""
                         SELECT l.user_id, u.name,
                                count(*) FILTER (WHERE l.created_at >= %s) AS month, count(*) AS total
-                        FROM ai_ledger l LEFT JOIN app_user u ON u.id = l.user_id
+                        FROM ai_ledger l LEFT JOIN person u ON u.id = l.user_id
                         WHERE l.household_id = :household AND l.kind = 'usage'
                         GROUP BY l.user_id, u.name ORDER BY month DESC, total DESC""".formatted(Limits.MONTH_START))
                 .param("household", householdId)
-                .query((rs, n) -> new UserUsage(rs.getObject("user_id", UUID.class), rs.getString("name"),
+                .query((rs, n) -> new PersonUsage(rs.getObject("user_id", UUID.class), rs.getString("name"),
                         rs.getInt("month"), rs.getInt("total")))
                 .list();
     }

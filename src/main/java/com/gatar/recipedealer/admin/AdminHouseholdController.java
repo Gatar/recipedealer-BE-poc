@@ -32,8 +32,8 @@ import com.gatar.recipedealer.web.NotFoundException;
 import tools.jackson.databind.JsonNode;
 
 /**
- * All households with their plan, effective limits and counts; the admin creates, renames and deletes them and hands
- * out invitation codes. Limits: {@link AdminPlanController}.
+ * All households with their plan, effective limits, owner and counts; the admin creates, renames and deletes them.
+ * Limits: {@link AdminPlanController}.
  */
 @RestController
 @RequestMapping("/v1/admin/households")
@@ -58,13 +58,15 @@ public class AdminHouseholdController {
     }
 
     /**
-     * {@code limits}: effective limits by key ({@link Limit#key()}); {@code usage}: what the household used; counts are
-     * of live users and captures.
+     * {@code limits}: effective limits by key ({@link Limit#key()}); {@code usage}: what the household used;
+     * {@code ownerName} null: no owner (a migrated household until a former owner claims it, or one the admin created);
+     * counts are of live persons, working devices and captures.
      */
     @JsonInclude(JsonInclude.Include.ALWAYS)
     public record AdminHousehold(UUID householdId, String name, String plan, Instant premiumUntil,
-                                 Map<String, EffectiveLimit> limits, AdminPlanController.UsageView usage, int users,
-                                 int captures, Instant createdAt, Instant deletedAt) {
+                                 Map<String, EffectiveLimit> limits, AdminPlanController.UsageView usage,
+                                 UUID ownerPersonId, String ownerName, List<String> ownerLogins, int persons,
+                                 int devices, int captures, Instant createdAt, Instant deletedAt) {
     }
 
     @GetMapping
@@ -90,7 +92,7 @@ public class AdminHouseholdController {
     }
 
     /**
-     * A new household without users, beyond the household limit, with the template for new households. Body:
+     * A new household without persons, beyond the household limit, with the template for new households. Body:
      * {@code name}, optional {@code limits}: overrides on top of the template, as in
      * {@code PATCH /v1/admin/households/{householdId}/limits}.
      */
@@ -109,32 +111,11 @@ public class AdminHouseholdController {
         return query(id).getFirst();
     }
 
-    /** Deletes a household with all its users, like its owner would (never the default household). */
+    /** Deletes a household with all its persons, like its owner would (never the default household). */
     @DeleteMapping("/{householdId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable UUID householdId) {
         households.deleteHousehold(householdId);
-    }
-
-    /** A single-use invitation code to a household (48 h); the code is shown only in this answer. */
-    @PostMapping("/{householdId}/invitations")
-    @ResponseStatus(HttpStatus.CREATED)
-    public HouseholdService.InvitationView invite(@PathVariable UUID householdId) {
-        return households.createInvitation(householdId, null, "admin");
-    }
-
-    @GetMapping("/{householdId}/invitations")
-    public List<HouseholdService.InvitationView> invitations(@PathVariable UUID householdId) {
-        if (query(householdId).isEmpty()) {
-            throw new NotFoundException("household " + householdId + " not found");
-        }
-        return households.invitations(householdId);
-    }
-
-    @DeleteMapping("/{householdId}/invitations/{invitationId}")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void revokeInvitation(@PathVariable UUID householdId, @PathVariable UUID invitationId) {
-        households.revokeInvitation(householdId, invitationId);
     }
 
     private static String name(JsonNode name) {
@@ -144,20 +125,27 @@ public class AdminHouseholdController {
         return name.asString().strip();
     }
 
-    private record Row(UUID id, String name, int users, int captures, Instant createdAt, Instant deletedAt) {
+    private record Row(UUID id, String name, UUID owner, String ownerName, List<String> logins, int persons,
+                       int devices, int captures, Instant createdAt, Instant deletedAt) {
     }
 
     private List<AdminHousehold> query(UUID householdId) {
         return jdbc.sql("""
-                        SELECT h.id, h.name, h.created_at, h.deleted_at,
-                               (SELECT count(*) FROM app_user u WHERE u.household_id = h.id AND u.deleted_at IS NULL) AS users,
+                        SELECT h.id, h.name, h.created_at, h.deleted_at, h.owner_person_id, o.name AS owner_name,
+                               ARRAY(SELECT l.email || ' (' || l.kind || ', ' || l.role || ')' FROM login_identity l
+                                     WHERE l.household_id = h.id AND l.retired_at IS NULL ORDER BY l.role DESC) AS logins,
+                               (SELECT count(*) FROM person u WHERE u.household_id = h.id AND u.deleted_at IS NULL) AS persons,
+                               (SELECT count(*) FROM device_token d JOIN person u ON u.id = d.user_id
+                                WHERE u.household_id = h.id AND u.deleted_at IS NULL AND d.revoked_at IS NULL) AS devices,
                                (SELECT count(*) FROM capture c WHERE c.household_id = h.id) AS captures
-                        FROM household h
+                        FROM household h LEFT JOIN person o ON o.id = h.owner_person_id
                         WHERE CAST(:id AS uuid) IS NULL OR h.id = :id
                         ORDER BY h.created_at""")
                 .param("id", householdId)
-                .query((rs, n) -> new Row(Jdbc.uuid(rs, "id"), rs.getString("name"), rs.getInt("users"),
-                        rs.getInt("captures"), Jdbc.instant(rs, "created_at"), Jdbc.instant(rs, "deleted_at")))
+                .query((rs, n) -> new Row(Jdbc.uuid(rs, "id"), rs.getString("name"),
+                        Jdbc.uuid(rs, "owner_person_id"), rs.getString("owner_name"),
+                        List.of((String[]) rs.getArray("logins").getArray()), rs.getInt("persons"),
+                        rs.getInt("devices"), rs.getInt("captures"), Jdbc.instant(rs, "created_at"), Jdbc.instant(rs, "deleted_at")))
                 .list()
                 .stream()
                 .map(row -> {
@@ -168,7 +156,8 @@ public class AdminHouseholdController {
                         byKey.put(limit.key(), new EffectiveLimit(e.value(), e.source(), e.overrideUntil()));
                     }
                     return new AdminHousehold(row.id(), row.name(), effective.plan().plan(),
-                            effective.plan().premiumUntil(), byKey, plans.usage(row.id()), row.users(), row.captures(),
+                            effective.plan().premiumUntil(), byKey, plans.usage(row.id()), row.owner(), row.ownerName(),
+                            row.logins(), row.persons(), row.devices(), row.captures(),
                             row.createdAt(), row.deletedAt());
                 })
                 .toList();

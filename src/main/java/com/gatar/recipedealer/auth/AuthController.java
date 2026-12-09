@@ -1,0 +1,123 @@
+package com.gatar.recipedealer.auth;
+
+import java.util.UUID;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.gatar.recipedealer.household.IdentityChanges;
+import com.gatar.recipedealer.household.SessionService;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+
+/**
+ * Endpoints without a device token (docs/accounts-simplification.md §4–§7): logins give a ticket, a ticket, pairing
+ * code or restore secret gives a device session.
+ */
+@RestController
+public class AuthController {
+
+    private final GoogleSignIn google;
+    private final EmailCodes codes;
+    private final SessionService sessions;
+    private final IdentityChanges changes;
+
+    public AuthController(GoogleSignIn google, EmailCodes codes, SessionService sessions, IdentityChanges changes) {
+        this.google = google;
+        this.codes = codes;
+        this.sessions = sessions;
+        this.changes = changes;
+    }
+
+    public record Nonce(String nonce) {
+    }
+
+    public record GoogleRequest(@NotBlank String idToken) {
+    }
+
+    /** {@code purpose}: only the mail's text (login, owner_confirmation, new_address); default login. */
+    public record EmailStart(@NotBlank @Size(max = 254) String email, String purpose) {
+    }
+
+    public record EmailVerify(@NotBlank @Size(max = 254) String email, @NotBlank @Size(max = 20) String code) {
+    }
+
+    public record SessionRequest(@NotBlank String ticket, UUID personId, @Size(max = 50) String personName,
+                                 @Size(max = 100) String householdName, @NotBlank @Size(max = 100) String deviceName,
+                                 @Size(max = 100) String deviceModel, UUID replaceDeviceId) {
+    }
+
+    public record PreviewRequest(@NotBlank @Size(max = 30) String code) {
+    }
+
+    public record PairRequest(@NotBlank @Size(max = 30) String code, UUID personId, @Size(max = 50) String personName,
+                              @NotBlank @Size(max = 100) String deviceName, @Size(max = 100) String deviceModel,
+                              UUID replaceDeviceId) {
+    }
+
+    public record RotateRequest(@NotBlank @Size(max = 200) String restoreSecret, UUID personId,
+                                @Size(max = 100) String deviceName, @Size(max = 100) String deviceModel,
+                                UUID replaceDeviceId) {
+    }
+
+    public record RevertRequest(@NotBlank @Size(max = 200) String token) {
+    }
+
+    @PostMapping("/v1/auth/google/nonce")
+    public Nonce nonce() {
+        return new Nonce(google.nonce());
+    }
+
+    @PostMapping("/v1/auth/google")
+    public Tickets.TicketView google(@Valid @RequestBody GoogleRequest request) {
+        return google.signIn(request.idToken());
+    }
+
+    @PostMapping("/v1/auth/email/start")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public void startEmail(@Valid @RequestBody EmailStart request) {
+        codes.start(request.email(), request.purpose());
+    }
+
+    @PostMapping("/v1/auth/email/verify")
+    public Tickets.TicketView verifyEmail(@Valid @RequestBody EmailVerify request) {
+        return codes.verify(request.email(), request.code());
+    }
+
+    @PostMapping("/v1/auth/sessions")
+    @ResponseStatus(HttpStatus.CREATED)
+    public SessionService.SessionView session(@Valid @RequestBody SessionRequest request) {
+        return sessions.logIn(request.ticket(), request.personId(), request.personName(), request.householdName(),
+                request.deviceName(), request.deviceModel(), request.replaceDeviceId());
+    }
+
+    @PostMapping("/v1/auth/pair/preview")
+    public SessionService.PairPreview preview(@Valid @RequestBody PreviewRequest request) {
+        return sessions.preview(request.code());
+    }
+
+    @PostMapping("/v1/auth/pair")
+    @ResponseStatus(HttpStatus.CREATED)
+    public SessionService.SessionView pair(@Valid @RequestBody PairRequest request) {
+        return sessions.pair(request.code(), request.personId(), request.personName(), request.deviceName(),
+                request.deviceModel(), request.replaceDeviceId());
+    }
+
+    @PostMapping("/v1/devices/rotate")
+    @ResponseStatus(HttpStatus.CREATED)
+    public SessionService.SessionView rotate(@Valid @RequestBody RotateRequest request) {
+        return sessions.rotate(request.restoreSecret(), request.personId(), request.deviceName(),
+                request.deviceModel(), request.replaceDeviceId());
+    }
+
+    @PostMapping("/v1/auth/identity-change/revert")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void revert(@Valid @RequestBody RevertRequest request) {
+        changes.revert(request.token());
+    }
+}

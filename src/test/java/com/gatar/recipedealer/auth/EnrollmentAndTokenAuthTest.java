@@ -9,6 +9,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
@@ -56,25 +57,42 @@ class EnrollmentAndTokenAuthTest {
     }
 
     @Test
-    void enrollingSameUserNameReusesUser() {
+    void enrollingAPersonIdAddsADeviceOfThatPerson() {
         String first = json(TestAuth.enrollRequest(mvc, "Tablet", "kitchen"));
-        String second = json(TestAuth.enrollRequest(mvc, "tablet", "kitchen-2"));
+        String personId = JsonPath.read(first, "$.personId");
+        var second = mvc.post().uri("/v1/admin/enrollments").header(HttpHeaders.AUTHORIZATION, TestAuth.adminBasic())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"personId\": \"%s\", \"deviceName\": \"kitchen-2\"}".formatted(personId)).exchange();
+        assertThat(second).hasStatus(201);
 
-        assertThat((String) JsonPath.read(second, "$.userId")).isEqualTo(JsonPath.read(first, "$.userId"));
-        assertThat((String) JsonPath.read(second, "$.deviceId")).isNotEqualTo(JsonPath.read(first, "$.deviceId"));
+        assertThat((String) JsonPath.read(json(second), "$.personId")).isEqualTo(personId);
+        assertThat((String) JsonPath.read(json(second), "$.deviceId")).isNotEqualTo(JsonPath.read(first, "$.deviceId"));
+        // an enrolled device has no restore secret anybody knows: the app asks for one
+        String me = json(mvc.get().uri("/v1/me").header(HttpHeaders.AUTHORIZATION,
+                TestAuth.bearer(JsonPath.read(json(second), "$.token"))).exchange());
+        assertThat((Boolean) JsonPath.read(me, "$.restoreSecretValid")).isFalse();
     }
 
     @Test
-    void enrollingTheSameDeviceAgainReplacesItsToken() {
-        String user = "Device " + UUID.randomUUID().toString().substring(0, 8);
-        String first = json(TestAuth.enrollRequest(mvc, user, "kitchen"));
-        String second = json(TestAuth.enrollRequest(mvc, user, "Kitchen"));
+    void enrollingTheSameNameTwiceMakesTwoPersonsWithWorkingTokens() {
+        String person = "Device " + UUID.randomUUID().toString().substring(0, 8);
+        String first = json(TestAuth.enrollRequest(mvc, person, "kitchen"));
+        String second = json(TestAuth.enrollRequest(mvc, person, "kitchen"));
 
-        assertThat((String) JsonPath.read(second, "$.deviceId")).isEqualTo(JsonPath.read(first, "$.deviceId"));
+        assertThat((String) JsonPath.read(second, "$.personId")).isNotEqualTo(JsonPath.read(first, "$.personId"));
         assertThat(mvc.get().uri("/v1/health").header(HttpHeaders.AUTHORIZATION, TestAuth.bearer(JsonPath.read(first, "$.token"))))
-                .hasStatus(401);
+                .hasStatusOk();
         assertThat(mvc.get().uri("/v1/health").header(HttpHeaders.AUTHORIZATION, TestAuth.bearer(JsonPath.read(second, "$.token"))))
                 .hasStatusOk();
+    }
+
+    @Test
+    void enrollmentNeedsExactlyOneOfPersonIdAndPersonName() {
+        assertThat(mvc.post().uri("/v1/admin/enrollments").header(HttpHeaders.AUTHORIZATION, TestAuth.adminBasic())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"deviceName\": \"x\"}")).hasStatus(400);
+        assertThat(mvc.post().uri("/v1/admin/enrollments").header(HttpHeaders.AUTHORIZATION, TestAuth.adminBasic())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"personId\": \"%s\", \"deviceName\": \"x\"}".formatted(UUID.randomUUID()))).hasStatus(404);
     }
 
     @Test
@@ -120,7 +138,7 @@ class EnrollmentAndTokenAuthTest {
         String list = json(devices);
         assertThat((List<String>) JsonPath.read(list, "$[?(@.deviceId == '" + deviceId + "')].lastUsedAt")).hasSize(1)
                 .doesNotContainNull();
-        assertThat((List<String>) JsonPath.read(list, "$[?(@.deviceId == '" + deviceId + "')].userName"))
+        assertThat((List<String>) JsonPath.read(list, "$[?(@.deviceId == '" + deviceId + "')].personName"))
                 .containsExactly("Ola");
     }
 
@@ -134,7 +152,8 @@ class EnrollmentAndTokenAuthTest {
         assertThat(mvc.delete().uri("/v1/admin/devices/{id}", deviceId).header(HttpHeaders.AUTHORIZATION, TestAuth.adminBasic()))
                 .hasStatus(204);
 
-        assertThat(mvc.get().uri("/v1/health").header(HttpHeaders.AUTHORIZATION, TestAuth.bearer(token))).hasStatus(401);
+        assertThat(mvc.get().uri("/v1/health").header(HttpHeaders.AUTHORIZATION, TestAuth.bearer(token))).hasStatus(401)
+                .bodyJson().extractingPath("$.error").isEqualTo("device_revoked");
         assertThat(mvc.delete().uri("/v1/admin/devices/{id}", UUID.randomUUID()).header(HttpHeaders.AUTHORIZATION, TestAuth.adminBasic()))
                 .hasStatus(404);
     }

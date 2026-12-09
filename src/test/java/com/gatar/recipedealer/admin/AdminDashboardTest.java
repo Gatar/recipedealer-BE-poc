@@ -97,22 +97,27 @@ class AdminDashboardTest {
     }
 
     @Test
-    void usersAreListedAndTheAdminChangesARole() {
-        String users = TestAuth.body(get("/v1/admin/users?householdId={h}", Households.DEFAULT_ID));
-        List<String> ids = JsonPath.read(users, "$[?(@.userName == 'Dash-" + sfx + "')].userId");
+    void personsAreListedRenamedAndRemoved() {
+        String persons = TestAuth.body(get("/v1/admin/persons?householdId={h}", Households.DEFAULT_ID));
+        List<String> ids = JsonPath.read(persons, "$[?(@.name == 'Dash-" + sfx + "')].personId");
         assertThat(ids).hasSize(1);
-        var changed = mvc.patch().uri("/v1/admin/users/{id}", ids.getFirst())
+        var renamed = mvc.patch().uri("/v1/admin/persons/{id}", ids.getFirst())
                 .header(HttpHeaders.AUTHORIZATION, TestAuth.adminBasic())
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"role\": \"owner\", \"email\": \"dash-" + sfx + "@example.org\"}").exchange();
-        assertThat(changed).hasStatusOk();
-        assertThat(JsonPath.<String>read(TestAuth.body(changed), "$.role")).isEqualTo("owner");
-        assertThat(mvc.patch().uri("/v1/admin/users/{id}", ids.getFirst())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"name\": \"Dash2-" + sfx + "\"}").exchange();
+        assertThat(renamed).hasStatusOk();
+        assertThat(JsonPath.<String>read(TestAuth.body(renamed), "$.name")).isEqualTo("Dash2-" + sfx);
+        assertThat(JsonPath.<Boolean>read(TestAuth.body(renamed), "$.owner")).isFalse();
+        assertThat(mvc.patch().uri("/v1/admin/persons/{id}", UUID.randomUUID())
                 .header(HttpHeaders.AUTHORIZATION, TestAuth.adminBasic())
-                .contentType(MediaType.APPLICATION_JSON).content("{\"role\": \"king\"}")).hasStatus(400);
-        assertThat(mvc.patch().uri("/v1/admin/users/{id}", UUID.randomUUID())
-                .header(HttpHeaders.AUTHORIZATION, TestAuth.adminBasic())
-                .contentType(MediaType.APPLICATION_JSON).content("{\"role\": \"owner\"}")).hasStatus(404);
+                .contentType(MediaType.APPLICATION_JSON).content("{\"name\": \"X\"}")).hasStatus(404);
+
+        String other = TestAuth.body(TestAuth.enrollRequest(mvc, "Gone-" + sfx, "phone"));
+        assertThat(mvc.delete().uri("/v1/admin/persons/{id}", JsonPath.<String>read(other, "$.personId"))
+                .header(HttpHeaders.AUTHORIZATION, TestAuth.adminBasic())).hasStatus(204);
+        assertThat(mvc.get().uri("/v1/health").header(HttpHeaders.AUTHORIZATION,
+                TestAuth.bearer(JsonPath.read(other, "$.token")))).hasStatus(401);
+        assertThat(mvc.delete().uri("/v1/admin/persons/{id}", UUID.randomUUID())
+                .header(HttpHeaders.AUTHORIZATION, TestAuth.adminBasic())).hasStatus(404);
     }
 
     @Test
@@ -135,7 +140,7 @@ class AdminDashboardTest {
         assertThat(JsonPath.<List<String>>read(waiting, "$[*].status")).containsOnly("needs_decision");
         assertThat(TestAuth.body(get("/v1/admin/captures?status=done"))).doesNotContain(pending.toString());
         String all = TestAuth.body(get("/v1/admin/captures"));
-        assertThat(JsonPath.<List<String>>read(all, "$[?(@.captureId == '" + pending + "')].userName"))
+        assertThat(JsonPath.<List<String>>read(all, "$[?(@.captureId == '" + pending + "')].personName"))
                 .containsExactly("Dash-" + sfx);
     }
 

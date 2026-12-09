@@ -24,8 +24,29 @@ import org.springframework.security.web.authentication.www.BasicAuthenticationFi
 import com.gatar.recipedealer.web.ApiError;
 
 @Configuration
-@EnableConfigurationProperties({AdminProperties.class, RegistrationProperties.class})
+@EnableConfigurationProperties({AdminProperties.class, AuthProperties.class})
 public class SecurityConfig {
+
+    /**
+     * Public pages that read a code or token from the URL fragment ({@code /j}, {@code /revert}): no login, a CSP
+     * without inline scripts and no framing (docs/accounts-simplification.md §5).
+     */
+    @Bean
+    @Order(0)
+    SecurityFilterChain pageChain(HttpSecurity http) throws Exception {
+        return http
+                .securityMatcher("/j", "/revert", "/pages/**")
+                .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
+                .headers(headers -> headers.frameOptions(frame -> frame.deny())
+                        .referrerPolicy(referrer -> referrer.policy(
+                                org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter
+                                        .ReferrerPolicy.NO_REFERRER))
+                        .contentSecurityPolicy(csp -> csp.policyDirectives(
+                                "default-src 'self'; script-src 'self'; style-src 'self'; frame-ancestors 'none'")))
+                .csrf(csrf -> csrf.disable())
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .build();
+    }
 
     /**
      * {@code /v1/admin/**} and the dashboard {@code /admin/**}: HTTP Basic with the admin credentials from the
@@ -55,15 +76,17 @@ public class SecurityConfig {
                 .build();
     }
 
-    /** Everything else: device bearer tokens, except registration and login. */
+    /** Everything else: device bearer tokens, except logins, pairing and the restore-secret exchange. */
     @Bean
     @Order(2)
     SecurityFilterChain deviceChain(HttpSecurity http, DeviceTokenService tokens) throws Exception {
-        AuthenticationEntryPoint unauthorized = (request, response, e) ->
-                AdminAuthRateLimiter.write(response, HttpStatus.UNAUTHORIZED, ApiError.of("unauthorized", "valid bearer token required"));
+        AuthenticationEntryPoint unauthorized = (request, response, e) -> AdminAuthRateLimiter.write(response,
+                HttpStatus.UNAUTHORIZED, request.getAttribute(BearerTokenFilter.REVOKED) != null
+                        ? ApiError.of("device_revoked", "this device was removed from its household")
+                        : ApiError.of("unauthorized", "valid bearer token required"));
         return http
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/error", "/v1/auth/**").permitAll()
+                        .requestMatchers("/error", "/v1/auth/**", "/v1/devices/rotate").permitAll()
                         .anyRequest().authenticated())
                 .addFilterBefore(new BearerTokenFilter(tokens), UsernamePasswordAuthenticationFilter.class)
                 .exceptionHandling(ex -> ex.authenticationEntryPoint(unauthorized))

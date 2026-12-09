@@ -18,6 +18,8 @@ public class Alarms {
 
     /** An AI reservation outlived its job (should not happen: points to a bug). */
     public static final String HANGING_RESERVATION = "hanging_ai_reservation";
+    /** Unusually many login e-mails or wrong codes within an hour (an attack on sending or guessing, §4–§5). */
+    public static final String LOGIN_TRAFFIC = "login_traffic";
 
     private final JdbcClient jdbc;
 

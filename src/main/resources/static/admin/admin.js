@@ -189,16 +189,10 @@ function renderHouseholds() {
             await refresh('households');
         }}, 'Zapisz');
         const limits = el('button', {class: 'secondary', onclick: () => openLimits(h.householdId, h.name)}, 'Limity');
-        const invite = el('button', {class: 'secondary', onclick: async () => {
-            const invitation = await run(() => api('/households/' + h.householdId + '/invitations', {method: 'POST'}));
-            const box = document.getElementById('invitation-result');
-            box.textContent = 'Kod zaproszenia do „' + h.name + '”: ' + invitation.code + ' (ważny do '
-                + date(invitation.expiresAt) + ', jednorazowy)';
-            box.classList.remove('hidden');
-        }}, 'Zaproszenie');
         const remove = h.householdId === DEFAULT_HOUSEHOLD ? null : el('button', {class: 'danger', onclick: async () => {
-            if (!confirm('Usunąć dom „' + h.name + '” razem z jego ' + h.users + ' użytkownikami? Ich urządzenia przestaną działać, '
-                + 'a wszystkie dane domu (przepisy, zrzuty, zdjęcia, konta) zostaną trwale usunięte. Tego nie da się cofnąć.')) return;
+            if (!confirm('Usunąć dom „' + h.name + '” razem z ' + h.persons + ' osobami? Ich urządzenia przestaną działać, '
+                + 'a wszystkie dane domu (przepisy, zrzuty, zdjęcia, osoby, adresy logowania) zostaną trwale usunięte. '
+                + 'Tego nie da się cofnąć.')) return;
             await run(() => api('/households/' + h.householdId, {method: 'DELETE'}), 'Usunięto dom „' + h.name + '”.');
             await refresh('households');
         }}, 'Usuń');
@@ -206,6 +200,8 @@ function renderHouseholds() {
             ? limitCell(h, 'aiMonthly', h.usage.aiThisMonth) : limitCell(h, 'aiTotal', h.usage.aiTotal);
         return el('tr', {class: h.deletedAt ? 'deleted' : null},
             el('td', {}, name, el('div', {class: 'muted'}, short(h.householdId))),
+            el('td', {}, h.ownerName || el('span', {class: 'muted'}, 'brak'),
+                ...h.ownerLogins.map(login => el('div', {class: 'muted'}, login))),
             el('td', {}, el('span', {class: 'badge' + (h.plan === 'premium' ? ' warn' : '')}, PLAN_NAMES[h.plan] || h.plan),
                 h.plan === 'premium' ? el('div', {class: 'muted'}, h.premiumUntil ? 'do ' + date(h.premiumUntil) : 'bez końca') : null),
             limitCell(h, 'recipes', h.usage.recipes),
@@ -215,14 +211,14 @@ function renderHouseholds() {
             el('td', {class: 'num', title: h.limits.llmBudgetUsd.source === 'override' ? 'nadpisanie' : 'plan'},
                 usd(spent, 4), ' / ', limitText('llmBudgetUsd', fuse), h.limits.llmBudgetUsd.source === 'override' ? '*' : '',
                 fuse ? el('div', {class: 'progress' + (share >= 1 ? ' over' : '')}, bar) : null),
-            el('td', {class: 'num'}, h.users),
+            el('td', {class: 'num'}, h.persons),
             limitCell(h, 'devices', h.usage.devices),
             el('td', {class: 'num'}, h.captures),
             el('td', {class: 'nowrap'}, date(h.createdAt), h.deletedAt ? el('div', {}, 'usunięty ' + date(h.deletedAt)) : null),
-            el('td', {class: 'actions'}, h.deletedAt ? null : [save, limits, invite, remove]));
+            el('td', {class: 'actions'}, h.deletedAt ? null : [save, limits, remove]));
     });
-    table('households-table', ['Nazwa', 'Plan', ['Przepisy', 'num'], ['AI', 'num'], ['Kredyty AI', 'num'],
-        ['Wtopy 24 h', 'num'], ['Claude w miesiącu / bezpiecznik', 'num'], ['Użytk.', 'num'], ['Urządz.', 'num'],
+    table('households-table', ['Nazwa', 'Właściciel', 'Plan', ['Przepisy', 'num'], ['AI', 'num'], ['Kredyty AI', 'num'],
+        ['Wtopy 24 h', 'num'], ['Claude w miesiącu / bezpiecznik', 'num'], ['Osoby', 'num'], ['Urządz.', 'num'],
         ['Zrzuty', 'num'], 'Utworzony', ''], rows);
 }
 
@@ -320,8 +316,8 @@ async function renderLimits(householdId) {
     fill(grants, ['Kiedy', 'Ile', 'Źródło', 'Notatka', 'Kto'], v.grants.map(g => el('tr', {},
         el('td', {class: 'nowrap'}, date(g.createdAt)), el('td', {class: 'num'}, '+' + g.amount), el('td', {}, g.source),
         el('td', {}, g.note || ''), el('td', {}, g.createdBy || ''))), 'Brak.');
-    fill(users, ['Osoba', 'W tym miesiącu', 'Łącznie'], v.aiByUser.map(u => el('tr', {},
-        el('td', {}, u.userName || DELETED_ACCOUNT), el('td', {class: 'num'}, u.aiThisMonth), el('td', {class: 'num'}, u.aiTotal))),
+    fill(users, ['Osoba', 'W tym miesiącu', 'Łącznie'], v.aiByPerson.map(u => el('tr', {},
+        el('td', {}, u.name || DELETED_ACCOUNT), el('td', {class: 'num'}, u.aiThisMonth), el('td', {class: 'num'}, u.aiTotal))),
         'Brak przepisów AI.');
     changesTable('limit-changes-table', v.changes, false);
 }
@@ -374,13 +370,14 @@ async function loadAlarms() {
 
 async function loadOverview() {
     const o = await api('/overview');
+    document.getElementById('email-login-switch').checked = (await api('/login-settings')).emailLoginDisabled;
     const openAlarms = await loadAlarms();
     const card = (label, value, sub) => el('div', {class: 'card'},
         el('div', {class: 'label'}, label), el('div', {class: 'value'}, value), sub ? el('div', {class: 'sub'}, sub) : null);
     document.getElementById('overview-cards').replaceChildren(
         card('Alarmy', openAlarms, openAlarms ? 'do sprawdzenia' : 'brak'),
         card('Domy', o.households),
-        card('Użytkownicy', o.users),
+        card('Osoby', o.persons),
         card('Urządzenia', o.devices),
         card('Przepisy', o.recipes, o.deletedRecipes + ' usuniętych'),
         card('Zrzuty', o.captures),
@@ -397,60 +394,37 @@ async function loadOverview() {
         el('div', {class: 'muted'}, 'Czas serwera: ' + date(o.serverTime)));
 }
 
-// --- users and devices ---
+// --- persons and devices ---
 
-async function loadUsers() {
-    const household = document.querySelector('.household-filter[data-for=users]').value;
-    const deleted = document.getElementById('users-deleted').checked;
-    const users = await api('/users?deleted=' + deleted + (household ? '&householdId=' + household : ''));
-    table('users-table', ['Użytkownik', 'Dom', 'Rola', 'E-mail', 'Hasło', ['Urządzenia', 'num'], 'Ostatnio aktywny', 'Utworzony', ''],
-        users.map(u => {
-            // an owner must have an e-mail address: the server answers 409 member_email_required otherwise
-            const role = el('select', {disabled: !!u.deletedAt, onchange: async () => {
-                await run(() => api('/users/' + u.userId, {method: 'PATCH', body: {role: role.value}}),
-                    u.userName + ': rola ' + role.value + '.');
-                await refresh('users');
-            }}, ['owner', 'member'].map(r => el('option', {value: r, selected: r === u.role}, r === 'owner' ? 'właściciel' : 'członek')));
-            const email = el('input', {class: 'name', type: 'email', value: u.email || '', maxlength: '254',
-                placeholder: 'brak', disabled: !!u.deletedAt});
-            const saveEmail = el('button', {class: 'secondary', disabled: !!u.deletedAt, onclick: async () => {
-                const value = email.value.trim();
-                if (value === (u.email || '')) return;
-                await run(() => api('/users/' + u.userId, {method: 'PATCH', body: {email: value}}),
-                    u.userName + ': ' + (value ? 'e-mail ' + value : 'bez e-maila') + '.');
-                await refresh('users');
-            }}, 'Zapisz');
-            const remove = el('button', {class: 'danger', onclick: async () => {
-                if (!confirm('Usunąć użytkownika „' + u.userName + '”? Jego nazwa, e-mail, hasło i urządzenia zostaną trwale usunięte; '
-                    + 'przepisy zostają w domu bez autora. Tego nie da się cofnąć.')) return;
-                await run(() => api('/users/' + u.userId, {method: 'DELETE'}), 'Usunięto ' + u.userName + '.');
-                await refresh('users');
-            }}, 'Usuń');
-            const name = el('input', {class: 'name', value: u.userName, maxlength: '100', disabled: !!u.deletedAt});
+async function loadPersons() {
+    const household = document.querySelector('.household-filter[data-for=persons]').value;
+    const deleted = document.getElementById('persons-deleted').checked;
+    const persons = await api('/persons?deleted=' + deleted + (household ? '&householdId=' + household : ''));
+    table('persons-table', ['Osoba', 'Dom', 'Rola', ['Urządzenia', 'num'], 'Ostatnio aktywna', 'Utworzona', ''],
+        persons.map(p => {
+            const name = el('input', {class: 'name', value: p.name || '', maxlength: '50', disabled: !!p.deletedAt});
             const rename = el('button', {class: 'secondary', onclick: async () => {
-                const userName = name.value.trim();
-                if (userName === u.userName) return;
-                await run(() => api('/users/' + u.userId, {method: 'PATCH', body: {userName}}),
-                    'Nowa nazwa: ' + userName + ' (loguje się nią od teraz).');
-                await refresh('users');
-            }}, 'Zapisz nazwę');
-            const password = el('button', {class: 'secondary', onclick: () => askPassword(u)}, 'Hasło…');
-            return el('tr', {class: u.deletedAt ? 'deleted' : null},
-                el('td', {}, u.deletedAt ? (u.userName || DELETED_ACCOUNT) : name), el('td', {}, u.householdName), el('td', {}, role),
-                el('td', {class: 'nowrap'}, u.deletedAt ? (u.email || '–') : [email, ' ', saveEmail]),
-                el('td', {}, u.hasPassword ? 'tak' : 'nie'), el('td', {class: 'num'}, u.devices),
-                el('td', {class: 'nowrap'}, date(u.lastUsedAt)), el('td', {class: 'nowrap'}, date(u.createdAt)),
-                el('td', {class: 'actions'}, u.deletedAt ? 'usunięty ' + date(u.deletedAt) : [rename, password, remove]));
+                const value = name.value.trim();
+                if (value === p.name) return;
+                await run(() => api('/persons/' + p.personId, {method: 'PATCH', body: {name: value}}), 'Nowe imię: ' + value + '.');
+                await refresh('persons');
+            }}, 'Zapisz imię');
+            // the owner is never removed here: it hands the household over or deletes it in the app
+            const remove = p.owner ? null : el('button', {class: 'danger', onclick: async () => {
+                if (!confirm('Usunąć osobę „' + p.name + '”? Jej imię i urządzenia zostaną trwale usunięte; '
+                    + 'przepisy zostają w domu bez autora. Tego nie da się cofnąć.')) return;
+                await run(() => api('/persons/' + p.personId, {method: 'DELETE'}), 'Usunięto ' + p.name + '.');
+                await refresh('persons');
+            }}, 'Usuń');
+            const role = p.owner ? el('span', {class: 'badge'}, 'właściciel')
+                : p.formerOwner ? el('span', {class: 'badge warn', title: 'może przejąć dom bez właściciela'}, 'był właścicielem')
+                : '';
+            return el('tr', {class: p.deletedAt ? 'deleted' : null},
+                el('td', {}, p.deletedAt ? (p.name || DELETED_ACCOUNT) : name), el('td', {}, p.householdName),
+                el('td', {}, role), el('td', {class: 'num'}, p.devices),
+                el('td', {class: 'nowrap'}, date(p.lastUsedAt)), el('td', {class: 'nowrap'}, date(p.createdAt)),
+                el('td', {class: 'actions'}, p.deletedAt ? 'usunięta ' + date(p.deletedAt) : [rename, remove]));
         }));
-}
-
-let passwordUser = null;
-
-function askPassword(user) {
-    passwordUser = user;
-    document.getElementById('password-user').textContent = user.userName;
-    document.getElementById('password-form').reset();
-    document.getElementById('password-dialog').showModal();
 }
 
 async function loadDevices() {
@@ -458,9 +432,9 @@ async function loadDevices() {
     const revoked = document.getElementById('devices-revoked').checked;
     const devices = (await api('/devices'))
         .filter(d => (!household || d.householdId === household) && (revoked || !d.revokedAt));
-    table('devices-table', ['Urządzenie', 'Użytkownik', 'Dom', 'Dodane', 'Ostatnio użyte', ''], devices.map(d => {
+    table('devices-table', ['Urządzenie', 'Osoba', 'Dom', 'Dodane', 'Ostatnio użyte', ''], devices.map(d => {
         const revoke = el('button', {class: 'danger', onclick: async () => {
-            if (!confirm('Odwołać urządzenie „' + d.deviceName + '” (' + d.userName + ')? Użytkownik może się na nim zalogować ponownie.')) return;
+            if (!confirm('Odłączyć urządzenie „' + d.deviceName + '” (' + d.personName + ')? Może dołączyć ponownie kodem z innego urządzenia domu.')) return;
             await run(() => api('/devices/' + d.deviceId, {method: 'DELETE'}), 'Odwołano urządzenie.');
             await refresh('devices');
         }}, 'Odwołaj');
@@ -472,7 +446,7 @@ async function loadDevices() {
             await refresh('devices');
         }}, 'Zapisz nazwę');
         return el('tr', {class: d.revokedAt ? 'deleted' : null},
-            el('td', {}, d.revokedAt ? (d.deviceName || '–') : [name, ' ', rename]), el('td', {}, d.userName || DELETED_ACCOUNT),
+            el('td', {}, d.revokedAt ? (d.deviceName || '–') : [name, ' ', rename]), el('td', {}, d.personName || DELETED_ACCOUNT, d.deviceModel ? el('div', {class: 'muted'}, d.deviceModel) : null),
             el('td', {}, householdName(d.householdId)),
             el('td', {class: 'nowrap'}, date(d.createdAt)), el('td', {class: 'nowrap'}, date(d.lastUsedAt)),
             el('td', {class: 'actions'}, d.revokedAt ? 'odwołane ' + date(d.revokedAt) : revoke));
@@ -524,7 +498,7 @@ async function showRecipe(recipeId) {
         el('h3', {}, 'Historia (' + detail.revisions.length + ')'),
         el('table', {}, el('tbody', {}, detail.revisions.map(v => el('tr', {},
             el('td', {class: 'nowrap'}, date(v.createdAt)), el('td', {}, v.origin === 'USER' ? 'użytkownik' : 'automat'),
-            el('td', {}, v.userName || '–'), el('td', {}, v.head ? el('span', {class: 'badge'}, 'aktualna') : ''),
+            el('td', {}, v.personName || '–'), el('td', {}, v.head ? el('span', {class: 'badge'}, 'aktualna') : ''),
             el('td', {class: 'muted'}, v.captureId ? 'zrzut ' + short(v.captureId) : ''))))),
         el('h3', {}, 'Treść (JSON)'), el('pre', {}, JSON.stringify(c, null, 2))));
     document.getElementById('recipe-dialog').showModal();
@@ -551,7 +525,7 @@ async function loadCaptures() {
             }})),
             el('td', {class: 'nowrap'}, date(c.receivedAt)),
             el('td', {}, c.householdName),
-            el('td', {}, c.userName || DELETED_ACCOUNT, el('div', {class: 'muted'}, c.deviceName)),
+            el('td', {}, c.personName || DELETED_ACCOUNT, el('div', {class: 'muted'}, c.deviceName)),
             el('td', {}, c.sourceType.toLowerCase(), c.attachments ? el('div', {class: 'muted'}, c.attachments + ' zał.') : null),
             el('td', {class: 'wrap'}, c.title || '(bez tytułu)', c.sourceUrl ? el('div', {class: 'muted'}, c.sourceUrl) : null),
             el('td', {class: 'wrap'}, el('span', {class: 'badge' + (c.status === 'needs_attention' ? ' bad' : c.status === 'done' ? '' : ' warn')}, c.status),
@@ -618,7 +592,7 @@ const loaders = {
     overview: loadOverview,
     households: async () => { await loadHouseholds(); renderHouseholds(); },
     plans: loadPlans,
-    users: loadUsers,
+    persons: loadPersons,
     devices: loadDevices,
     recipes: loadRecipes,
     captures: loadCaptures,
@@ -651,7 +625,17 @@ window.addEventListener('hashchange', () => {
 for (const select of document.querySelectorAll('.household-filter')) {
     select.addEventListener('change', () => refresh(select.dataset.for));
 }
-document.getElementById('users-deleted').addEventListener('change', () => refresh('users'));
+document.getElementById('persons-deleted').addEventListener('change', () => refresh('persons'));
+document.getElementById('email-login-switch').addEventListener('change', async e => {
+    const disabled = e.target.checked;
+    if (disabled && !confirm('Wyłączyć logowanie kodem z maila dla wszystkich? Google i kody dołączenia działają dalej.')) {
+        e.target.checked = false;
+        return;
+    }
+    await run(() => api('/login-settings', {method: 'PATCH', body: {emailLoginDisabled: disabled}}),
+        disabled ? 'Logowanie kodem z maila wyłączone.' : 'Logowanie kodem z maila włączone.');
+    await refresh('overview');
+});
 document.getElementById('devices-revoked').addEventListener('change', () => refresh('devices'));
 document.getElementById('recipes-deleted').addEventListener('change', () => refresh('recipes'));
 let searchTimer;
@@ -684,23 +668,9 @@ document.getElementById('enroll-form').addEventListener('submit', async e => {
     box.textContent = 'Token urządzenia (pokazany tylko teraz): ' + result.token;
     box.classList.remove('hidden');
     e.target.reset();
-    await refresh('users');
+    await refresh('persons');
 });
 
-document.getElementById('password-form').addEventListener('submit', async e => {
-    e.preventDefault();
-    const form = new FormData(e.target);
-    if (form.get('password') !== form.get('repeat')) {
-        toast('Hasła się różnią.', true);
-        return;
-    }
-    await run(() => api('/users/' + passwordUser.userId, {method: 'PATCH', body: {password: form.get('password')}}),
-        'Ustawiono nowe hasło dla ' + passwordUser.userName + '.');
-    document.getElementById('password-dialog').close();
-    await refresh('users');
-});
-document.querySelector('#password-dialog [data-close]').addEventListener('click',
-    () => document.getElementById('password-dialog').close());
 
 document.getElementById('household-form').addEventListener('submit', async e => {
     e.preventDefault();

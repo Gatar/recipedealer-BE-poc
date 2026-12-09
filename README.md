@@ -35,8 +35,10 @@ Flyway, JUnit + Testcontainers. Deployed with Docker Compose (app, PostgreSQL, C
 The full reference is [`docs/api.md`](docs/api.md): every endpoint with its request, responses and error codes.
 `ApiDocumentationTest` fails the build when the code and that file list different endpoints.
 
-In short: a user registers (`POST /v1/auth/register`, with the household registration code) or logs in
-(`POST /v1/auth/login`) and gets a device token. Devices authenticate with `Authorization: Bearer <device token>`
+In short: a household's owner logs in with Google or an e-mail code (`/v1/auth/google`, `/v1/auth/email/*`) and
+gets a ticket; `POST /v1/auth/sessions` turns it into a device token (founding a household on the first login).
+Other devices join with a pairing code (`POST /v1/auth/pair`) or move with a restore secret
+(`POST /v1/devices/rotate`). Devices authenticate with `Authorization: Bearer <device token>`
 and use `/v1/captures`, `/v1/recipes`, `/v1/tags`, `/v1/blobs`, `/v1/me` and `/v1/health`. The admin uses HTTP Basic on `/v1/admin/**` (enrollments, devices,
 backups, LLM comparisons and reprocessing, API key check). Errors are `{"error": "...", "details": ["..."]}`.
 
@@ -62,9 +64,12 @@ export RECIPEDEALER_ADMIN_PASSWORD_HASH="$(docker run --rm caddy:2.11.7 caddy ha
 ```
 
 Configuration (environment variables): `DB_URL`, `DB_USER`, `DB_PASSWORD`, `BLOB_DIR`, `BACKUP_DIR`,
-`RECIPEDEALER_ADMIN_USERNAME`, `RECIPEDEALER_ADMIN_PASSWORD_HASH` (bcrypt), `REGISTRATION_CODE`, `MAX_USERS`
-(default 10), `ANTHROPIC_API_KEY`, `MISTRAL_API_KEY`, `DEADMAN_API_KEY_URL`. The admin credentials never live in the database; without
-them the admin endpoints answer 401. Without `REGISTRATION_CODE` self-service registration is disabled. Without
+`RECIPEDEALER_ADMIN_USERNAME`, `RECIPEDEALER_ADMIN_PASSWORD_HASH` (bcrypt), `AUTH_SECRET` (required, at least 32
+random characters: signs nonces, keys the free AI trace), `PUBLIC_URL` (links in mails and pairing QR codes),
+`GOOGLE_CLIENT_ID` (web client id; without it Google sign-in answers 503), `AUTH_TEST_TICKETS` (stage only),
+`MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, `MAIL_SUBJECT_PREFIX` (without `MAIL_HOST`
+mails are only logged), `ANTHROPIC_API_KEY`, `MISTRAL_API_KEY`, `DEADMAN_API_KEY_URL`. The admin credentials never
+live in the database; without them the admin endpoints answer 401. Without
 `ANTHROPIC_API_KEY` the LLM extraction steps are disabled (one WARN at startup); without `MISTRAL_API_KEY`
 `POST /v1/transcriptions` answers 503.
 
@@ -208,15 +213,17 @@ running.
 
 ```bash
 curl -u admin:'your-admin-password' -H 'Content-Type: application/json' \
-  -d '{"userName":"Ania","deviceName":"Pixel 9"}' \
+  -d '{"personName":"Ania","deviceName":"Pixel 9"}' \
   https://<server>/v1/admin/enrollments
-# → {"token":"rd_...","userId":"...","deviceId":"..."}   (the token is shown only once)
+# → {"token":"rd_...","personId":"...","deviceId":"..."}   (the token is shown only once)
 
 curl -u admin:'your-admin-password' https://<server>/v1/admin/devices
 curl -u admin:'your-admin-password' -X DELETE https://<server>/v1/admin/devices/<deviceId>   # revoke
 ```
 
-Shared devices are users too: enroll the kitchen tablet with `"userName":"Tablet"`.
+A new `personName` adds a person (a shared kitchen tablet can be its own person, `"personName":"Tablet"`); another
+device of an existing person: `{"personId":"…","deviceName":"Tablet"}`. Admin enrollments skip the device limit and
+assign no login; the app's normal way in is a login or a pairing code.
 
 ### Backups
 

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="pl">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>To nie ja – RecipeDealer</title>
+    <link rel="stylesheet" href="/pages/style.css">
+    <script src="/pages/revert.js" defer></script>
+</head>
+<body>
+<header><a class="home" href="https://recipedealer.com/">RecipeDealer</a></header>
+<main>
+    <h1>To nie ja</h1>
+    <div id="ask" class="hidden">
+        <p>Jeśli zmiana sposobu logowania albo właściciela domu nie pochodzi od Ciebie, cofnij ją. Przywrócimy poprzednie
+            adresy i poprzedniego właściciela, a wszystkie urządzenia będą musiały ponownie potwierdzić czynności
+            właściciela.</p>
+        <p><button id="revert" type="button">Cofnij zmianę</button></p>
+    </div>
+    <p id="done" class="hidden">Zmiana została cofnięta. Poprzednie adresy logowania i właściciel domu znów działają.</p>
+    <p id="failed" class="hidden error">Ten link już nie działa: wygasł (7 dni), został użyty albo jest nieprawidłowy.</p>
+    <p id="error" class="hidden error">Nie udało się połączyć z serwerem. Spróbuj ponownie za chwilę.</p>
+</main>
+</body>
+</html>

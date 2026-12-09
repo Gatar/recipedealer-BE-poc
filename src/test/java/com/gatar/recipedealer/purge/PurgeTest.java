@@ -143,33 +143,29 @@ class PurgeTest {
     }
 
     @Test
-    void aDeletedAccountKeepsNoPersonalData() {
+    void aPersonWhoLeftKeepsNoPersonalData() {
         String me = TestAuth.body(mvc.get().uri("/v1/me").header(HttpHeaders.AUTHORIZATION, TestAuth.bearer(token)).exchange());
-        UUID userId = UUID.fromString(JsonPath.read(me, "$.userId"));
+        UUID userId = UUID.fromString(JsonPath.read(me, "$.personId"));
         UUID recipeId = recipeWithCapture(token)[0];
 
-        assertThat(mvc.delete().uri("/v1/me").header(HttpHeaders.AUTHORIZATION, TestAuth.bearer(token))).hasStatus(204);
+        assertThat(mvc.delete().uri("/v1/me/person").header(HttpHeaders.AUTHORIZATION, TestAuth.bearer(token)))
+                .hasStatus(204);
 
-        assertThat(jdbc.sql("SELECT name, email, password_hash FROM app_user WHERE id = :id").param("id", userId)
-                .query().singleRow()).containsEntry("name", null).containsEntry("email", null)
-                .containsEntry("password_hash", null);
+        assertThat(jdbc.sql("SELECT name, deleted_at IS NOT NULL AS deleted FROM person WHERE id = :id")
+                .param("id", userId).query().singleRow()).containsEntry("name", null).containsEntry("deleted", true);
         assertThat(jdbc.sql("SELECT device_name FROM device_token WHERE user_id = :id").param("id", userId)
                 .query(String.class).list()).containsOnlyNulls();
         assertThat(mvc.get().uri("/v1/me").header(HttpHeaders.AUTHORIZATION, TestAuth.bearer(token))).hasStatus(401);
         // the recipe stays in the household, without an author name
         assertThat(count("SELECT count(*) FROM recipe WHERE id = :id AND deleted_at IS NULL", recipeId)).isOne();
-        // the name is free again
-        assertThat(TestAuth.enrollRequest(mvc, "Purge-" + sfx, "phone")).hasStatus(201);
     }
 
     @Test
     void aDeletedHouseholdIsPurgedCompletely() throws IOException {
-        var created = mvc.post().uri("/v1/auth/households").contentType(MediaType.APPLICATION_JSON).content("""
-                {"householdName": "Dom %s", "userName": "Gone-%s", "password": "hasło", "deviceName": "Pixel",
-                 "email": "gone-%s@example.org"}""".formatted(sfx, sfx, sfx)).exchange();
-        assertThat(created).hasStatus(201);
-        String owner = JsonPath.read(TestAuth.body(created), "$.token");
-        UUID householdId = UUID.fromString(JsonPath.read(TestAuth.body(created), "$.householdId"));
+        String created = TestAuth.found(mvc, TestAuth.testEmail("gone-" + sfx), "Gone");
+        String owner = JsonPath.read(created, "$.token");
+        UUID householdId = UUID.fromString(JsonPath.read(created, "$.me.household.householdId"));
+        String code = TestAuth.pairingCode(mvc, owner);
         UUID[] ids = recipeWithCapture(owner);
         MvcTestResult photo = mvc.post().uri("/v1/blobs").header(HttpHeaders.AUTHORIZATION, TestAuth.bearer(owner))
                 .multipart().part(new MockPart("image", "photo.png", png(), MediaType.IMAGE_PNG)).exchange();
@@ -179,7 +175,11 @@ class PurgeTest {
         assertThat(purge.purgeHousehold(householdId)).isTrue();
 
         assertThat(count("SELECT count(*) FROM household WHERE id = :id", householdId)).isZero();
-        assertThat(count("SELECT count(*) FROM app_user WHERE household_id = :id", householdId)).isZero();
+        assertThat(count("SELECT count(*) FROM person WHERE household_id = :id", householdId)).isZero();
+        assertThat(count("SELECT count(*) FROM login_identity WHERE household_id = :id", householdId)).isZero();
+        assertThat(count("SELECT count(*) FROM pairing_code WHERE household_id = :id", householdId)).isZero();
+        assertThat(TestAuth.pairRequest(mvc, "{\"code\": \"" + code + "\", \"personName\": \"X\", \"deviceName\": \"P\"}"))
+                .hasStatus(403);
         assertThat(count("SELECT count(*) FROM recipe WHERE id = :id", ids[0])).isZero();
         assertThat(count("SELECT count(*) FROM capture WHERE id = :id", ids[1])).isZero();
         assertThat(count("SELECT count(*) FROM user_photo WHERE household_id = :id", householdId)).isZero();

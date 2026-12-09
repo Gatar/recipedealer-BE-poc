@@ -15,6 +15,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.context.DynamicPropertyRegistrar;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
+import com.gatar.recipedealer.auth.DomainCheck;
 import com.gatar.recipedealer.backup.DatabaseDumper;
 
 @TestConfiguration(proxyBeanMethods = false)
@@ -25,7 +26,7 @@ public class TestcontainersConfiguration {
 
     public static final String ADMIN_USERNAME = "admin";
     public static final String ADMIN_PASSWORD = "test-admin-password";
-    public static final String REGISTRATION_CODE = "test-household-code";
+    public static final String AUTH_SECRET = "test-auth-secret-0123456789abcdef0123456789";
 
     @Bean
     @ServiceConnection
@@ -58,6 +59,25 @@ public class TestcontainersConfiguration {
         };
     }
 
+    /** Mails are recorded (also the bean that sends them: it implements MailTransport). */
+    @Bean
+    @Primary
+    TestMail testMail() {
+        return new TestMail();
+    }
+
+    @Bean
+    @Primary
+    DomainCheck testDomains() {
+        return new TestDomains();
+    }
+
+    @Bean
+    @Primary
+    TestGoogle testGoogle() {
+        return new TestGoogle();
+    }
+
     @Bean
     DynamicPropertyRegistrar testProperties() {
         String hash = new BCryptPasswordEncoder().encode(ADMIN_PASSWORD);
@@ -74,9 +94,10 @@ public class TestcontainersConfiguration {
             registry.add("recipedealer.backup.dir", backupDir::toString);
             registry.add("recipedealer.admin.username", () -> ADMIN_USERNAME);
             registry.add("recipedealer.admin.password-hash", () -> hash);
-            registry.add("recipedealer.registration.code", () -> REGISTRATION_CODE);
-            // Tests share one database and enroll many users; AccountTest checks the limit with its own service.
-            registry.add("recipedealer.registration.max-users", () -> 100_000);
+            registry.add("recipedealer.auth.secret", () -> AUTH_SECRET);
+            registry.add("recipedealer.auth.google-client-id", () -> "test-client.apps.googleusercontent.com");
+            // the stage test path: POST /v1/admin/test-tickets for @test.recipedealer.com (no MX check, no mail)
+            registry.add("recipedealer.auth.test-tickets", () -> true);
             // Tests use unique titles, so every capture would become a recipe at once; AutoNewTest runs its own service.
             registry.add("recipedealer.processing.auto-new", () -> false);
             // WebImageTest serves photos from localhost.

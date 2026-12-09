@@ -14,7 +14,7 @@
         <button data-tab="overview" class="active">Przegląd</button>
         <button data-tab="households">Domy</button>
         <button data-tab="plans">Plany i limity</button>
-        <button data-tab="users">Użytkownicy</button>
+        <button data-tab="persons">Osoby</button>
         <button data-tab="devices">Urządzenia</button>
         <button data-tab="recipes">Przepisy</button>
         <button data-tab="captures">Zrzuty</button>
@@ -38,6 +38,12 @@
             <button id="api-key-check">Sprawdź klucz teraz</button>
         </div>
         <div class="panel">
+            <h2>Logowanie</h2>
+            <p class="muted">Awaryjny wyłącznik logowania kodem z maila (np. zalew maili z kodami). Google i kody dołączenia
+                działają dalej.</p>
+            <label class="check"><input type="checkbox" id="email-login-switch"> logowanie kodem z maila wyłączone</label>
+        </div>
+        <div class="panel">
             <h2>Zrzuty według stanu</h2>
             <div id="overview-statuses"></div>
         </div>
@@ -48,11 +54,11 @@
             Niższy limit niczego nie usuwa, tylko blokuje nowe przepisy i odczyty AI. Miesiąc = miesiąc kalendarzowy czasu
             polskiego. Limity, premium i doładowania AI: przycisk „Limity”.</p>
         <div class="table-wrap"><table id="households-table"></table></div>
-        <p id="invitation-result" class="token hidden"></p>
         <div class="panel">
             <h2>Nowy dom</h2>
-            <p class="muted">Dom bez użytkowników, poza limitem domów, z planem free i szablonem dla nowych domów
-                (zakładka „Plany i limity”). Daj komuś kod zaproszenia: pierwsza osoba, która dołączy, zostaje właścicielem.</p>
+            <p class="muted">Dom bez osób i bez właściciela, poza limitem domów, z planem free i szablonem dla nowych domów
+                (zakładka „Plany i limity”). Urządzenia dodaje się w zakładce „Osoby”; czynności właściciela nie działają.
+                Zwykłe domy zakłada się w aplikacji, logując się Google albo kodem z maila.</p>
             <form id="household-form" class="inline-form">
                 <input name="name" placeholder="Nazwa domu" required maxlength="100">
                 <button type="submit">Utwórz dom</button>
@@ -64,7 +70,7 @@
         <div class="panel">
             <h2>Plany</h2>
             <p class="muted">Zmiana działa od razu dla wszystkich domów na danym planie (poza ich nadpisaniami). Puste pole =
-                bez limitu. Zrzuty na dobę egzekwowane od etapu 2, urządzenia od etapu 4.</p>
+                bez limitu. Urządzenia: przy pełnym domu nowe urządzenie zastępuje najdawniej używane.</p>
             <div class="table-wrap"><table id="plans-table"></table></div>
         </div>
         <div class="panel">
@@ -79,17 +85,18 @@
         </div>
     </section>
 
-    <section id="users" class="tab hidden">
+    <section id="persons" class="tab hidden">
         <div class="filters">
-            <label>Dom <select class="household-filter" data-for="users"></select></label>
-            <label class="check"><input type="checkbox" id="users-deleted"> pokaż usuniętych</label>
+            <label>Dom <select class="household-filter" data-for="persons"></select></label>
+            <label class="check"><input type="checkbox" id="persons-deleted"> pokaż usunięte</label>
         </div>
-        <div class="table-wrap"><table id="users-table"></table></div>
+        <div class="table-wrap"><table id="persons-table"></table></div>
         <div class="panel">
-            <h2>Dodaj urządzenie (rejestracja przez admina)</h2>
-            <p class="muted">Nowy użytkownik trafia do wybranego domu, bez hasła (ustawi je w aplikacji). Istniejący zachowuje swój dom.</p>
+            <h2>Dodaj urządzenie nowej osobie (przez admina)</h2>
+            <p class="muted">Nowa osoba w wybranym domu z pierwszym urządzeniem, poza limitem urządzeń. Admin nie nadaje
+                adresów logowania ani właściciela.</p>
             <form id="enroll-form" class="inline-form">
-                <input name="userName" placeholder="Użytkownik" required maxlength="100">
+                <input name="personName" placeholder="Imię" required maxlength="50">
                 <input name="deviceName" placeholder="Urządzenie" required maxlength="100">
                 <select name="householdId" class="household-select"></select>
                 <button type="submit">Dodaj</button>
@@ -169,19 +176,6 @@
         <button class="close" data-close>Zamknij</button>
     </div>
     <div id="limits-body"></div>
-</dialog>
-
-<dialog id="password-dialog">
-    <form id="password-form" class="dialog-form">
-        <h2>Nowe hasło: <span id="password-user"></span></h2>
-        <p class="muted">Zalogowane urządzenia działają dalej. Hasło: niepuste, najwyżej 72 bajty.</p>
-        <input type="password" name="password" placeholder="Nowe hasło" required autocomplete="new-password">
-        <input type="password" name="repeat" placeholder="Powtórz hasło" required autocomplete="new-password">
-        <div class="actions">
-            <button type="submit">Ustaw hasło</button>
-            <button type="button" class="secondary" data-close>Anuluj</button>
-        </div>
-    </form>
 </dialog>
 
 <script src="admin.js"></script>

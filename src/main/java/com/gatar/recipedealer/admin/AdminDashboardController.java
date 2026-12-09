@@ -27,10 +27,9 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import com.gatar.recipedealer.auth.AccountService;
+import com.gatar.recipedealer.auth.DeviceTokenService;
 import com.gatar.recipedealer.blob.BlobStore;
 import com.gatar.recipedealer.common.Jdbc;
-import com.gatar.recipedealer.household.HouseholdService;
 import com.gatar.recipedealer.web.ApiException;
 import com.gatar.recipedealer.web.NotFoundException;
 
@@ -38,8 +37,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Read-mostly views for the admin dashboard ({@code /admin/}) across all households; the only change here is a user's
- * role. Everything else the dashboard changes goes through the existing admin endpoints.
+ * Read-mostly views for the admin dashboard ({@code /admin/}) across all households; the only change here is a person's
+ * name. Everything else the dashboard changes goes through the existing admin endpoints.
  */
 @RestController
 @RequestMapping("/v1/admin")
@@ -50,19 +49,16 @@ public class AdminDashboardController {
     private final JdbcClient jdbc;
     private final JsonMapper jsonMapper;
     private final BlobStore blobs;
-    private final AccountService accounts;
-
-    public AdminDashboardController(JdbcClient jdbc, JsonMapper jsonMapper, BlobStore blobs, AccountService accounts) {
+    public AdminDashboardController(JdbcClient jdbc, JsonMapper jsonMapper, BlobStore blobs) {
         this.jdbc = jdbc;
         this.jsonMapper = jsonMapper;
         this.blobs = blobs;
-        this.accounts = accounts;
     }
 
     // --- overview ---
 
     @JsonInclude(JsonInclude.Include.ALWAYS)
-    public record Overview(Instant serverTime, long households, long users, long devices, long recipes,
+    public record Overview(Instant serverTime, long households, long persons, long devices, long recipes,
                            long deletedRecipes, long captures, Map<String, Long> capturesByStatus, long blobs,
                            long blobBytes, BigDecimal llmCostThisMonthUsd, BigDecimal llmCostTotalUsd,
                            ApiKeyCheckView lastApiKeyCheck) {
@@ -85,8 +81,8 @@ public class AdminDashboardController {
         return jdbc.sql("""
                         SELECT now() AS server_time,
                                (SELECT count(*) FROM household WHERE deleted_at IS NULL) AS households,
-                               (SELECT count(*) FROM app_user WHERE deleted_at IS NULL) AS users,
-                               (SELECT count(*) FROM device_token d JOIN app_user u ON u.id = d.user_id
+                               (SELECT count(*) FROM person WHERE deleted_at IS NULL) AS persons,
+                               (SELECT count(*) FROM device_token d JOIN person u ON u.id = d.user_id
                                 WHERE d.revoked_at IS NULL AND u.deleted_at IS NULL) AS devices,
                                (SELECT count(*) FROM recipe WHERE deleted_at IS NULL AND merged_into IS NULL) AS recipes,
                                (SELECT count(*) FROM recipe WHERE deleted_at IS NOT NULL OR merged_into IS NOT NULL) AS deleted,
@@ -96,7 +92,7 @@ public class AdminDashboardController {
                                (%1$s AND c.started_at >= %2$s) AS month_cost,
                                (%1$s) AS total_cost""".formatted(COST_SUM, MONTH))
                 .query((rs, n) -> new Overview(Jdbc.instant(rs, "server_time"), rs.getLong("households"),
-                        rs.getLong("users"), rs.getLong("devices"), rs.getLong("recipes"), rs.getLong("deleted"),
+                        rs.getLong("persons"), rs.getLong("devices"), rs.getLong("recipes"), rs.getLong("deleted"),
                         rs.getLong("captures"), byStatus, rs.getLong("blobs"), rs.getLong("blob_bytes"),
                         rs.getBigDecimal("month_cost"), rs.getBigDecimal("total_cost"), check))
                 .single();
@@ -143,80 +139,59 @@ public class AdminDashboardController {
                 .list();
     }
 
-    // --- users ---
+    // --- persons ---
 
+    /**
+     * {@code owner}: the owner of its household; {@code formerOwner}: was an owner before the accounts rebuild (may
+     * claim a household without an owner).
+     */
     @JsonInclude(JsonInclude.Include.ALWAYS)
-    public record AdminUser(UUID userId, String userName, UUID householdId, String householdName, String role,
-                            String email, boolean hasPassword, int devices, Instant createdAt, Instant lastUsedAt,
-                            Instant deletedAt) {
+    public record AdminPerson(UUID personId, String name, UUID householdId, String householdName, boolean owner,
+                              boolean formerOwner, int devices, Instant createdAt, Instant lastUsedAt,
+                              Instant deletedAt) {
     }
 
-    /** Users, newest first; deleted ones only with {@code deleted=true}. */
-    @GetMapping("/users")
-    public List<AdminUser> users(@RequestParam(required = false) UUID householdId,
-                                 @RequestParam(defaultValue = "false") boolean deleted) {
+    /** Persons, newest first; deleted ones only with {@code deleted=true}. */
+    @GetMapping("/persons")
+    public List<AdminPerson> persons(@RequestParam(required = false) UUID householdId,
+                                     @RequestParam(defaultValue = "false") boolean deleted) {
+        return persons(householdId, deleted, null);
+    }
+
+    private List<AdminPerson> persons(UUID householdId, boolean deleted, UUID personId) {
         return jdbc.sql("""
-                        SELECT u.id, u.name, u.household_id, h.name AS household_name, u.role, u.email,
-                               u.password_hash IS NOT NULL AS has_password, u.created_at, u.deleted_at,
+                        SELECT u.id, u.name, u.household_id, h.name AS household_name, u.former_owner,
+                               h.owner_person_id IS NOT DISTINCT FROM u.id AS owner, u.created_at, u.deleted_at,
                                (SELECT count(*) FROM device_token d WHERE d.user_id = u.id AND d.revoked_at IS NULL) AS devices,
                                (SELECT max(d.last_used_at) FROM device_token d WHERE d.user_id = u.id) AS last_used_at
-                        FROM app_user u JOIN household h ON h.id = u.household_id
+                        FROM person u JOIN household h ON h.id = u.household_id
                         WHERE (CAST(:household AS uuid) IS NULL OR u.household_id = :household)
                           AND (:deleted OR u.deleted_at IS NULL)
+                          AND (CAST(:person AS uuid) IS NULL OR u.id = :person)
                         ORDER BY u.created_at DESC
                         LIMIT %d""".formatted(MAX_ROWS))
-                .param("household", householdId).param("deleted", deleted)
-                .query((rs, n) -> new AdminUser(Jdbc.uuid(rs, "id"), rs.getString("name"), Jdbc.uuid(rs, "household_id"),
-                        rs.getString("household_name"), rs.getString("role"), rs.getString("email"),
-                        rs.getBoolean("has_password"),
-                        rs.getInt("devices"), Jdbc.instant(rs, "created_at"), Jdbc.instant(rs, "last_used_at"),
-                        Jdbc.instant(rs, "deleted_at")))
+                .param("household", householdId).param("deleted", deleted).param("person", personId)
+                .query((rs, n) -> new AdminPerson(Jdbc.uuid(rs, "id"), rs.getString("name"),
+                        Jdbc.uuid(rs, "household_id"), rs.getString("household_name"), rs.getBoolean("owner"),
+                        rs.getBoolean("former_owner"), rs.getInt("devices"), Jdbc.instant(rs, "created_at"),
+                        Jdbc.instant(rs, "last_used_at"), Jdbc.instant(rs, "deleted_at")))
                 .list();
     }
 
-    /** Any of the fields; a missing one stays as it is; {@code email} "" removes the address. */
-    public record UserUpdate(String role, String userName, String password, String email) {
+    public record PersonUpdate(String name) {
     }
 
-    /**
-     * Changes a live user: e-mail (unique), role (the admin may also leave a household without an owner, but an owner
-     * must have an e-mail address: 409 {@code member_email_required}), name (unique across households) and password
-     * (no current password needed). In one transaction: all or nothing.
-     */
-    @PatchMapping("/users/{userId}")
+    /** Renames a live person. */
+    @PatchMapping("/persons/{personId}")
     @Transactional
-    public AdminUser updateUser(@PathVariable UUID userId, @RequestBody UserUpdate request) {
-        if (request == null || (request.role() == null && request.userName() == null && request.password() == null
-                && request.email() == null)) {
-            throw ApiException.badRequest("give role, userName, password or email");
+    public AdminPerson updatePerson(@PathVariable UUID personId, @RequestBody PersonUpdate request) {
+        String name = DeviceTokenService.personName(request == null ? null : request.name());
+        if (jdbc.sql("UPDATE person SET name = :name WHERE id = :id AND deleted_at IS NULL")
+                .param("name", name).param("id", personId).update() == 0) {
+            throw new NotFoundException("person " + personId + " not found");
         }
-        if (request.email() != null) {
-            accounts.setEmail(userId, request.email());
-        }
-        if (request.role() != null) {
-            if (!HouseholdService.OWNER.equals(request.role()) && !HouseholdService.MEMBER.equals(request.role())) {
-                throw ApiException.badRequest("role must be owner or member");
-            }
-            int updated = jdbc.sql("UPDATE app_user SET role = :role WHERE id = :id AND deleted_at IS NULL")
-                    .param("role", request.role()).param("id", userId).update();
-            if (updated == 0) {
-                throw new NotFoundException("user " + userId + " not found");
-            }
-        }
-        if (request.userName() != null) {
-            accounts.rename(userId, request.userName());
-        }
-        if (request.password() != null) {
-            accounts.resetPassword(userId, request.password());
-        }
-        AdminUser user = users(null, false).stream().filter(u -> u.userId().equals(userId)).findFirst()
-                .orElseThrow(() -> new NotFoundException("user " + userId + " not found"));
-        // only when this request touches role or e-mail: owners from before e-mail addresses keep working
-        if ((request.role() != null || request.email() != null) && HouseholdService.OWNER.equals(user.role())
-                && user.email() == null) {
-            throw ApiException.conflict("member_email_required", "an owner must have an e-mail address");
-        }
-        return user;
+        return persons(null, false, personId).stream().findFirst()
+                .orElseThrow(() -> new NotFoundException("person " + personId + " not found"));
     }
 
     // --- recipes ---
@@ -254,7 +229,7 @@ public class AdminDashboardController {
     }
 
     public record AdminRevision(UUID revisionId, boolean head, String origin, boolean needsReview, UUID captureId,
-                                String userName, Instant createdAt) {
+                                String personName, Instant createdAt) {
     }
 
     public record AdminRecipeDetail(AdminRecipe recipe, JsonNode content, List<String> tags, List<String> urls,
@@ -289,12 +264,12 @@ public class AdminDashboardController {
                 .param("id", recipeId).query(String.class).list();
         List<AdminRevision> revisions = jdbc.sql("""
                         SELECT v.id, v.id = r.head_revision_id AS head, v.origin, v.needs_review, v.capture_id,
-                               u.name AS user_name, v.created_at
-                        FROM recipe_revision v JOIN recipe r ON r.id = v.recipe_id LEFT JOIN app_user u ON u.id = v.user_id
+                               u.name AS person_name, v.created_at
+                        FROM recipe_revision v JOIN recipe r ON r.id = v.recipe_id LEFT JOIN person u ON u.id = v.user_id
                         WHERE v.recipe_id = :id ORDER BY v.created_at DESC, v.id DESC""")
                 .param("id", recipeId)
                 .query((rs, n) -> new AdminRevision(Jdbc.uuid(rs, "id"), rs.getBoolean("head"), rs.getString("origin"),
-                        rs.getBoolean("needs_review"), Jdbc.uuid(rs, "capture_id"), rs.getString("user_name"),
+                        rs.getBoolean("needs_review"), Jdbc.uuid(rs, "capture_id"), rs.getString("person_name"),
                         Jdbc.instant(rs, "created_at")))
                 .list();
         return new AdminRecipeDetail(recipe, content == null ? null : jsonMapper.readTree(content), tags, urls, revisions);
@@ -303,7 +278,7 @@ public class AdminDashboardController {
     // --- captures ---
 
     @JsonInclude(JsonInclude.Include.ALWAYS)
-    public record AdminCapture(UUID captureId, UUID householdId, String householdName, String userName,
+    public record AdminCapture(UUID captureId, UUID householdId, String householdName, String personName,
                                String deviceName, String sourceType, String sourceUrl, String title, String status,
                                String reason, String message, int attachments, BigDecimal llmCostUsd,
                                Instant receivedAt, List<UUID> recipeIds) {
@@ -316,7 +291,7 @@ public class AdminDashboardController {
         List<String> statuses = status == null || status.isBlank() ? null
                 : List.of(status.split(",")).stream().map(String::strip).filter(s -> !s.isEmpty()).toList();
         return jdbc.sql("""
-                        SELECT c.id, c.household_id, h.name AS household_name, u.name AS user_name, d.device_name,
+                        SELECT c.id, c.household_id, h.name AS household_name, u.name AS person_name, d.device_name,
                                c.source_type, c.source_url, nullif(btrim(c.body->'recipe'->>'title'), '') AS title,
                                s.status, s.reason, s.message, c.received_at,
                                (SELECT count(*) FROM capture_attachment a WHERE a.capture_id = c.id) AS attachments,
@@ -325,7 +300,7 @@ public class AdminDashboardController {
                                      WHERE cr.capture_id = c.id AND cr.applied_recipe_id IS NOT NULL) AS recipes
                         FROM capture c JOIN capture_state s ON s.capture_id = c.id
                              JOIN household h ON h.id = c.household_id
-                             JOIN app_user u ON u.id = c.user_id JOIN device_token d ON d.id = c.device_id
+                             JOIN person u ON u.id = c.user_id JOIN device_token d ON d.id = c.device_id
                         WHERE (CAST(:household AS uuid) IS NULL OR c.household_id = :household)
                           AND (CAST(:statuses AS text[]) IS NULL OR s.status = ANY (CAST(:statuses AS text[])))
                         ORDER BY c.received_at DESC
@@ -333,7 +308,7 @@ public class AdminDashboardController {
                 .param("household", householdId)
                 .param("statuses", statuses == null ? null : "{" + String.join(",", statuses) + "}")
                 .query((rs, n) -> new AdminCapture(Jdbc.uuid(rs, "id"), Jdbc.uuid(rs, "household_id"),
-                        rs.getString("household_name"), rs.getString("user_name"), rs.getString("device_name"),
+                        rs.getString("household_name"), rs.getString("person_name"), rs.getString("device_name"),
                         rs.getString("source_type"), rs.getString("source_url"), rs.getString("title"),
                         rs.getString("status"), rs.getString("reason"), rs.getString("message"),
                         rs.getInt("attachments"), rs.getBigDecimal("cost"), Jdbc.instant(rs, "received_at"),

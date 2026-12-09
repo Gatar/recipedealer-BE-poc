@@ -65,12 +65,13 @@ class HouseholdMigrationTest {
 
         Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").load().migrate();
 
-        for (String table : new String[] {"app_user", "capture", "recipe", "recipe_key", "tag_category", "tag",
+        for (String table : new String[] {"person", "capture", "recipe", "recipe_key", "tag_category", "tag",
                 "recipe_tag", "user_photo"}) {
             assertThat(jdbc.sql("SELECT DISTINCT household_id FROM " + table).query(UUID.class).list()).as(table)
                     .containsExactly(Households.DEFAULT_ID);
         }
-        assertThat(jdbc.sql("SELECT role FROM app_user").query(String.class).single()).isEqualTo("owner");
+        // V19 made every user an owner; V28 keeps that as former_owner (may claim the household)
+        assertThat(jdbc.sql("SELECT former_owner FROM person").query(Boolean.class).single()).isTrue();
         assertThatThrownBy(() -> jdbc.sql("UPDATE capture SET source_url = 'x'").update())
                 .hasMessageContaining("capture rows are immutable");
 
@@ -102,6 +103,107 @@ class HouseholdMigrationTest {
                 .containsExactly("llm_budget_usd=1.00", "recipes=40.00");
 
         shared.sql("DROP DATABASE " + database + " WITH (FORCE)").update();
+    }
+
+    /** Recipe, capture and photo tables V28 must leave byte for byte as they are (docs/accounts-simplification.md §11). */
+    private static final String[] UNTOUCHED = {"recipe", "recipe_key", "recipe_revision", "recipe_tag", "tag",
+            "tag_category", "capture", "capture_attachment", "capture_state", "capture_resolution", "processing_run",
+            "user_photo", "dish_photo", "pdf_image", "web_image", "blob", "ai_ledger", "recipe_lock"};
+
+    /**
+     * V28 on a copy of today's accounts: users become persons with the same ids (owners marked as former owners, no
+     * household owner yet), devices keep their tokens and have no restore secret, password-era tables go, and the
+     * recipe, capture and photo tables keep their checksums.
+     */
+    @Test
+    void accountsRebuildKeepsHouseholdDataAndTokens() {
+        String database = "v28_" + UUID.randomUUID().toString().replace("-", "");
+        shared.sql("CREATE DATABASE " + database).update();
+        String url = postgres.getJdbcUrl().replace("/" + postgres.getDatabaseName(), "/" + database);
+        var dataSource = new DriverManagerDataSource(url, postgres.getUsername(), postgres.getPassword());
+        Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").target("27").load().migrate();
+
+        JdbcClient jdbc = JdbcClient.create(dataSource);
+        UUID owner = UUID.randomUUID();
+        UUID member = UUID.randomUUID();
+        UUID deleted = UUID.randomUUID();
+        UUID device = UUID.randomUUID();
+        UUID capture = UUID.randomUUID();
+        UUID recipe = UUID.randomUUID();
+        jdbc.sql("""
+                        INSERT INTO app_user (id, name, household_id, role, email, password_hash)
+                        VALUES (:id, 'Bartek', :household, 'owner', 'bartek@example.org', 'x')""")
+                .param("id", owner).param("household", Households.DEFAULT_ID).update();
+        jdbc.sql("INSERT INTO app_user (id, name, household_id, role) VALUES (:id, 'Ania', :household, 'member')")
+                .param("id", member).param("household", Households.DEFAULT_ID).update();
+        jdbc.sql("""
+                        INSERT INTO app_user (id, name, household_id, role, deleted_at)
+                        VALUES (:id, NULL, :household, 'owner', now())""")
+                .param("id", deleted).param("household", Households.DEFAULT_ID).update();
+        jdbc.sql("INSERT INTO device_token (id, user_id, device_name, token_hash) VALUES (:id, :user, 'Pixel', '\\x01')")
+                .param("id", device).param("user", member).update();
+        jdbc.sql("INSERT INTO blob (sha256, size_bytes) VALUES (:sha, 1)").param("sha", SHA).update();
+        jdbc.sql("""
+                        INSERT INTO capture (id, user_id, device_id, schema_version, body_sha256, body, source_type,
+                                             household_id)
+                        VALUES (:id, :user, :device, 1, :sha, '{"a": 1}', 'WEB', :household)""")
+                .param("id", capture).param("user", member).param("device", device).param("sha", SHA)
+                .param("household", Households.DEFAULT_ID).update();
+        jdbc.sql("INSERT INTO recipe (id, household_id, title) VALUES (:id, :household, 'Bigos')")
+                .param("id", recipe).param("household", Households.DEFAULT_ID).update();
+        jdbc.sql("""
+                        INSERT INTO recipe_key (kind, value, raw_value, normalizer_version, recipe_id, capture_id,
+                                                household_id)
+                        VALUES ('CANONICAL_URL', 'https://a.pl/x', 'https://a.pl/x', 1, :recipe, :capture, :household)""")
+                .param("recipe", recipe).param("capture", capture).param("household", Households.DEFAULT_ID).update();
+        jdbc.sql("""
+                        INSERT INTO user_photo (blob_sha256, width, height, device_id, household_id)
+                        VALUES (:sha, 1, 1, :device, :household)""")
+                .param("sha", SHA).param("device", device).param("household", Households.DEFAULT_ID).update();
+        jdbc.sql("""
+                        INSERT INTO household_invitation (id, household_id, code_hash, created_by, expires_at)
+                        VALUES (:id, :household, '\\x02', :owner, now() + interval '1 day')""")
+                .param("id", UUID.randomUUID()).param("household", Households.DEFAULT_ID).param("owner", owner).update();
+        jdbc.sql("""
+                        INSERT INTO login_code (id, user_id, code_hash, created_by, expires_at)
+                        VALUES (:id, :user, '\\x03', :owner, now() + interval '1 day')""")
+                .param("id", UUID.randomUUID()).param("user", member).param("owner", owner).update();
+        var before = checksums(jdbc);
+
+        Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").load().migrate();
+
+        assertThat(checksums(jdbc)).isEqualTo(before);
+        assertThat(jdbc.sql("SELECT id::text || '=' || former_owner FROM person ORDER BY name NULLS LAST")
+                .query(String.class).list())
+                .containsExactly(member + "=false", owner + "=true", deleted + "=false");
+        assertThat(jdbc.sql("SELECT owner_person_id FROM household WHERE id = :id").param("id", Households.DEFAULT_ID)
+                .query(UUID.class).optional()).isEmpty();
+        assertThat(jdbc.sql("""
+                        SELECT token_hash = '\\x01' AND restore_secret_hash IS NULL AND revoked_at IS NULL
+                        FROM device_token WHERE id = :id""").param("id", device).query(Boolean.class).single()).isTrue();
+        assertThat(jdbc.sql("""
+                        SELECT count(*) FROM information_schema.tables
+                        WHERE table_name IN ('login_code', 'household_invitation', 'app_user')""")
+                .query(Long.class).single()).isZero();
+        assertThat(jdbc.sql("""
+                        SELECT count(*) FROM information_schema.columns
+                        WHERE table_name = 'person' AND column_name IN ('password_hash', 'email', 'role')""")
+                .query(Long.class).single()).isZero();
+
+        shared.sql("DROP DATABASE " + database + " WITH (FORCE)").update();
+    }
+
+    private static java.util.Map<String, String> checksums(JdbcClient jdbc) {
+        var sums = new java.util.TreeMap<String, String>();
+        for (String table : UNTOUCHED) {
+            boolean exists = jdbc.sql("SELECT to_regclass(:t) IS NOT NULL").param("t", table)
+                    .query(Boolean.class).single();
+            assertThat(exists).as(table).isTrue();
+            sums.put(table, jdbc.sql("SELECT coalesce(md5(string_agg(t::text, ',' ORDER BY t::text)), '-') FROM "
+                    + table + " t").query(String.class).single() + "/"
+                    + jdbc.sql("SELECT count(*) FROM " + table).query(Long.class).single());
+        }
+        return sums;
     }
 
     private static java.util.List<String> overrides(JdbcClient jdbc, UUID household) {

@@ -104,7 +104,7 @@ public class ResolutionService {
             }
         }
         if (!same || !existing.get().tags().equals(chosen)) {
-            resolutions.upsertPending(captureId, index, action, targetRecipeId, chosen, device.userId(), device.deviceId());
+            resolutions.upsertPending(captureId, index, action, targetRecipeId, chosen, device.personId(), device.deviceId());
         }
 
         var run = processing.latestCompletedRun(captureId);

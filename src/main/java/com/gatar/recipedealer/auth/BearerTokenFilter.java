@@ -16,11 +16,14 @@ import jakarta.servlet.http.HttpServletResponse;
 
 /**
  * Authenticates {@code Authorization: Bearer rd_...} by looking up the token hash. Requests without a valid
- * token stay anonymous and are rejected by the authorization rules with 401.
+ * token stay anonymous and are rejected by the authorization rules with 401 ({@code device_revoked} for the token of a
+ * revoked device, see {@link SecurityConfig}).
  */
 public class BearerTokenFilter extends OncePerRequestFilter {
 
     private static final String BEARER = "Bearer ";
+    /** Request attribute: the token belongs to a revoked device, a removed person or a deleted household. */
+    static final String REVOKED = "rd.deviceRevoked";
     private static final List<SimpleGrantedAuthority> AUTHORITIES = List.of(new SimpleGrantedAuthority("ROLE_DEVICE"));
 
     private final DeviceTokenService tokens;
@@ -34,11 +37,17 @@ public class BearerTokenFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         String header = request.getHeader(HttpHeaders.AUTHORIZATION);
         if (header != null && header.regionMatches(true, 0, BEARER, 0, BEARER.length())) {
-            tokens.authenticate(header.substring(BEARER.length()).strip()).ifPresent(principal -> {
-                var context = SecurityContextHolder.createEmptyContext();
-                context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(principal, null, AUTHORITIES));
-                SecurityContextHolder.setContext(context);
-            });
+            switch (tokens.authenticate(header.substring(BEARER.length()).strip())) {
+                case DeviceTokenService.Valid valid -> {
+                    var context = SecurityContextHolder.createEmptyContext();
+                    context.setAuthentication(
+                            UsernamePasswordAuthenticationToken.authenticated(valid.principal(), null, AUTHORITIES));
+                    SecurityContextHolder.setContext(context);
+                }
+                case DeviceTokenService.Revoked revoked -> request.setAttribute(REVOKED, true);
+                case DeviceTokenService.Unknown unknown -> {
+                }
+            }
         }
         chain.doFilter(request, response);
     }

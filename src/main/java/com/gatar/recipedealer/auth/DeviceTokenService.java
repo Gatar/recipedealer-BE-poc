@@ -4,7 +4,6 @@ import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -14,13 +13,19 @@ import org.springframework.transaction.annotation.Transactional;
 import com.gatar.recipedealer.common.Hashing;
 import com.gatar.recipedealer.common.Ids;
 import com.gatar.recipedealer.common.Jdbc;
-import com.gatar.recipedealer.household.Households;
 import com.gatar.recipedealer.web.ApiException;
 
+/**
+ * Persons and their devices. A token does not expire; the server keeps only its SHA-256. Every new session adds a
+ * device (names are not unique since the accounts rebuild, V28). A revoked device keeps its token hash, so the app
+ * learns it was revoked (401 {@code device_revoked}) instead of a plain 401.
+ */
 @Service
 public class DeviceTokenService {
 
     static final String TOKEN_PREFIX = "rd_";
+    static final String SECRET_PREFIX = "rs_";
+    public static final int MAX_PERSON_NAME = 50;
 
     private final JdbcClient jdbc;
     private final SecureRandom random = new SecureRandom();
@@ -29,153 +34,210 @@ public class DeviceTokenService {
         this.jdbc = jdbc;
     }
 
-    public record Enrollment(String token, UUID userId, UUID deviceId) {
+    /** Admin enrollment: the device's token (no restore secret: the app asks for one when it needs it). */
+    public record Enrollment(String token, UUID personId, UUID deviceId) {
     }
 
-    public record Device(UUID deviceId, String deviceName, UUID userId, String userName, UUID householdId,
-                         Instant createdAt, Instant lastUsedAt, Instant revokedAt) {
+    public record Device(UUID deviceId, String deviceName, String deviceModel, UUID personId, String personName,
+                         UUID householdId, Instant createdAt, Instant lastUsedAt, Instant revokedAt) {
     }
 
-    /** Admin enrollment: a new user goes to the default household. */
+    /** What a bearer token stands for: a working device, a revoked one, or nothing. */
+    public sealed interface Authentication {
+    }
+
+    public record Valid(DevicePrincipal principal) implements Authentication {
+    }
+
+    public record Revoked() implements Authentication {
+    }
+
+    public record Unknown() implements Authentication {
+    }
+
+    /** A new person in the household (no uniqueness: two "Ania" are fine). 400 for a name outside 1–50 characters. */
     @Transactional
-    public Enrollment enroll(String userName, String deviceName) {
-        return enroll(Households.DEFAULT_ID, userName, deviceName);
+    public UUID createPerson(UUID householdId, String name) {
+        UUID id = Ids.newId();
+        jdbc.sql("INSERT INTO person (id, name, household_id) VALUES (:id, :name, :household)")
+                .param("id", id).param("name", personName(name)).param("household", householdId).update();
+        return id;
+    }
+
+    /** Admin enrollment and tests: a new person with its first device. */
+    @Transactional
+    public Enrollment enroll(UUID householdId, String personName, String deviceName) {
+        UUID personId = createPerson(householdId, personName);
+        return enrollPerson(personId, deviceName);
+    }
+
+    /** Admin enrollment for an existing person. */
+    @Transactional
+    public Enrollment enrollPerson(UUID personId, String deviceName) {
+        Session session = issue(personId, deviceName, null);
+        // nobody sees this secret: GET /v1/me says restoreSecretValid false, so the app fetches its own
+        jdbc.sql("UPDATE device_token SET restore_secret_hash = NULL WHERE id = :id").param("id", session.deviceId()).update();
+        return new Enrollment(session.token(), personId, session.deviceId());
     }
 
     /**
-     * Creates the user in the household if needed and issues a token for its device (see {@link #issue}); an
-     * existing user keeps its household.
+     * A new device of a live person with a new token and restore secret (both returned only here). Device limits are
+     * the caller's.
      */
     @Transactional
-    public Enrollment enroll(UUID householdId, String userName, String deviceName) {
-        UUID userId = jdbc.sql("""
-                        INSERT INTO app_user (id, name, household_id) VALUES (:id, :name, :household)
-                        ON CONFLICT (lower(name)) WHERE deleted_at IS NULL DO UPDATE SET name = app_user.name
-                        RETURNING id""")
-                .param("id", Ids.newId())
-                .param("name", userName.strip())
-                .param("household", householdId)
-                .query(UUID.class).single();
-        return issue(userId, deviceName);
-    }
-
-    /**
-     * A new token for the user's working device with this name (case ignored): that device keeps its id and gets a
-     * new token, which revokes the previous one; without such a device a new one is created. A revoked device frees
-     * its name (user, 2026-11-26) and stays revoked. The plain token is returned only here.
-     */
-    @Transactional
-    public Enrollment issue(UUID userId, String deviceName) {
-        String token = newToken();
-        UUID deviceId = jdbc.sql("""
-                        INSERT INTO device_token (id, user_id, device_name, token_hash) VALUES (:id, :userId, :name, :hash)
-                        ON CONFLICT (user_id, lower(device_name)) WHERE revoked_at IS NULL DO UPDATE
-                            SET device_name = EXCLUDED.device_name, token_hash = EXCLUDED.token_hash
-                        RETURNING id""")
-                .param("id", Ids.newId())
-                .param("userId", userId)
-                .param("name", deviceName.strip())
+    public Session issue(UUID personId, String deviceName, String deviceModel) {
+        String token = newSecret(TOKEN_PREFIX);
+        String secret = newSecret(SECRET_PREFIX);
+        record Person(String name, UUID householdId) {
+        }
+        Person person = jdbc.sql("SELECT name, household_id FROM person WHERE id = :id AND deleted_at IS NULL")
+                .param("id", personId)
+                .query((rs, n) -> new Person(rs.getString("name"), Jdbc.uuid(rs, "household_id")))
+                .optional()
+                .orElseThrow(() -> new com.gatar.recipedealer.web.NotFoundException("person " + personId + " not found"));
+        UUID deviceId = Ids.newId();
+        jdbc.sql("""
+                        INSERT INTO device_token (id, user_id, device_name, device_model, token_hash, restore_secret_hash)
+                        VALUES (:id, :person, :name, :model, :hash, :secret)""")
+                .param("id", deviceId)
+                .param("person", personId)
+                .param("name", deviceName(deviceName))
+                .param("model", deviceModel(deviceModel))
                 .param("hash", Hashing.sha256(token))
-                .query(UUID.class)
-                .single();
-        return new Enrollment(token, userId, deviceId);
+                .param("secret", Hashing.sha256(secret))
+                .update();
+        return new Session(token, deviceId, personId, person.name(), person.householdId(), secret);
+    }
+
+    /** A new restore secret for the device; the previous one stops working. */
+    @Transactional
+    public String newRestoreSecret(UUID deviceId) {
+        String secret = newSecret(SECRET_PREFIX);
+        jdbc.sql("UPDATE device_token SET restore_secret_hash = :hash WHERE id = :id")
+                .param("hash", Hashing.sha256(secret)).param("id", deviceId).update();
+        return secret;
     }
 
     /**
-     * Deletes a user for good (user, 2026-11-27): name, e-mail, password, device names and tokens are wiped, devices
-     * revoked, edit locks and login codes dropped. The row (and its devices' rows) stays only because captures and the
-     * history refer to it; they then show no author. The name and e-mail are free at once. Returns false if the user
-     * does not exist; deleting twice is a no-op.
+     * Removes a person for good: the name goes, the devices are revoked (they learn it from 401
+     * {@code device_revoked}), edit locks and the person's pairing code go. The row stays because captures, revisions
+     * and the AI ledger point to it (shown without a name). Returns false for an unknown person; twice is a no-op.
      */
     @Transactional
-    public boolean deleteUser(UUID userId) {
-        int updated = jdbc.sql("""
-                        UPDATE app_user SET deleted_at = coalesce(deleted_at, now()), name = NULL, email = NULL,
-                                            password_hash = NULL
-                        WHERE id = :id""")
-                .param("id", userId)
-                .update();
+    public boolean deletePerson(UUID personId) {
+        int updated = jdbc.sql("UPDATE person SET deleted_at = coalesce(deleted_at, now()), name = NULL WHERE id = :id")
+                .param("id", personId).update();
         if (updated == 0) {
             return false;
         }
         jdbc.sql("""
                         UPDATE device_token SET revoked_at = coalesce(revoked_at, now()), device_name = NULL,
-                                                token_hash = sha256(convert_to(gen_random_uuid()::text, 'UTF8'))
-                        WHERE user_id = :id""").param("id", userId).update();
-        jdbc.sql("DELETE FROM recipe_lock WHERE user_id = :id").param("id", userId).update();
-        jdbc.sql("DELETE FROM login_code WHERE user_id = :id").param("id", userId).update();
+                                                restore_secret_hash = NULL, owner_confirmed_until = NULL
+                        WHERE user_id = :id""").param("id", personId).update();
+        jdbc.sql("DELETE FROM recipe_lock WHERE user_id = :id").param("id", personId).update();
+        jdbc.sql("UPDATE pairing_code SET revoked_at = now() WHERE person_id = :id AND used_at IS NULL AND revoked_at IS NULL")
+                .param("id", personId).update();
+        jdbc.sql("""
+                        UPDATE owner_transfer SET cancelled_at = now()
+                        WHERE to_person_id = :id AND accepted_at IS NULL AND cancelled_at IS NULL""")
+                .param("id", personId).update();
         return true;
     }
 
-    /** Looks up an active token and records its use (at most once per minute per device). */
-    public Optional<DevicePrincipal> authenticate(String token) {
+    /** Looks up a token and records its use (at most once per minute per device). */
+    public Authentication authenticate(String token) {
         if (!token.startsWith(TOKEN_PREFIX)) {
-            return Optional.empty();
+            return new Unknown();
         }
-        var principal = jdbc.sql("""
-                        SELECT d.id AS device_id, d.device_name, u.id AS user_id, u.name AS user_name, u.household_id
-                        FROM device_token d JOIN app_user u ON u.id = d.user_id
-                        WHERE d.token_hash = :hash AND d.revoked_at IS NULL AND u.deleted_at IS NULL""")
+        record Row(DevicePrincipal principal, boolean working) {
+        }
+        var row = jdbc.sql("""
+                        SELECT d.id AS device_id, d.device_name, u.id AS person_id, u.name AS person_name, u.household_id,
+                               d.revoked_at IS NULL AND u.deleted_at IS NULL AND h.deleted_at IS NULL AS working
+                        FROM device_token d JOIN person u ON u.id = d.user_id JOIN household h ON h.id = u.household_id
+                        WHERE d.token_hash = :hash""")
                 .param("hash", Hashing.sha256(token))
-                .query((rs, n) -> new DevicePrincipal(Jdbc.uuid(rs, "user_id"), rs.getString("user_name"),
-                        Jdbc.uuid(rs, "device_id"), rs.getString("device_name"), Jdbc.uuid(rs, "household_id")))
+                .query((rs, n) -> new Row(new DevicePrincipal(Jdbc.uuid(rs, "person_id"), rs.getString("person_name"),
+                        Jdbc.uuid(rs, "device_id"), rs.getString("device_name"), Jdbc.uuid(rs, "household_id")),
+                        rs.getBoolean("working")))
                 .optional();
-        principal.ifPresent(p -> jdbc.sql("""
+        if (row.isEmpty()) {
+            return new Unknown();
+        }
+        if (!row.get().working()) {
+            return new Revoked();
+        }
+        jdbc.sql("""
                         UPDATE device_token SET last_used_at = now()
                         WHERE id = :id AND (last_used_at IS NULL OR last_used_at < now() - interval '1 minute')""")
-                .param("id", p.deviceId())
-                .update());
-        return principal;
+                .param("id", row.get().principal().deviceId())
+                .update();
+        return new Valid(row.get().principal());
     }
 
+    /** Admin: all devices of live persons. */
     public List<Device> devices() {
         return jdbc.sql("""
-                        SELECT d.id, d.device_name, d.created_at, d.last_used_at, d.revoked_at, u.id AS user_id, u.name AS user_name,
-                               u.household_id
-                        FROM device_token d JOIN app_user u ON u.id = d.user_id
+                        SELECT d.id, d.device_name, d.device_model, d.created_at, d.last_used_at, d.revoked_at,
+                               u.id AS person_id, u.name AS person_name, u.household_id
+                        FROM device_token d JOIN person u ON u.id = d.user_id
                         WHERE u.deleted_at IS NULL
                         ORDER BY u.name, d.created_at""")
-                .query((rs, n) -> new Device(Jdbc.uuid(rs, "id"), rs.getString("device_name"), Jdbc.uuid(rs, "user_id"),
-                        rs.getString("user_name"), Jdbc.uuid(rs, "household_id"), Jdbc.instant(rs, "created_at"),
-                        Jdbc.instant(rs, "last_used_at"),
+                .query((rs, n) -> new Device(Jdbc.uuid(rs, "id"), rs.getString("device_name"),
+                        rs.getString("device_model"), Jdbc.uuid(rs, "person_id"), rs.getString("person_name"),
+                        Jdbc.uuid(rs, "household_id"), Jdbc.instant(rs, "created_at"), Jdbc.instant(rs, "last_used_at"),
                         Jdbc.instant(rs, "revoked_at")))
                 .list();
     }
 
-    /**
-     * Admin: renames a device; 409 {@code device_exists} when another working device of the user has that name (case
-     * ignored: a login with the name would take that device over; revoked devices do not count). Returns false if the
-     * device does not exist.
-     */
+    /** Renames a device (names need not be unique); returns false if the device does not exist. */
     @Transactional
     public boolean rename(UUID deviceId, String deviceName) {
-        String name = deviceName == null ? "" : deviceName.strip();
-        if (name.isEmpty() || name.length() > 100) {
+        return jdbc.sql("UPDATE device_token SET device_name = :name WHERE id = :id")
+                .param("name", deviceName(deviceName)).param("id", deviceId).update() > 0;
+    }
+
+    /** Revokes a device; returns false if it does not exist. Twice is a no-op. */
+    @Transactional
+    public boolean revoke(UUID deviceId) {
+        return jdbc.sql("""
+                        UPDATE device_token SET revoked_at = coalesce(revoked_at, now()), restore_secret_hash = NULL,
+                                                owner_confirmed_until = NULL
+                        WHERE id = :id""")
+                .param("id", deviceId)
+                .update() > 0;
+    }
+
+    /** 1–50 characters after trimming, else 400. */
+    public static String personName(String name) {
+        String stripped = name == null ? "" : name.strip();
+        if (stripped.isEmpty() || stripped.length() > MAX_PERSON_NAME) {
+            throw ApiException.badRequest("personName must be 1-" + MAX_PERSON_NAME + " characters");
+        }
+        return stripped;
+    }
+
+    /** 1–100 characters after trimming, else 400. */
+    public static String deviceName(String name) {
+        String stripped = name == null ? "" : name.strip();
+        if (stripped.isEmpty() || stripped.length() > 100) {
             throw ApiException.badRequest("deviceName must be 1-100 characters");
         }
-        boolean taken = jdbc.sql("""
-                        SELECT EXISTS (SELECT 1 FROM device_token d JOIN device_token me ON me.user_id = d.user_id
-                                       WHERE me.id = :id AND d.id <> :id AND d.revoked_at IS NULL AND me.revoked_at IS NULL
-                                         AND lower(d.device_name) = lower(:name))""")
-                .param("id", deviceId).param("name", name).query(Boolean.class).single();
-        if (taken) {
-            throw ApiException.conflict("device_exists", "the user already has a working device named " + name);
+        return stripped;
+    }
+
+    /** Null for none; at most 100 characters, else 400. */
+    public static String deviceModel(String model) {
+        String stripped = model == null ? "" : model.strip();
+        if (stripped.length() > 100) {
+            throw ApiException.badRequest("deviceModel must be at most 100 characters");
         }
-        return jdbc.sql("UPDATE device_token SET device_name = :name WHERE id = :id")
-                .param("name", name).param("id", deviceId).update() > 0;
+        return stripped.isEmpty() ? null : stripped;
     }
 
-    /** Revokes a device token; returns false if the device does not exist. Revoking twice is a no-op. */
-    public boolean revoke(UUID deviceId) {
-        int updated = jdbc.sql("UPDATE device_token SET revoked_at = coalesce(revoked_at, now()) WHERE id = :id")
-                .param("id", deviceId)
-                .update();
-        return updated > 0;
-    }
-
-    private String newToken() {
+    private String newSecret(String prefix) {
         byte[] bytes = new byte[32];
         random.nextBytes(bytes);
-        return TOKEN_PREFIX + Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        return prefix + Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 }

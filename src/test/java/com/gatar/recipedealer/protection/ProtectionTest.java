@@ -267,39 +267,31 @@ class ProtectionTest {
                 .containsExactly("https://ochrona-" + sfx + ".pl/a.jpg");
     }
 
-    private MvcTestResult login(String userName, String address) {
-        return mvc.post().uri("/v1/auth/login").header("X-Forwarded-For", address)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"userName\": \"%s\", \"password\": \"zle\", \"deviceName\": \"Pixel\"}".formatted(userName))
-                .exchange();
+    private MvcTestResult wrongPairingCode(String address) {
+        return mvc.post().uri("/v1/auth/pair/preview").header("X-Forwarded-For", address)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"code\": \"AAAAA-AAAAA\"}").exchange();
+    }
+
+    private MvcTestResult wrongRestoreSecret(String address) {
+        return mvc.post().uri("/v1/devices/rotate").header("X-Forwarded-For", address)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"restoreSecret\": \"rs_wrong\"}").exchange();
     }
 
     @Test
-    void failedLoginsAreLimitedPerAccountAndPerAddressWithoutAGlobalLock() {
-        String attacker = "203.0.113.7";
-        for (int i = 0; i < 20; i++) {
-            assertThat(login("ktos-" + i + "-" + sfx, attacker)).hasStatus(401);
+    void wrongCodesAreLimitedPerKeyAndPerAddressWithoutAGlobalLock() {
+        String attacker = "203.0.113." + (int) (Math.random() * 200 + 20);
+        for (int i = 0; i < 5; i++) {
+            assertThat(wrongPairingCode(attacker)).hasStatus(403);
         }
-        assertThat(login("ktos-nowy-" + sfx, attacker)).hasStatus(429);
+        assertThat(wrongPairingCode(attacker)).hasStatus(429);
         // another address is not blocked by that
-        assertThat(login("ktos-nowy-" + sfx, "198.51.100.4")).hasStatus(401);
+        assertThat(wrongPairingCode("198.51.100.4")).hasStatus(403);
 
-        // one account: 5 attempts from any address
+        // restore secrets have their own key
         for (int i = 0; i < 5; i++) {
-            assertThat(login("konto-" + sfx, "198.51.100." + (10 + i))).hasStatus(401);
+            assertThat(wrongRestoreSecret(attacker)).hasStatus(403);
         }
-        assertThat(login("konto-" + sfx, "198.51.100.99")).hasStatus(429);
-
-        // shared invitation codes: wrong codes from one address do not block joining from another
-        String join = "{\"invitationCode\": \"AAAA-AAAA\", \"userName\": \"Nowy-%s\", \"password\": \"x\", \"deviceName\": \"P\"}";
-        for (int i = 0; i < 5; i++) {
-            mvc.post().uri("/v1/auth/join").header("X-Forwarded-For", "192.0.2.1").contentType(MediaType.APPLICATION_JSON)
-                    .content(join.formatted(sfx)).exchange();
-        }
-        assertThat(mvc.post().uri("/v1/auth/join").header("X-Forwarded-For", "192.0.2.1").contentType(MediaType.APPLICATION_JSON)
-                .content(join.formatted(sfx)).exchange()).hasStatus(429);
-        assertThat(mvc.post().uri("/v1/auth/join").header("X-Forwarded-For", "192.0.2.2").contentType(MediaType.APPLICATION_JSON)
-                .content(join.formatted(sfx)).exchange()).hasStatus(403);
+        assertThat(wrongRestoreSecret(attacker)).hasStatus(429);
     }
 
     private UUID decidedPhotoCapture(UUID householdId, String deviceToken, String slug) throws IOException {

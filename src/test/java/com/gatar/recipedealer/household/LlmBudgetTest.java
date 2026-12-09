@@ -57,6 +57,9 @@ class LlmBudgetTest {
 
     String sfx;
     UUID household;
+
+    @Autowired
+    LlmBudget llmBudget;
     String token;
 
     @BeforeEach
@@ -101,9 +104,8 @@ class LlmBudgetTest {
 
         assertThat(claude.requests).hasSize(1);
         assertThat(JsonPath.<String>read(status(captureId), "$.status")).isEqualTo("done");
-        String me = TestAuth.body(mvc.get().uri("/v1/me").header(HttpHeaders.AUTHORIZATION, TestAuth.bearer(token)).exchange());
-        assertThat(JsonPath.<Double>read(me, "$.household.llmBudgetUsd")).isEqualTo(1.0);
-        assertThat(JsonPath.<Double>read(me, "$.household.llmSpentUsd")).isEqualTo(0.000263);
+        assertThat(llmBudget.budget(household)).isEqualByComparingTo("1.0");
+        assertThat(llmBudget.spent(household)).isEqualByComparingTo("0.000263");
     }
 
     @Test

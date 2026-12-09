@@ -117,7 +117,7 @@ public class AdminPlanController {
 
     @JsonInclude(JsonInclude.Include.ALWAYS)
     public record HouseholdLimitsView(UUID householdId, String plan, Instant premiumUntil, List<LimitView> limits,
-                                      UsageView usage, List<AiLedger.UserUsage> aiByUser,
+                                      UsageView usage, List<AiLedger.PersonUsage> aiByPerson,
                                       List<Limits.EntitlementView> entitlements, List<Grant> grants,
                                       List<Limits.Change> changes) {
     }
@@ -138,7 +138,7 @@ public class AdminPlanController {
                     SettingView.of(overrides.get(limit))));
         }
         return new HouseholdLimitsView(householdId, effective.plan().plan(), effective.plan().premiumUntil(), views,
-                usage(householdId), ledger.usageByUser(householdId), limits.entitlements(householdId),
+                usage(householdId), ledger.usageByPerson(householdId), limits.entitlements(householdId),
                 grants(householdId), limits.changes(householdId, MAX_CHANGES));
     }
 
@@ -147,7 +147,7 @@ public class AdminPlanController {
         var counts = jdbc.sql("""
                         SELECT (SELECT count(*) FROM capture c WHERE c.household_id = :id
                                   AND c.received_at > now() - interval '24 hours') AS captures,
-                               (SELECT count(*) FROM device_token d JOIN app_user u ON u.id = d.user_id
+                               (SELECT count(*) FROM device_token d JOIN person u ON u.id = d.user_id
                                 WHERE u.household_id = :id AND u.deleted_at IS NULL AND d.revoked_at IS NULL) AS devices""")
                 .param("id", householdId).query((rs, n) -> new int[] {rs.getInt("captures"), rs.getInt("devices")})
                 .single();

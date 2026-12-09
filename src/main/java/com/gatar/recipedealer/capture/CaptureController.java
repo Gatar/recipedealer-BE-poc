@@ -118,7 +118,7 @@ public class CaptureController {
     public ResponseEntity<CaptureView> forceLlmExtraction(@PathVariable UUID captureId,
                                                           @AuthenticationPrincipal DevicePrincipal device) {
         households.requireCapture(device.householdId(), captureId);
-        llm.force(captureId, device.userId(), device.deviceId());
+        llm.force(captureId, device.personId(), device.deviceId());
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(queries.view(captureId));
     }
 

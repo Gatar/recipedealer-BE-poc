@@ -68,7 +68,7 @@ public class LockService {
                         RETURNING lock_id, expires_at""")
                 .param("recipeId", recipeId)
                 .param("lockId", Ids.newId())
-                .param("userId", device.userId())
+                .param("userId", device.personId())
                 .param("deviceId", device.deviceId())
                 .param("lease", LEASE)
                 .query((rs, n) -> new Lease(Jdbc.uuid(rs, "lock_id"), Jdbc.instant(rs, "expires_at")))
@@ -122,7 +122,7 @@ public class LockService {
     public Optional<Holder> activeHolder(UUID recipeId) {
         return jdbc.sql("""
                         SELECT u.name || ' (' || d.device_name || ')' AS locked_by, l.expires_at
-                        FROM recipe_lock l JOIN app_user u ON u.id = l.user_id JOIN device_token d ON d.id = l.device_id
+                        FROM recipe_lock l JOIN person u ON u.id = l.user_id JOIN device_token d ON d.id = l.device_id
                         WHERE l.recipe_id = :recipeId AND l.expires_at >= now()""")
                 .param("recipeId", recipeId)
                 .query((rs, n) -> new Holder(rs.getString("locked_by"), Jdbc.instant(rs, "expires_at")))

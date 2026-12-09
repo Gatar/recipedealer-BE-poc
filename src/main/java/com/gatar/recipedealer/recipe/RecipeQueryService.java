@@ -100,7 +100,7 @@ public class RecipeQueryService {
                                u.name || ' (' || d.device_name || ')' AS locked_by, l.expires_at AS lock_expires_at
                         FROM recipe r JOIN recipe_revision h ON h.id = r.head_revision_id
                              LEFT JOIN recipe_lock l ON l.recipe_id = r.id AND l.expires_at >= now()
-                             LEFT JOIN app_user u ON u.id = l.user_id
+                             LEFT JOIN person u ON u.id = l.user_id
                              LEFT JOIN device_token d ON d.id = l.device_id
                         WHERE r.id = :id""".formatted(TAGS))
                 .param("id", recipeId)
@@ -121,7 +121,7 @@ public class RecipeQueryService {
         return jdbc.sql("""
                         SELECT v.id, v.parent_id, v.id = r.head_revision_id AS head, v.origin, v.needs_review, v.run_id,
                                v.capture_id, u.name AS user_name, v.content_hash, v.created_at, v.content
-                        FROM recipe_revision v JOIN recipe r ON r.id = v.recipe_id LEFT JOIN app_user u ON u.id = v.user_id
+                        FROM recipe_revision v JOIN recipe r ON r.id = v.recipe_id LEFT JOIN person u ON u.id = v.user_id
                         WHERE v.recipe_id = :id
                         ORDER BY v.created_at DESC, v.id DESC""")
                 .param("id", recipeId)

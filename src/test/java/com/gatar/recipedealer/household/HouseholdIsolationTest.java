@@ -48,10 +48,7 @@ class HouseholdIsolationTest {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
-    /**
-     * Device endpoints checked below or in {@link HouseholdAccountsTest}; {@code PUT /v1/me/password} only ever acts
-     * on the caller itself.
-     */
+    /** Device endpoints checked below or in {@link HouseholdRightsTest}. */
     private static final Set<String> COVERED = Set.of(
             "PUT /v1/captures/{captureId}",
             "GET /v1/captures/{captureId}",
@@ -81,23 +78,31 @@ class HouseholdIsolationTest {
             "PUT /v1/recipes/{recipeId}/tags",
             "POST /v1/blobs",
             "GET /v1/blobs/{sha256}",
-            "PUT /v1/me/password",
             // TranscriptionTest: takes no ids, records the usage for the caller's household only
             "POST /v1/transcriptions",
-            // HouseholdAccountsTest: these act on the caller or its household, ids of another household are 404
+            // HouseholdRightsTest: these act on the caller or its household, ids of another household are 404
             "GET /v1/me",
-            "PATCH /v1/me",
-            "DELETE /v1/me",
+            "PATCH /v1/me/device",
+            "DELETE /v1/me/device",
+            "DELETE /v1/me/person",
+            "POST /v1/me/restore-secret",
             "PATCH /v1/household",
             "DELETE /v1/household",
-            "GET /v1/household/members",
-            "PATCH /v1/household/members/{userId}",
-            "DELETE /v1/household/members/{userId}",
-            "POST /v1/household/members/{userId}/login-code",
+            "GET /v1/household/persons",
+            "PATCH /v1/household/persons/{personId}",
+            "DELETE /v1/household/persons/{personId}",
+            "PATCH /v1/household/devices/{deviceId}",
             "DELETE /v1/household/devices/{deviceId}",
-            "POST /v1/household/invitations",
-            "GET /v1/household/invitations",
-            "DELETE /v1/household/invitations/{invitationId}");
+            "POST /v1/household/pairing-codes",
+            "POST /v1/household/owner-confirmation",
+            "GET /v1/household/logins",
+            "POST /v1/household/logins",
+            "POST /v1/household/logins/{loginId}/promote",
+            "DELETE /v1/household/logins/{loginId}",
+            "POST /v1/household/owner-transfer",
+            "DELETE /v1/household/owner-transfer",
+            "POST /v1/household/owner-transfer/accept",
+            "POST /v1/household/claim-owner");
 
     @Autowired
     MockMvcTester mvc;
@@ -166,7 +171,7 @@ class HouseholdIsolationTest {
         Set<String> device = new TreeSet<>();
         mappings.getHandlerMethods().keySet().forEach(info -> info.getPatternValues().stream()
                 .filter(path -> path.startsWith("/v1/") && !path.startsWith("/v1/admin/") && !path.startsWith("/v1/auth/")
-                        && !path.equals("/v1/health"))
+                        && !path.equals("/v1/health") && !path.equals("/v1/devices/rotate"))
                 .forEach(path -> info.getMethodsCondition().getMethods().forEach(method -> device.add(method + " " + path))));
         assertThat(device).as("device endpoints (left) vs. the cases of this test (right)").isEqualTo(new TreeSet<>(COVERED));
     }

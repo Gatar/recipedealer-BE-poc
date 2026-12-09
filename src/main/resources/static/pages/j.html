@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="pl">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>Dołącz do domu – RecipeDealer</title>
+    <link rel="stylesheet" href="/pages/style.css">
+    <script src="/pages/j.js" defer></script>
+</head>
+<body>
+<header><a class="home" href="https://recipedealer.com/">RecipeDealer</a></header>
+<main>
+    <h1>Dołącz do domu</h1>
+    <div id="valid" class="hidden">
+        <p>Ktoś z domowników zaprasza Cię do swojego domu w RecipeDealer. Kod daje dostęp do wszystkich przepisów domu.</p>
+        <div class="card">
+            <p class="code" id="code"></p>
+        </div>
+        <ol>
+            <li>Zainstaluj i otwórz aplikację RecipeDealer.</li>
+            <li>Wybierz <strong>Dołącz do domu</strong>.</li>
+            <li>Zeskanuj kod QR jeszcze raz albo przepisz kod powyżej.</li>
+        </ol>
+        <p class="meta">Kod działa 48 godzin i tylko raz.</p>
+    </div>
+    <div id="invalid" class="hidden">
+        <p class="error">Nieprawidłowy link. Poproś domownika o nowy kod: Mój dom → Dodaj urządzenie lub domownika.</p>
+    </div>
+</main>
+</body>
+</html>

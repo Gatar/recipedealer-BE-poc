@@ -101,9 +101,10 @@ order; no image → no photo, pages are never rendered. Stored as WebP ≤ 1280 
   in V27) and dish cut-outs stay anyway.
 - Attachment rows are deleted with the `rd.delete_capture` switch and recorded in `attachment_removal`; files go
   through `BlobJanitor` once nothing else uses them (the same file can be in several households).
-- Mode `recipedealer.originals.mode` / `ORIGINALS_CLEANUP`: `dry-run` (default: logs every file it would remove, user
-  reviews the list first), `delete`, `off`. Production 2026-12-08: all 17 originals (11 MB) belong to the default
-  household, so nothing goes there yet.
+- Mode `recipedealer.originals.mode` / `ORIGINALS_CLEANUP`: `delete` (default since 2026-12-09), `dry-run` (logs
+  every file it would remove), `off`. The dry run of 2026-12-09 04:30 was reviewed: stage listed the one decided
+  capture of "Testowy" older than 7 days (a 2.9 MB PDF), skipped its waiting one; production listed nothing (all 17
+  originals, 11 MB, belong to the default household).
 - Upload limits (stage 2, `CaptureIngestService`, `recipedealer.captures.*`, for every household): capture part
   ≤ 1 MiB (413 `capture_too_large`), ≤ 10 pages (PDF pages counted with PDFBox + one per photo / screenshot; 400
   `too_many_pages`), plan limit `captures_per_day` within 24 h under the household lock (429 `too_many_captures`,

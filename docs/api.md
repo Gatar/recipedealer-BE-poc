@@ -468,7 +468,7 @@ Revokes an invitation (owner). **204** · **403** `owner_required` · **404**.
 decision (the capture is `done` and its last decision and state change are older), then removed; waiting and
 failed captures keep them. The capture JSON, the recipes and their thumbnails stay (a photo shown as a thumbnail is
 kept as a WebP copy first), but the capture cannot be read with AI again. The default household is left out. The
-server runs this nightly; until it is switched on (`ORIGINALS_CLEANUP=delete`) it only logs what would go.
+server runs this nightly at 04:30 UTC; with `ORIGINALS_CLEANUP=dry-run` it only logs what would go.
 
 ### PUT /v1/captures/{captureId}
 

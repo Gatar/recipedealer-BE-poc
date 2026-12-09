@@ -41,7 +41,8 @@ import com.gatar.recipedealer.recipe.RecipeRepository;
  * <li>The attachment rows are deleted (switch {@code rd.delete_capture}, V15) and recorded in
  * {@code attachment_removal}; files go once nothing else uses them ({@link BlobJanitor}).</li>
  * </ul>
- * Mode {@code dry-run} (default until the user reviewed the list) only logs what would go.
+ * Mode {@code delete} is the default since 2026-12-09 (the dry-run list was reviewed); {@code dry-run} only logs
+ * what would go.
  */
 @Service
 public class OriginalsCleanup {
@@ -66,7 +67,7 @@ public class OriginalsCleanup {
 
     public OriginalsCleanup(JdbcClient jdbc, TransactionTemplate tx, BlobStore blobs, BlobJanitor janitor,
                             ProcessingRepository processing, JobQueue jobs, RecipeRepository recipes,
-                            @Value("${recipedealer.originals.mode:dry-run}") String mode,
+                            @Value("${recipedealer.originals.mode:delete}") String mode,
                             @Value("${recipedealer.originals.keep-for:7d}") Duration keepFor) {
         this.jdbc = jdbc;
         this.tx = tx;

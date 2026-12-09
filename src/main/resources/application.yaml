@@ -43,8 +43,9 @@ recipedealer:
     max-pages: 10
   originals:
     # Phone originals (PDFs, photos, screenshots) of decided captures are removed after keep-for, except in the
-    # default household. dry-run: only logs what would go; delete: removes; off.
-    mode: ${ORIGINALS_CLEANUP:dry-run}
+    # default household. delete: removes (since 2026-12-09, after the dry-run list was reviewed); dry-run: only logs
+    # what would go; off.
+    mode: ${ORIGINALS_CLEANUP:delete}
     keep-for: 7d
   households:
     max-households: ${MAX_HOUSEHOLDS:20}

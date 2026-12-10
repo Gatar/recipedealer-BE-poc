@@ -35,14 +35,14 @@ public class Mailer {
 
     public void send(Mail mail) {
         if (auth.testAddress(EmailAddresses.key(mail.to()))) {
-            log.info("Mail to the test domain not sent: {}, subject {}", mail.to(), mail.subject());
+            log.info("Mail to the test domain not sent: {}", mail.forLog());
             return;
         }
         Runnable task = () -> executor.execute(() -> {
             try {
                 transport.deliver(mail);
             } catch (RuntimeException e) {
-                log.error("Mail to {} ({}) failed: {}", mail.to(), mail.subject(), e.toString());
+                log.error("Mail failed ({}): {}", mail.forLog(), e.toString());
             }
         });
         if (TransactionSynchronizationManager.isSynchronizationActive()) {

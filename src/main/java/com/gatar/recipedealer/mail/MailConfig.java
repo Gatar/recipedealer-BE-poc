@@ -23,7 +23,7 @@ public class MailConfig {
     MailTransport mailTransport(MailProperties properties) {
         if (!properties.configured()) {
             log.warn("recipedealer.mail.host is not set: e-mails are not sent");
-            return mail -> log.info("Mail not sent (no SMTP host): to {}, subject {}", mail.to(), mail.subject());
+            return mail -> log.info("Mail not sent (no SMTP host): {}", mail.forLog());
         }
         var sender = new JavaMailSenderImpl();
         sender.setHost(properties.host());

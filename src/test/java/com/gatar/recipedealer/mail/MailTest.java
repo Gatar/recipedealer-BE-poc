@@ -27,4 +27,12 @@ class MailTest {
             assertThat(raw.matcher(code).find()).as(file).isFalse();
         }
     }
+
+    @Test
+    void theFullSubjectIsLoggedOnlyForStageTestAddresses() throws Exception {
+        String mailer = Files.readString(Path.of("src/main/java/com/gatar/recipedealer/mail/Mailer.java"));
+        assertThat(Pattern.compile("forStageTestLog").matcher(mailer).results().count()).isEqualTo(1);
+        assertThat(mailer).containsPattern(
+                "if \\(auth\\.testAddress\\([^\\n]*\\n(\\s*//[^\\n]*\\n)*\\s*log\\.info\\([^\\n]*mail\\.forStageTestLog\\(\\)");
+    }
 }

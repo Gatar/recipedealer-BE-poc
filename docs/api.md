@@ -18,7 +18,8 @@ same commit.
   - `/v1/auth/**` (logins, sessions, pairing) and `POST /v1/devices/rotate`: no authentication.
   - Everything else: `Authorization: Bearer <device token>`. A token comes from a Session (Logins and sessions) or an
     admin enrollment and does not expire. A missing or unknown token answers 401 `unauthorized`; a token of a revoked
-    device (also a replaced one), a removed person or a deleted household answers 401 `device_revoked`.
+    device (also a replaced one), a removed person or a deleted household answers 401 `device_revoked` with the field
+    `reason`: `person_removed` (the person left or was removed), `household_deleted`, else `device_revoked`.
 - **JSON:** UTF-8, camelCase fields. Times are ISO-8601 UTC (`2026-10-26T16:30:00.123456Z`). IDs are UUIDs;
   server-generated ones are UUIDv7. Fields that have no value are `null`, except where marked *omitted when empty*.
 - **Errors:** `{"error": "<code>", "details": ["<message>", …]}`. The code is stable and meant for the client; the
@@ -224,7 +225,8 @@ IPv6 /48) within an hour; 15 wrong codes per address within 24 hours void all it
 are valid at once (a new one voids the oldest); a code is valid 15 minutes and for 5 wrong attempts.
 
 **Stage test path.** With `AUTH_TEST_TICKETS` (stage only) `POST /v1/admin/test-tickets` gives tickets for addresses
-`@test.recipedealer.com` without a mail; those addresses skip the MX check and never get mail (logged only).
+`@test.recipedealer.com` without a mail; those addresses skip the MX check and never get mail: the server logs the
+address and the subject with the code instead (for emulator tests of the code screen).
 
 ### POST /v1/auth/google/nonce
 

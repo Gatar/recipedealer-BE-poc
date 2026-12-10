@@ -36,7 +36,8 @@ are gone (404). Backend and app ship together (stage 5); the default household's
   handovers, drops all confirmations. Replaced logins stay `retired_until` 7 days so their address stays taken.
 - Devices (`DeviceSlots`): limit `devices` (plan, 10) under the household row lock; full → 409
   `device_limit_reached` with `replaceCandidate` (least recently used); `replaceDeviceId` revokes it. Revoked →
-  401 `device_revoked`.
+  401 `device_revoked` with `reason` (`person_removed`, `household_deleted`, else `device_revoked`) so the app can
+  say why (`DeviceTokenService.Revoked`, written by `SecurityConfig`'s entry point).
 - Pairing codes: 10 chars (`HouseholdService.CODE_ALPHABET`), SHA-256, 48 h, one live per person, never for the owner.
   Restore secret: one per device, single use; `rotate` keeps the old device working.
 - Free AI trace (`FreeAiTrace`): HMAC of normalized identities with `used`; a new household starts with
@@ -44,7 +45,9 @@ are gone (404). Backend and app ship together (stage 5); the default household's
   old pairing codes, transfers and identity changes after 30 days).
 - Mail (`mail` package): SMTP (Scaleway, one key for prod and stage), sent after commit on a virtual thread; stage
   uses `MAIL_FROM` with "(stage)" and `MAIL_SUBJECT_PREFIX` `[STAGE] `; addresses of the test domain are never
-  mailed (logged only). No `MAIL_HOST` → mails are only logged.
+  mailed, only logged with the whole subject (`Mail.forStageTestLog`, the login code: emulator tests read it from the
+  stage log; every other log line uses `Mail.forLog`, digits masked, `MailTest` checks both). No `MAIL_HOST` → mails
+  are only logged.
 - Stage test path: `AUTH_TEST_TICKETS=true` (stage only) enables `POST /v1/admin/test-tickets` for
   `@test.recipedealer.com`; used by `StageRegressionTest` / the regression corpus.
 - Pages `/j` and `/revert` (`web/PageController`, `static/pages/`): own security chain, strict CSP, fragment read

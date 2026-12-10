@@ -2,6 +2,7 @@ package com.gatar.recipedealer.auth;
 
 import java.io.IOException;
 import java.time.Duration;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 import org.springframework.http.HttpHeaders;
@@ -73,9 +74,15 @@ public class AdminAuthRateLimiter {
     }
 
     static void write(HttpServletResponse response, HttpStatus status, ApiError error) throws IOException {
+        write(response, status, error, Map.of());
+    }
+
+    /** With extra string fields next to {@code error} and {@code details}. */
+    static void write(HttpServletResponse response, HttpStatus status, ApiError error, Map<String, String> extra)
+            throws IOException {
         response.setStatus(status.value());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding("UTF-8");
-        response.getWriter().write(error.toJson());
+        response.getWriter().write(error.toJson(extra));
     }
 }

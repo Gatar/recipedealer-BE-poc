@@ -13,4 +13,13 @@ public record Mail(String to, String subject, String text) {
         String address = at > 0 ? to.charAt(0) + "…" + to.substring(at) : "…";
         return "to " + address + ", subject " + subject.replaceAll("\\d", "•");
     }
+
+    /**
+     * Only for an address of the stage test domain ({@code AuthProperties.testAddress}): the address and the whole
+     * subject with the login code, so an emulator test can type the code of an address without a mailbox. Test
+     * addresses never belong to a real person; production has no test domain.
+     */
+    public String forStageTestLog() {
+        return "to " + to + ", subject " + subject;
+    }
 }

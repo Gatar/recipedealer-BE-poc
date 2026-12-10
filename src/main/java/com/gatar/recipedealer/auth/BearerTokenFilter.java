@@ -22,7 +22,7 @@ import jakarta.servlet.http.HttpServletResponse;
 public class BearerTokenFilter extends OncePerRequestFilter {
 
     private static final String BEARER = "Bearer ";
-    /** Request attribute: the token belongs to a revoked device, a removed person or a deleted household. */
+    /** Request attribute: the token belongs to a revoked device, a removed person or a deleted household (the reason). */
     static final String REVOKED = "rd.deviceRevoked";
     private static final List<SimpleGrantedAuthority> AUTHORITIES = List.of(new SimpleGrantedAuthority("ROLE_DEVICE"));
 
@@ -44,7 +44,7 @@ public class BearerTokenFilter extends OncePerRequestFilter {
                             UsernamePasswordAuthenticationToken.authenticated(valid.principal(), null, AUTHORITIES));
                     SecurityContextHolder.setContext(context);
                 }
-                case DeviceTokenService.Revoked revoked -> request.setAttribute(REVOKED, true);
+                case DeviceTokenService.Revoked revoked -> request.setAttribute(REVOKED, revoked.reason());
                 case DeviceTokenService.Unknown unknown -> {
                 }
             }

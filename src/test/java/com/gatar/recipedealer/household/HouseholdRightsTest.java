@@ -214,12 +214,14 @@ class HouseholdRightsTest {
                 .bodyJson().extractingPath("$.error").isEqualTo("owner_cannot_leave");
         assertThat(send(HttpMethod.DELETE, "/v1/household/persons/" + ownerPerson, memberToken, null)).hasStatus(409);
         assertThat(send(HttpMethod.DELETE, "/v1/household/persons/" + memberPerson, ownerToken, null)).hasStatus(204);
-        assertThat(send(HttpMethod.GET, "/v1/me", memberToken, null)).hasStatus(401)
-                .bodyJson().extractingPath("$.error").isEqualTo("device_revoked");
+        var removed = assertThat(send(HttpMethod.GET, "/v1/me", memberToken, null)).hasStatus(401).bodyJson();
+        removed.extractingPath("$.error").isEqualTo("device_revoked");
+        removed.extractingPath("$.reason").isEqualTo("person_removed");
 
         String other = TestAuth.read(TestAuth.pair(mvc, TestAuth.pairingCode(mvc, ownerToken), "Ola", "P"), "$.token");
         assertThat(send(HttpMethod.DELETE, "/v1/me/device", other, null)).hasStatus(204);
-        assertThat(send(HttpMethod.GET, "/v1/me", other, null)).hasStatus(401);
+        assertThat(send(HttpMethod.GET, "/v1/me", other, null)).hasStatus(401)
+                .bodyJson().extractingPath("$.reason").isEqualTo("device_revoked");
         assertThat(TestAuth.<List<String>>read(TestAuth.body(send(HttpMethod.GET, "/v1/household/persons", ownerToken,
                 null)), "$[*].name")).containsExactly("Bartek", "Ola");
     }

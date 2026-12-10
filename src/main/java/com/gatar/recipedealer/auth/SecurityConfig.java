@@ -1,6 +1,7 @@
 package com.gatar.recipedealer.auth;
 
 import java.time.Clock;
+import java.util.Map;
 
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.security.authentication.ProviderManager;
@@ -80,10 +81,15 @@ public class SecurityConfig {
     @Bean
     @Order(2)
     SecurityFilterChain deviceChain(HttpSecurity http, DeviceTokenService tokens) throws Exception {
-        AuthenticationEntryPoint unauthorized = (request, response, e) -> AdminAuthRateLimiter.write(response,
-                HttpStatus.UNAUTHORIZED, request.getAttribute(BearerTokenFilter.REVOKED) != null
-                        ? ApiError.of("device_revoked", "this device was removed from its household")
-                        : ApiError.of("unauthorized", "valid bearer token required"));
+        AuthenticationEntryPoint unauthorized = (request, response, e) -> {
+            if (request.getAttribute(BearerTokenFilter.REVOKED) instanceof String reason) {
+                AdminAuthRateLimiter.write(response, HttpStatus.UNAUTHORIZED,
+                        ApiError.of("device_revoked", "this device was removed from its household"), Map.of("reason", reason));
+            } else {
+                AdminAuthRateLimiter.write(response, HttpStatus.UNAUTHORIZED,
+                        ApiError.of("unauthorized", "valid bearer token required"));
+            }
+        };
         return http
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/error", "/v1/auth/**", "/v1/devices/rotate").permitAll()

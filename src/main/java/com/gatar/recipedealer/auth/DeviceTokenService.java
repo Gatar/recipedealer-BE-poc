@@ -49,7 +49,11 @@ public class DeviceTokenService {
     public record Valid(DevicePrincipal principal) implements Authentication {
     }
 
-    public record Revoked() implements Authentication {
+    /**
+     * The token's device stopped working; {@code reason} tells the app what to show: {@code person_removed} (the
+     * person left or was removed), {@code household_deleted}, else {@code device_revoked}.
+     */
+    public record Revoked(String reason) implements Authentication {
     }
 
     public record Unknown() implements Authentication {
@@ -149,23 +153,25 @@ public class DeviceTokenService {
         if (!token.startsWith(TOKEN_PREFIX)) {
             return new Unknown();
         }
-        record Row(DevicePrincipal principal, boolean working) {
+        record Row(DevicePrincipal principal, boolean working, boolean personGone, boolean householdGone) {
         }
         var row = jdbc.sql("""
                         SELECT d.id AS device_id, d.device_name, u.id AS person_id, u.name AS person_name, u.household_id,
-                               d.revoked_at IS NULL AND u.deleted_at IS NULL AND h.deleted_at IS NULL AS working
+                               d.revoked_at IS NULL AND u.deleted_at IS NULL AND h.deleted_at IS NULL AS working,
+                               u.deleted_at IS NOT NULL AS person_gone, h.deleted_at IS NOT NULL AS household_gone
                         FROM device_token d JOIN person u ON u.id = d.user_id JOIN household h ON h.id = u.household_id
                         WHERE d.token_hash = :hash""")
                 .param("hash", Hashing.sha256(token))
                 .query((rs, n) -> new Row(new DevicePrincipal(Jdbc.uuid(rs, "person_id"), rs.getString("person_name"),
                         Jdbc.uuid(rs, "device_id"), rs.getString("device_name"), Jdbc.uuid(rs, "household_id")),
-                        rs.getBoolean("working")))
+                        rs.getBoolean("working"), rs.getBoolean("person_gone"), rs.getBoolean("household_gone")))
                 .optional();
         if (row.isEmpty()) {
             return new Unknown();
         }
         if (!row.get().working()) {
-            return new Revoked();
+            return new Revoked(row.get().householdGone() ? "household_deleted"
+                    : row.get().personGone() ? "person_removed" : "device_revoked");
         }
         jdbc.sql("""
                         UPDATE device_token SET last_used_at = now()

@@ -17,7 +17,7 @@ import jakarta.annotation.PreDestroy;
 /**
  * Sends mails in the background (§4: the response time must not tell whether an address has a household), after the
  * current transaction commits. Addresses of the test domain on stage are never sent to (§10: no bounces on the
- * sending subdomain shared with production), only logged.
+ * sending subdomain shared with production), only logged with the subject (the login code), for emulator tests.
  */
 @Component
 public class Mailer {
@@ -35,7 +35,9 @@ public class Mailer {
 
     public void send(Mail mail) {
         if (auth.testAddress(EmailAddresses.key(mail.to()))) {
-            log.info("Mail to the test domain not sent: {}", mail.forLog());
+            // stage only (test tickets on): the whole subject, so an emulator test can type the login code of a test
+            // address that has no mailbox; test addresses never belong to a real person
+            log.info("Mail to the test domain not sent: {}", mail.forStageTestLog());
             return;
         }
         Runnable task = () -> executor.execute(() -> {

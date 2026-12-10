@@ -65,7 +65,8 @@ export RECIPEDEALER_ADMIN_PASSWORD_HASH="$(docker run --rm caddy:2.11.7 caddy ha
 
 Configuration (environment variables): `DB_URL`, `DB_USER`, `DB_PASSWORD`, `BLOB_DIR`, `BACKUP_DIR`,
 `RECIPEDEALER_ADMIN_USERNAME`, `RECIPEDEALER_ADMIN_PASSWORD_HASH` (bcrypt), `AUTH_SECRET` (required, at least 32
-random characters: signs nonces, keys the free AI trace), `PUBLIC_URL` (links in mails and pairing QR codes),
+characters, `openssl rand -hex 32`; different on stage: signs Google nonces, keys the hashes of e-mail codes and the
+free AI trace), `PUBLIC_URL` (links in mails and pairing QR codes),
 `GOOGLE_CLIENT_ID` (web client id; without it Google sign-in answers 503), `AUTH_TEST_TICKETS` (stage only),
 `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, `MAIL_SUBJECT_PREFIX` (without `MAIL_HOST`
 mails are only logged), `ANTHROPIC_API_KEY`, `MISTRAL_API_KEY`, `DEADMAN_API_KEY_URL`. The admin credentials never

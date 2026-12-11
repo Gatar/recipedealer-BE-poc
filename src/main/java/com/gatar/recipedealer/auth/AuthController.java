@@ -26,8 +26,11 @@ public class AuthController {
     private final EmailCodes codes;
     private final SessionService sessions;
     private final IdentityChanges changes;
+    private final RestoreKeys restoreKeys;
 
-    public AuthController(GoogleSignIn google, EmailCodes codes, SessionService sessions, IdentityChanges changes) {
+    public AuthController(GoogleSignIn google, EmailCodes codes, SessionService sessions, IdentityChanges changes,
+                          RestoreKeys restoreKeys) {
+        this.restoreKeys = restoreKeys;
         this.google = google;
         this.codes = codes;
         this.sessions = sessions;
@@ -60,9 +63,14 @@ public class AuthController {
                               UUID replaceDeviceId) {
     }
 
-    public record RotateRequest(@NotBlank @Size(max = 200) String restoreSecret, UUID personId,
-                                @Size(max = 100) String deviceName, @Size(max = 100) String deviceModel,
+    /** Exactly one of {@code restoreSecret} (Block Store design, unused by the app) and {@code restoreTicket}. */
+    public record RotateRequest(@Size(max = 200) String restoreSecret, @Size(max = 200) String restoreTicket,
+                                UUID personId, @Size(max = 100) String deviceName, @Size(max = 100) String deviceModel,
                                 UUID replaceDeviceId) {
+    }
+
+    /** {@code credential}: Credential Manager's assertion JSON of the restore key. */
+    public record RestoreRequest(@NotBlank @Size(max = 8000) String credential) {
     }
 
     public record RevertRequest(@NotBlank @Size(max = 200) String token) {
@@ -111,8 +119,18 @@ public class AuthController {
     @PostMapping("/v1/devices/rotate")
     @ResponseStatus(HttpStatus.CREATED)
     public SessionService.SessionView rotate(@Valid @RequestBody RotateRequest request) {
-        return sessions.rotate(request.restoreSecret(), request.personId(), request.deviceName(),
-                request.deviceModel(), request.replaceDeviceId());
+        return sessions.rotate(request.restoreSecret(), request.restoreTicket(), request.personId(),
+                request.deviceName(), request.deviceModel(), request.replaceDeviceId());
+    }
+
+    @PostMapping("/v1/auth/restore/options")
+    public RestoreKeys.Options restoreOptions() {
+        return restoreKeys.requestOptions();
+    }
+
+    @PostMapping("/v1/auth/restore")
+    public RestoreKeys.RestorePreview restore(@Valid @RequestBody RestoreRequest request) {
+        return restoreKeys.begin(request.credential());
     }
 
     @PostMapping("/v1/auth/identity-change/revert")

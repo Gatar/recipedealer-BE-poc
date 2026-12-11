@@ -307,18 +307,44 @@ Joins with a pairing code. Body `{"code": "ABCDE-FGHJK", "personId": "…", "per
 - **409** `device_limit_reached`, `household_deleted`.
 - **429** `too_many_requests`.
 
+### POST /v1/auth/restore/options
+
+Restore keys (Credential Manager "Restore Credentials", accounts plan §6): the phone keeps an ES256 key pair that
+Android copies to a new phone (device-to-device transfer, or the end-to-end encrypted Google backup); the server keeps
+the public half per device (`PUT /v1/me/restore-key`). No body. **200** `{"requestJson": "…"}`: WebAuthn
+PublicKeyCredentialRequestOptions for `GetRestoreCredentialOption` (rpId `recipedealer.com` in every environment,
+empty `allowCredentials`, a server-signed challenge valid 5 minutes). The key's `userHandle` names the environment
+that registered it (`recipedealer.com` = production, `stage.recipedealer.com` = stage).
+
+### POST /v1/auth/restore
+
+Body `{"credential": "<authenticationResponseJson of the RestoreCredential>"}`. Checks the challenge, the rpId hash
+and the signature against the stored key (user presence and verification are not required: the get runs without UI;
+the origin is not checked, the system binds the key to the app). Does not use the key up.
+
+- **200** `{"restoreTicket": "rt_…", "expiresAt": "…", "household": {householdId, name, ownerPersonId, persons,
+  devices}, "personId": "…", "deviceName": "…"}`: the household for "Kim jesteś?" (`personId` = the old device's
+  person, preselected; the owner is selectable only when it is that person), the ticket for `POST /v1/devices/rotate`
+  (single use, 15 minutes).
+- **403** `invalid_restore_key`: unknown or used key, its device disconnected or its person removed, a bad challenge
+  or signature. Counts as a failed attempt. The app then forgets the key and shows the welcome screen once.
+- **409** `household_deleted` · **429** `too_many_requests`.
+
 ### POST /v1/devices/rotate
 
-Exchanges a restore secret (Block Store, a new phone) for a new device. Body `{"restoreSecret": "rs_…", "personId":
-"…", "deviceName": "…", "deviceModel": "…", "replaceDeviceId": "…"}`; all but the secret optional. The new device
-belongs to the old device's person, or to `personId` (another person of the household; the owner only when the old
-device was the owner's). Name and model default to the old device's. The secret is used up; **the old device keeps
-working** (its `GET /v1/me` then says `restoreSecretValid: false`).
+Exchanges a restore ticket (`POST /v1/auth/restore`, a new phone) or a restore secret (the Block Store design of
+stage 4, not used by the app) for a new device. Body `{"restoreTicket": "rt_…"` or `"restoreSecret": "rs_…",
+"personId": "…", "deviceName": "…", "deviceModel": "…", "replaceDeviceId": "…"}`; exactly one of ticket and secret,
+the rest optional. The new device belongs to the old device's person, or to `personId` (another person of the
+household; the owner only when the old device was the owner's). Name and model default to the old device's. The key
+(or secret) is used up; **the old device keeps working** (its `GET /v1/me` then says `restoreKey: false` /
+`restoreSecretValid: false`).
 
-- **201** Session with a new `restoreSecret`.
-- **400** `invalid_request`: bad names.
-- **403** `invalid_restore_secret`: wrong or used, or its device, person or household is gone. Counts as a failed
-  attempt. `owner_identity_required`: `personId` is the owner.
+- **201** Session with a new `restoreSecret` (the new device registers its own restore key).
+- **400** `invalid_request`: bad names, neither or both of ticket and secret.
+- **403** `invalid_restore_key` (ticket unknown, expired or used, key used meanwhile, old device gone) /
+  `invalid_restore_secret` (wrong or used, or its device, person or household is gone; counts as a failed attempt).
+  `owner_identity_required`: `personId` is the owner.
 - **404** `not_found` (person) · **409** `device_limit_reached`.
 - **429** `too_many_requests`.
 
@@ -358,14 +384,15 @@ repeats the action). Without it **403** `owner_confirmation_required`; with a lo
 ```json
 {"personId": "…", "personName": "Ania", "deviceId": "…", "deviceName": "Pixel 9", "deviceModel": "Pixel 9 Pro",
  "owner": false, "ownerConfirmedUntil": null, "restoreSecretValid": true, "canClaimOwner": false,
- "household": HouseholdView, "environmentSwitch": false}
+ "household": HouseholdView, "environmentSwitch": false, "restoreKey": true}
 ```
 
 `owner`: this device's person owns the household; `ownerConfirmedUntil`: the owner confirmation on this device (null:
 none); `restoreSecretValid`: false when the device has no restore secret (migrated, or it was used on another phone):
 the app fetches one with `POST /v1/me/restore-secret`; `canClaimOwner`: the household has no owner and this person
 was an owner before the rebuild; `environmentSwitch`: persons of the default household (the app's production / stage
-switch).
+switch); `restoreKey`: the server holds this device's restore key (false: none yet, or another phone used it up: the
+app registers a new one with `POST /v1/me/restore-key/options` + `PUT /v1/me/restore-key`).
 
 **HouseholdView:**
 
@@ -435,6 +462,19 @@ an author name).
 ### POST /v1/me/restore-secret
 
 **200** `{"restoreSecret": "rs_…"}`: a new restore secret of the calling device (the previous one stops working).
+
+### POST /v1/me/restore-key/options
+
+**200** `{"requestJson": "…"}`: WebAuthn PublicKeyCredentialCreationOptions for `CreateRestoreCredentialRequest`
+(rp `recipedealer.com`, `user.id` = the environment's host, ES256, attestation `none`, a challenge bound to the
+calling device, valid 5 minutes).
+
+### PUT /v1/me/restore-key
+
+Body `{"credential": "<responseJson of CreateRestoreCredentialResponse>"}` (the registration response: `rawId`,
+`response.clientDataJSON` and `response.attestationObject`, or `response.publicKey` as SubjectPublicKeyInfo). Stores
+the calling device's restore key, replacing its previous one. **204** · **400** `invalid_restore_key` (the
+`details` say why: challenge, rpId hash, not an EC P-256 key, …).
 
 ### PATCH /v1/household
 

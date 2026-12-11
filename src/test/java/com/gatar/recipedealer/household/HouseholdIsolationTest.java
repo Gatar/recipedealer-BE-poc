@@ -86,6 +86,9 @@ class HouseholdIsolationTest {
             "DELETE /v1/me/device",
             "DELETE /v1/me/person",
             "POST /v1/me/restore-secret",
+            // RestoreKeyTest: the key is the caller's own device's, no ids
+            "POST /v1/me/restore-key/options",
+            "PUT /v1/me/restore-key",
             "PATCH /v1/household",
             "DELETE /v1/household",
             "GET /v1/household/persons",

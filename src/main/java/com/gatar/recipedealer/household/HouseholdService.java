@@ -96,12 +96,14 @@ public class HouseholdService {
      * The calling device and its household. {@code owner}: this device's person is the owner;
      * {@code ownerConfirmedUntil}: the owner's confirmation on this device (null: none); {@code restoreSecretValid}:
      * false when the device has no restore secret (migrated) or it was used on another phone, so the app fetches a new
-     * one; {@code canClaimOwner}: the household has no owner and this person was an owner before the rebuild.
+     * one; {@code canClaimOwner}: the household has no owner and this person was an owner before the rebuild;
+     * {@code restoreKey}: the server holds this device's restore key (false: none yet, or another phone used it up,
+     * so the app registers a new one).
      */
     @JsonInclude(JsonInclude.Include.ALWAYS)
     public record MeView(UUID personId, String personName, UUID deviceId, String deviceName, String deviceModel,
                          boolean owner, Instant ownerConfirmedUntil, boolean restoreSecretValid, boolean canClaimOwner,
-                         HouseholdView household, boolean environmentSwitch) {
+                         HouseholdView household, boolean environmentSwitch, boolean restoreKey) {
     }
 
     /**
@@ -151,15 +153,15 @@ public class HouseholdService {
 
     @Transactional(readOnly = true)
     public MeView me(DevicePrincipal caller) {
-        record Device(String model, Instant confirmedUntil, boolean secret, boolean formerOwner) {
+        record Device(String model, Instant confirmedUntil, boolean secret, boolean formerOwner, boolean restoreKey) {
         }
         Device device = jdbc.sql("""
                         SELECT d.device_model, d.owner_confirmed_until, d.restore_secret_hash IS NOT NULL AS secret,
-                               p.former_owner
+                               p.former_owner, EXISTS (SELECT 1 FROM restore_key k WHERE k.device_id = d.id) AS restore_key
                         FROM device_token d JOIN person p ON p.id = d.user_id WHERE d.id = :id""")
                 .param("id", caller.deviceId())
                 .query((rs, n) -> new Device(rs.getString("device_model"), Jdbc.instant(rs, "owner_confirmed_until"),
-                        rs.getBoolean("secret"), rs.getBoolean("former_owner")))
+                        rs.getBoolean("secret"), rs.getBoolean("former_owner"), rs.getBoolean("restore_key")))
                 .single();
         HouseholdView household = household(caller.householdId());
         boolean owner = caller.personId().equals(household.ownerPersonId());
@@ -168,7 +170,7 @@ public class HouseholdService {
         return new MeView(caller.personId(), caller.personName(), caller.deviceId(), caller.deviceName(),
                 device.model(), owner, confirmed, device.secret(),
                 household.ownerPersonId() == null && device.formerOwner(), household,
-                Households.DEFAULT_ID.equals(caller.householdId()));
+                Households.DEFAULT_ID.equals(caller.householdId()), device.restoreKey());
     }
 
     @Transactional(readOnly = true)

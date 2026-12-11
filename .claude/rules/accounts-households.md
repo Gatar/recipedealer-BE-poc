@@ -57,6 +57,16 @@ are gone (404). Backend and app ship together (stage 5); the default household's
   `usage.recipes`); RecipeView and the sync feed say `sample: true`. Admin-made households get none. The app bundles a
   byte-identical copy (`RecipeDealerAndroid/app/src/main/assets/samples/starter.json`) for its preview mode: change
   both. The regression run deletes them from its household first (a szarlotka case would wait for a decision).
+- Restore keys (stage 7, V30; chosen over Block Store 2026-12-11: Google Play requires sign-in restoration from
+  April 2027 and counts Block Store only for integrations live by 2026-09-30): `auth/RestoreKeys` + `auth/WebAuthn`
+  (minimal CBOR, COSE → SPKI, ES256). The device registers the public half (`POST /v1/me/restore-key/options`,
+  `PUT /v1/me/restore-key`, one per device); a new phone signs a stateless HMAC challenge (`POST /v1/auth/restore/
+  options`, `POST /v1/auth/restore` → `restore_ticket`, the key not used yet) and `POST /v1/devices/rotate` with the
+  ticket uses the key up (`RestoreKeys.consume`, same transaction as the new device). rpId `recipedealer.com` in
+  both environments; `user.id` = the environment's host (the app reads it from `userHandle`). Origin, user presence
+  and sign count are not checked (the system binds the key to the package; the get is silent). `GET /v1/me`
+  `restoreKey`. The restore secret of stage 4 stays in the API, unused by the app. Tests: `RestoreKeyTest`,
+  `WebAuthnTest`.
 - Pages `/j` and `/revert` (`web/PageController`, `static/pages/`): own security chain, strict CSP, fragment read
   with `textContent` only; Caddy routes them on recipedealer.com (`deploy/edge/Caddyfile`).
 - Rate limits for wrong codes (`LoginRateLimiter`, keys `pairing`, `restore`, `email_code`): 5 per key and address

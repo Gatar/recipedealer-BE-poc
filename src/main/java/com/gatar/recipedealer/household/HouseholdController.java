@@ -11,11 +11,13 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.gatar.recipedealer.auth.DevicePrincipal;
+import com.gatar.recipedealer.auth.RestoreKeys;
 import com.gatar.recipedealer.auth.LoginIdentities;
 
 import jakarta.validation.Valid;
@@ -30,8 +32,10 @@ public class HouseholdController {
 
     private final HouseholdService households;
     private final SessionService sessions;
+    private final RestoreKeys restoreKeys;
 
-    public HouseholdController(HouseholdService households, SessionService sessions) {
+    public HouseholdController(HouseholdService households, SessionService sessions, RestoreKeys restoreKeys) {
+        this.restoreKeys = restoreKeys;
         this.households = households;
         this.sessions = sessions;
     }
@@ -52,6 +56,10 @@ public class HouseholdController {
     }
 
     public record RestoreSecret(String restoreSecret) {
+    }
+
+    /** {@code credential}: Credential Manager's registration response JSON of the device's restore key. */
+    public record RestoreKeyRequest(@NotBlank @Size(max = 8000) String credential) {
     }
 
     @GetMapping("/v1/me")
@@ -80,6 +88,18 @@ public class HouseholdController {
     @PostMapping("/v1/me/restore-secret")
     public RestoreSecret restoreSecret(@AuthenticationPrincipal DevicePrincipal caller) {
         return new RestoreSecret(sessions.newRestoreSecret(caller));
+    }
+
+    @PostMapping("/v1/me/restore-key/options")
+    public RestoreKeys.Options restoreKeyOptions(@AuthenticationPrincipal DevicePrincipal caller) {
+        return restoreKeys.createOptions(caller.deviceId());
+    }
+
+    @PutMapping("/v1/me/restore-key")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void restoreKey(@Valid @RequestBody RestoreKeyRequest request,
+                           @AuthenticationPrincipal DevicePrincipal caller) {
+        restoreKeys.register(caller.deviceId(), request.credential());
     }
 
     @PatchMapping("/v1/household")

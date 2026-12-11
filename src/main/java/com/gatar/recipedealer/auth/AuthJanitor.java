@@ -24,9 +24,11 @@ public class AuthJanitor {
     private final EmailCodes codes;
     private final LoginIdentities identities;
     private final FreeAiTrace trace;
+    private final RestoreKeys restoreKeys;
 
     public AuthJanitor(JdbcClient jdbc, Tickets tickets, GoogleSignIn google, EmailCodes codes,
-                       LoginIdentities identities, FreeAiTrace trace) {
+                       LoginIdentities identities, FreeAiTrace trace, RestoreKeys restoreKeys) {
+        this.restoreKeys = restoreKeys;
         this.jdbc = jdbc;
         this.tickets = tickets;
         this.google = google;
@@ -38,7 +40,7 @@ public class AuthJanitor {
     @Scheduled(fixedDelayString = "${recipedealer.auth.janitor-interval:1h}", initialDelayString = "2m")
     public void sweep() {
         int deleted = tickets.deleteExpired() + google.deleteExpired() + codes.deleteExpired()
-                + identities.deleteExpired() + trace.deleteExpired()
+                + identities.deleteExpired() + trace.deleteExpired() + restoreKeys.cleanUp()
                 + jdbc.sql("""
                         DELETE FROM pairing_code
                         WHERE (used_at IS NOT NULL OR revoked_at IS NOT NULL OR expires_at < now())

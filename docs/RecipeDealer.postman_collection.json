@@ -323,7 +323,66 @@
           ]
         },
         {
-          "name": "Rotate restore secret",
+          "name": "Restore key: request options",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/auth/restore/options",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "auth",
+                "restore",
+                "options"
+              ]
+            },
+            "description": "200 {requestJson}: PublicKeyCredentialRequestOptions for GetRestoreCredentialOption (the app signs it with the restore key).",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Restore key: begin",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/auth/restore",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "auth",
+                "restore"
+              ]
+            },
+            "description": "Body {credential: authenticationResponseJson}. 200 {restoreTicket, expiresAt, household, personId, deviceName}; 403 invalid_restore_key; 409 household_deleted; 429.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"credential\": \"{{restoreCredential}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Rotate (restore ticket or secret)",
           "request": {
             "method": "POST",
             "header": [
@@ -343,10 +402,10 @@
                 "rotate"
               ]
             },
-            "description": "Restore secret (Block Store) → a new device of the same person; the old one keeps working. 201 Session; 400; 403 invalid_restore_secret.",
+            "description": "Restore ticket (POST /v1/auth/restore) or restore secret → a new device of the same person; the old one keeps working. 201 Session; 400; 403 invalid_restore_key / invalid_restore_secret, owner_identity_required.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"restoreSecret\": \"{{restoreSecret}}\",\n  \"deviceName\": \"{{deviceName}}\"\n}",
+              "raw": "{\n  \"restoreTicket\": \"{{restoreTicket}}\",\n  \"deviceName\": \"{{deviceName}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -538,6 +597,59 @@
               }
             }
           ]
+        },
+        {
+          "name": "Restore key: creation options",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/me/restore-key/options",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "me",
+                "restore-key",
+                "options"
+              ]
+            },
+            "description": "200 {requestJson}: PublicKeyCredentialCreationOptions for CreateRestoreCredentialRequest."
+          }
+        },
+        {
+          "name": "Restore key: register",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/me/restore-key",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "me",
+                "restore-key"
+              ]
+            },
+            "description": "Body {credential: responseJson of CreateRestoreCredentialResponse}. 204; 400 invalid_restore_key.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"credential\": \"{{restoreKeyRegistration}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
         },
         {
           "name": "Rename household",
@@ -3241,6 +3353,18 @@
       "key": "revertToken",
       "value": "",
       "type": "string"
+    },
+    {
+      "key": "restoreTicket",
+      "value": ""
+    },
+    {
+      "key": "restoreCredential",
+      "value": ""
+    },
+    {
+      "key": "restoreKeyRegistration",
+      "value": ""
     }
   ]
 }

@@ -21,7 +21,8 @@ paths:
   (`ExtractionValidator`: title, ≥1 ingredient, ≥1 step, schema-conforming output, `stop_reason` not `max_tokens` /
   `refusal`, `recipeFound` not false). The heuristic needs ≥2 ingredients and ≥2 steps (user, 2026-12-01: one of
   each is a misread, "even tea takes water and tea"; `too_few_ingredients` / `too_few_steps`): a partial result
-  goes to Haiku.
+  goes to Haiku. A `MANUAL` capture never goes to an AI (user, 2026-12-11; `Capture.manual`): saved as typed with
+  ≥1 ingredient and ≥1 step, no AI ledger usage.
 - One job = one step = one `processing_run` (purpose `pipeline | forced | comparison`, `cascade_id` groups a pass);
   the next step is enqueued in the transaction that finishes the previous one. A run failing validation is
   `rejected` (candidates kept, `needs_review` true). All steps fail → the best non-empty run of the cascade is

@@ -87,7 +87,7 @@ public class ExtractionCascade {
         order.add(HEURISTIC);
         order.addAll(llmStepNames());
         int index = order.indexOf(step);
-        if (index < 0 || index + 1 >= order.size() || !inputs.hasInput(capture)) {
+        if (index < 0 || index + 1 >= order.size() || capture.manual() || !inputs.hasInput(capture)) {
             return Optional.empty();
         }
         return Optional.of(order.get(index + 1));

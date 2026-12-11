@@ -19,6 +19,14 @@ public record Capture(UUID id, Instant receivedAt, UUID userId, UUID deviceId, i
         return body.path("recipe");
     }
 
+    /**
+     * Typed in by the user (source {@code MANUAL}): saved as typed, never read by an AI (user, 2026-12-11: a short
+     * manual recipe used up a free AI recipe).
+     */
+    public boolean manual() {
+        return "MANUAL".equals(body.path("source").path("type").asString(""));
+    }
+
     /** Field → stage, e.g. {@code ingredients → heuristic}. */
     public Map<String, String> provenance() {
         Map<String, String> provenance = new LinkedHashMap<>();

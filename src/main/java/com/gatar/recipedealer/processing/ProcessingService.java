@@ -143,7 +143,7 @@ public class ProcessingService {
         }
 
         List<String> errors = ExtractionValidator.validate(result, candidates,
-                ExtractionCascade.HEURISTIC.equals(task.step()) ? ExtractionValidator.HEURISTIC_MIN_ITEMS : 1);
+                ExtractionCascade.HEURISTIC.equals(task.step()) && !capture.manual() ? ExtractionValidator.HEURISTIC_MIN_ITEMS : 1);
         boolean valid = errors.isEmpty();
         List<StoredCandidate> stored = valid ? candidates : candidates.stream().map(StoredCandidate::needingReview).toList();
         var finished = new FinishedRun(runId, captureId, stored, errors, result.usage(), pricing.cost(result.usage()),

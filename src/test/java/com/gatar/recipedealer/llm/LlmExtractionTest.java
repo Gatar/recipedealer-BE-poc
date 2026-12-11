@@ -160,6 +160,22 @@ class LlmExtractionTest {
     }
 
     @Test
+    void manualRecipeIsSavedAsTypedWithoutAi() {
+        UUID captureId = processNew(capture("reczny", c -> {
+            c.withObject("source").put("type", "MANUAL");
+            c.withObject("recipe").putArray("ingredientGroups").addObject().putArray("items").add("woda");
+            c.withObject("recipe").putArray("stepGroups").addObject().putArray("items").add("Zagotuj.");
+        }));
+
+        assertThat(claude.requests).isEmpty();
+        assertThat(runs(captureId)).extracting(run -> run.get("step") + ":" + run.get("status") + ":" + run.get("errors"))
+                .containsExactly("heuristic:succeeded:null");
+        assertThat(JsonPath.<String>read(status(captureId), "$.status")).isEqualTo("done");
+        assertThat(jdbc.sql("SELECT count(*) FROM ai_ledger WHERE capture_id = :id").param("id", captureId)
+                .query(Long.class).single()).isZero();
+    }
+
+    @Test
     void partialHeuristicGoesToHaikuWhoseValidResultIsApplied() {
         claude.willAnswer(HAIKU, StubClaudeClient.recipe(HAIKU, "Szarlotka z Haiku " + suffix, 1000, 500, 0, 200));
 

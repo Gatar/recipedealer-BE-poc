@@ -18,14 +18,17 @@ public class PurgePoller {
 
     private final PurgeService purge;
     private final PhotoService photos;
+    private final HouseholdSources sources;
 
-    public PurgePoller(PurgeService purge, PhotoService photos) {
+    public PurgePoller(PurgeService purge, PhotoService photos, HouseholdSources sources) {
         this.purge = purge;
         this.photos = photos;
+        this.sources = sources;
     }
 
     @Scheduled(initialDelayString = "${recipedealer.purge.initial-delay:1m}", fixedDelayString = "${recipedealer.purge.interval:5m}")
     public void run() {
+        sources.stripDeleted(BATCH);
         while (purge.purge(BATCH) == BATCH) {
             // more are waiting
         }

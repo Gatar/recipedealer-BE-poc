@@ -137,8 +137,16 @@
         <li><strong>Osoba usunięta z domu</strong> („Usuń mnie z domu” albo usunięcie przez właściciela): imię,
             urządzenia i kod dołączenia są usuwane od razu. Przepisy, które dodała, zostają w domu jako wspólne, bez
             jej imienia (opisane jako „usunięte konto”).</li>
-        <li><strong>Usunięty dom</strong>: w ciągu kilku minut serwer usuwa wszystkie jego dane – przepisy, zdjęcia,
-            pliki, tagi, osoby i adresy logowania właściciela (zostaje tylko ślad darmowego AI).</li>
+        <li><strong>Usunięty dom</strong> (w aplikacji albo linkiem ze strony
+            <a href="/delete">recipedealer.com/delete</a>): od razu usuwamy oryginały przesłane z telefonu (zdjęcia,
+            pliki PDF, zrzuty ekranu; zdjęcie, które jest miniaturą przepisu, zostaje jako zdjęcie przepisu) oraz
+            udostępnienia, z których nie powstał przepis, a urządzenia domu przestają działać. Do upływu 30 dni
+            właściciel może dom przywrócić. Po 30 dniach serwer usuwa trwale wszystkie dane domu – przepisy, zdjęcia,
+            pliki, tagi, osoby i adresy logowania właściciela (zostaje tylko ślad darmowego AI); z kopii zapasowych
+            znikają najpóźniej po kolejnych 7 dniach (razem do 37 dni). Dom bez przepisów usuwamy od razu na stałe;
+            na prośbę właściciela usuwamy dom na stałe także przed upływem 30 dni.</li>
+        <li>Link do usunięcia domu ze strony jest ważny godzinę; serwer przechowuje tylko jego skrót i usuwa go dzień
+            po wygaśnięciu.</li>
         <li>Kopie zapasowe bazy danych powstają co noc i są przechowywane przez 7 dni, potem nadpisywane; usunięte
             dane znikają więc z kopii najpóźniej po 7 dniach.</li>
         <li>Logi serwera mają ograniczony rozmiar i są automatycznie nadpisywane nowszymi wpisami.</li>

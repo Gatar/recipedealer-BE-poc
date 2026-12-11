@@ -64,6 +64,8 @@ recipedealer:
   households:
     max-households: ${MAX_HOUSEHOLDS:20}
     max-new-per-hour: 10
+    # A deleted household can be restored for this many days; then it is purged (docs/accounts-simplification.md §8).
+    restore-days: ${HOUSEHOLD_RESTORE_DAYS:30}
   llm:
     # Without a key the LLM steps are disabled: the cascade stops after the heuristic.
     api-key: ${ANTHROPIC_API_KEY:}

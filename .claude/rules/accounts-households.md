@@ -67,15 +67,26 @@ are gone (404). Backend and app ship together (stage 5); the default household's
   and sign count are not checked (the system binds the key to the package; the get is silent). `GET /v1/me`
   `restoreKey`. The stage-4 restore secret (Block Store) was removed 2026-12-11 (V31). Tests: `RestoreKeyTest`,
   `WebAuthnTest`.
-- Pages `/j` and `/revert` (`web/PageController`, `static/pages/`): own security chain, strict CSP, fragment read
+- Pages `/j`, `/revert` and `/delete` (`web/PageController`, `static/pages/`): own security chain, strict CSP, fragment read
   with `textContent` only; Caddy routes them on recipedealer.com (`deploy/edge/Caddyfile`).
 - Rate limits for wrong codes (`LoginRateLimiter`, keys `pairing`, `restore`, `email_code`): 5 per key and address
   / 15 min, 20 per address / hour (IPv6 /64; loopback exempt only from the per-address one). In memory.
 - Tests: `HouseholdRightsTest` (rights, confirmations, handover, revert, parallel joins), `LoginTest`,
   `HouseholdMigrationTest` (checksums of untouched tables across V28). Test doubles `TestMail`, `TestGoogle`,
   `TestDomains` (`.invalid` has no MX); helpers in `TestAuth`.
-- Households: at most `MAX_HOUSEHOLDS` (20) live, 10 new per hour (in memory). Deleting is permanent
-  (`data-lifecycle.md`); the default household cannot be deleted.
+- Households: at most `MAX_HOUSEHOLDS` (20) live, 10 new per hour (in memory); the default household cannot be
+  deleted. Deleting (stage 8, V32, `data-lifecycle.md`): `HouseholdService.deleteHousehold(id, how[, forGood])` sets
+  `purge_after` = now + `HOUSEHOLD_RESTORE_DAYS` (30); devices are **paused**, not revoked
+  (`DeviceTokenService.Paused` → `BearerTokenFilter.PAUSED` → 403 `household_deleted` with `householdName`,
+  `restorableUntil`, written by `SecurityConfig`'s entry point); empty household (no own recipe, no capture) or the
+  admin's purge: `purge_after` = now, devices revoked. A login of the owner gets `deletedHousehold` in the Ticket
+  (`household` null) and only `POST /v1/auth/household/restore` (`SessionService.restoreHousehold`: a paused device of
+  the household goes on, token null; else a new owner device; `freshStart` deletes recipes + unapplied captures after
+  the commit, `HouseholdSources.deleteUnapplied`). Founding with that login: 409 `household_deleted`. Website deletion:
+  `auth/DeletionLinks` (`/delete` page, `/v1/auth/deletion/start|preview|confirm`, link 1 h, single use, SHA-256; same
+  202 whether mailed or not; 3 mails per address and 10 requests per client within an hour). `POST
+  /v1/devices/disconnect` (paused or working device leaves). Admin: restore, login code (only an e-mail login), purge,
+  recorded in `admin_action`. Tests: `HouseholdDeletionTest`.
 
 ## Admin dashboard (agreed 2026-11-25, stage 2.5)
 - `https://<server>/admin/`: static page (`static/admin/`: `index.html`, `admin.css`, `admin.js`, vanilla JS, Polish

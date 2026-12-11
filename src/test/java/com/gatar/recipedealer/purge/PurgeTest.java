@@ -172,6 +172,8 @@ class PurgeTest {
         String photoBlob = JsonPath.read(TestAuth.body(photo), "$.blob");
 
         assertThat(mvc.delete().uri("/v1/household").header(HttpHeaders.AUTHORIZATION, TestAuth.bearer(owner))).hasStatus(204);
+        assertThat(purge.purgeHousehold(householdId)).isFalse(); // the restore period (stage 8)
+        jdbc.sql("UPDATE household SET purge_after = now() WHERE id = :id").param("id", householdId).update();
         assertThat(purge.purgeHousehold(householdId)).isTrue();
 
         assertThat(count("SELECT count(*) FROM household WHERE id = :id", householdId)).isZero();

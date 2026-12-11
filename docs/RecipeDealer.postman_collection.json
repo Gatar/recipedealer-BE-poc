@@ -432,6 +432,175 @@
           ]
         },
         {
+          "name": "Restore deleted household",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/auth/household/restore",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "auth",
+                "household",
+                "restore"
+              ]
+            },
+            "description": "Owner's ticket of a deleted household (stage 8). With a paused device's token: token null, the device works again; else a new owner device. freshStart: \"Zacznij od nowa\". 200 {token, me}; 403 invalid_ticket; 409 nothing_to_restore, household_not_deleted, restore_period_over, device_limit_reached.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ticket\": \"{{ticket}}\",\n  \"freshStart\": false,\n  \"deviceName\": \"Pixel 9\",\n  \"deviceModel\": \"Pixel 9 Pro\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Disconnect this device",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/devices/disconnect",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "devices",
+                "disconnect"
+              ]
+            },
+            "description": "The calling device (paused or working) leaves for good. 204; 401 unauthorized."
+          },
+          "response": []
+        },
+        {
+          "name": "Deletion link: start",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/auth/deletion/start",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "auth",
+                "deletion",
+                "start"
+              ]
+            },
+            "description": "Website \"Usuń dom\": mails a link (/delete#token, 1 h) to an owner's login address. 202 always; 429 too_many_requests.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"ania@example.org\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Deletion link: preview",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/auth/deletion/preview",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "auth",
+                "deletion",
+                "preview"
+              ]
+            },
+            "description": "Without using the link up. 200 {householdName, recipes, restoreDays}; 403 invalid_deletion_link.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{deletionToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Deletion link: confirm",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/auth/deletion/confirm",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "auth",
+                "deletion",
+                "confirm"
+              ]
+            },
+            "description": "Uses the link up, deletes the household. 200 {restorableUntil|null}; 403 invalid_deletion_link.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{deletionToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": []
+        },
+        {
           "name": "Revert identity change",
           "request": {
             "method": "POST",
@@ -662,7 +831,7 @@
                 "household"
               ]
             },
-            "description": "Owner with a fresh confirmation. 204; 403 owner_confirmation_required; 409 default_household."
+            "description": "Owner with a fresh confirmation. Restorable for 30 days (devices paused: 403 household_deleted); an empty household for good at once. 204; 403 owner_confirmation_required; 409 default_household."
           }
         },
         {
@@ -2260,7 +2429,7 @@
                 "{{householdId}}"
               ]
             },
-            "description": "With all its persons. 204; 404; 409 default_household."
+            "description": "Like the owner: restorable for the restore period, an empty one for good at once. 204; 404; 409 default_household."
           },
           "event": [
             {
@@ -2276,6 +2445,86 @@
               }
             }
           ]
+        },
+        {
+          "name": "Restore household",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/households/{{householdId}}/restore",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "households",
+                "{{householdId}}",
+                "restore"
+              ]
+            },
+            "description": "Within the restore period. 200 household; 404; 409 household_not_deleted, restore_period_over."
+          },
+          "response": []
+        },
+        {
+          "name": "Send owner login code",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/households/{{householdId}}/login-code",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "households",
+                "{{householdId}}",
+                "login-code"
+              ]
+            },
+            "description": "To an address that logs in with a code. 202; 409 no_code_address.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"address\": \"backup\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Purge household now",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/households/{{householdId}}/purge",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "households",
+                "{{householdId}}",
+                "purge"
+              ]
+            },
+            "description": "For good, on the owner's request (also a live one). 204; 404; 409 default_household."
+          },
+          "response": []
         },
         {
           "name": "Plans",
@@ -3323,6 +3572,10 @@
     },
     {
       "key": "restoreKeyRegistration",
+      "value": ""
+    },
+    {
+      "key": "deletionToken",
       "value": ""
     }
   ]

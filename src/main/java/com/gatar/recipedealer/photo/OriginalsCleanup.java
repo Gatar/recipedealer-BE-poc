@@ -97,7 +97,7 @@ public class OriginalsCleanup {
         List<Removal> result = new ArrayList<>();
         for (UUID captureId : due()) {
             try {
-                Removal removal = mode == Mode.DELETE ? remove(captureId) : preview(captureId);
+                Removal removal = mode == Mode.DELETE ? remove(captureId, false) : preview(captureId);
                 if (removal != null) {
                     result.add(removal);
                 }
@@ -160,7 +160,16 @@ public class OriginalsCleanup {
         return new Removal(captureId, household, attachments.size(), bytes, false);
     }
 
-    private Removal remove(UUID captureId) throws IOException {
+    /**
+     * Removes the capture's originals now, whatever its age or state (a deleted household, stage 8); a thumbnail
+     * original stays as a WebP recipe photo. Null when there is nothing to remove or a job of the capture is queued
+     * or running.
+     */
+    public Removal removeNow(UUID captureId) throws IOException {
+        return remove(captureId, true);
+    }
+
+    private Removal remove(UUID captureId, boolean now) throws IOException {
         // the thumbnail copies are encoded before the transaction; a rollback leaves only an orphan blob
         List<Attachment> before = attachments(captureId);
         List<String[]> copies = new ArrayList<>();
@@ -172,9 +181,10 @@ public class OriginalsCleanup {
         List<String> deletedBlobs = new ArrayList<>();
         Removal removal = tx.execute(status -> {
             processing.lockState(captureId);
-            if (jobs.hasActive(captureId) || !jdbc.sql("(" + DUE + ") INTERSECT SELECT CAST(:id AS uuid)")
+            if (jobs.hasActive(captureId) || (now ? attachments(captureId).isEmpty()
+                    : !jdbc.sql("(" + DUE + ") INTERSECT SELECT CAST(:id AS uuid)")
                     .param("defaultHousehold", Households.DEFAULT_ID).param("seconds", (double) keepFor.toSeconds())
-                    .param("id", captureId).query(UUID.class).optional().isPresent()) {
+                    .param("id", captureId).query(UUID.class).optional().isPresent())) {
                 return null; // processed or decided again meanwhile
             }
             List<Attachment> attachments = attachments(captureId);

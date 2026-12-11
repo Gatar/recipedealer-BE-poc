@@ -45,6 +45,13 @@ again.
     decisions, attachments, photos, files). The row stays as the sync tombstone with `purged_at` (head and content
     columns NULL; the sync feed LEFT JOINs the head). A capture another recipe still uses stays.
   - A household loses everything incl. users, devices and the household row (no tombstones: no device is left).
+    Since stage 8 (2026-12-11, V32) only once `purge_after` passed (restore period, default 30 days; NULL for
+    households deleted before: `coalesce(purge_after, deleted_at)`). Meanwhile `HouseholdSources.stripDeleted` (with
+    the purge poller) removes its sources at once: captures that never became a recipe (with queued jobs) go
+    completely, applied captures lose their originals (`OriginalsCleanup.removeNow`, the thumbnail kept as WebP);
+    `sources_removed_at` marks it done (not while a job runs). The capture body (contract JSON incl. page text) of
+    applied captures waits for the purge with its recipe (immutable rows; a deviation from the plan's "treści
+    przechwyceń at once", told the user).
 - Revisions can be deleted like captures (V24: `recipe_revision_delete_guard`, same `rd.delete_capture` switch;
   `CaptureDeletionService.allowDeletes`). `BlobJanitor` deletes blob rows nothing refers to, files after the commit.
 

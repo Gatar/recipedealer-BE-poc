@@ -55,6 +55,14 @@ public class DeviceTokenService {
     public record Revoked(String reason) implements Authentication {
     }
 
+    /**
+     * A working device of a deleted household that can still be restored until {@code restorableUntil} (stage 8):
+     * 403 {@code household_deleted}; restoring the household makes it work again.
+     */
+    public record Paused(DevicePrincipal principal, String householdName, Instant restorableUntil)
+            implements Authentication {
+    }
+
     public record Unknown() implements Authentication {
     }
 
@@ -136,21 +144,29 @@ public class DeviceTokenService {
         if (!token.startsWith(TOKEN_PREFIX)) {
             return new Unknown();
         }
-        record Row(DevicePrincipal principal, boolean working, boolean personGone, boolean householdGone) {
+        record Row(DevicePrincipal principal, boolean working, boolean personGone, boolean householdGone,
+                   boolean paused, String householdName, Instant restorableUntil) {
         }
         var row = jdbc.sql("""
                         SELECT d.id AS device_id, d.device_name, u.id AS person_id, u.name AS person_name, u.household_id,
                                d.revoked_at IS NULL AND u.deleted_at IS NULL AND h.deleted_at IS NULL AS working,
-                               u.deleted_at IS NOT NULL AS person_gone, h.deleted_at IS NOT NULL AS household_gone
+                               u.deleted_at IS NOT NULL AS person_gone, h.deleted_at IS NOT NULL AS household_gone,
+                               d.revoked_at IS NULL AND u.deleted_at IS NULL AND h.deleted_at IS NOT NULL
+                                   AND h.purge_after > now() AS paused,
+                               h.name AS household_name, h.purge_after
                         FROM device_token d JOIN person u ON u.id = d.user_id JOIN household h ON h.id = u.household_id
                         WHERE d.token_hash = :hash""")
                 .param("hash", Hashing.sha256(token))
                 .query((rs, n) -> new Row(new DevicePrincipal(Jdbc.uuid(rs, "person_id"), rs.getString("person_name"),
                         Jdbc.uuid(rs, "device_id"), rs.getString("device_name"), Jdbc.uuid(rs, "household_id")),
-                        rs.getBoolean("working"), rs.getBoolean("person_gone"), rs.getBoolean("household_gone")))
+                        rs.getBoolean("working"), rs.getBoolean("person_gone"), rs.getBoolean("household_gone"),
+                        rs.getBoolean("paused"), rs.getString("household_name"), Jdbc.instant(rs, "purge_after")))
                 .optional();
         if (row.isEmpty()) {
             return new Unknown();
+        }
+        if (row.get().paused()) {
+            return new Paused(row.get().principal(), row.get().householdName(), row.get().restorableUntil());
         }
         if (!row.get().working()) {
             return new Revoked(row.get().householdGone() ? "household_deleted"

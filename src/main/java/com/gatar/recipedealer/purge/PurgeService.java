@@ -17,7 +17,8 @@ import com.gatar.recipedealer.photo.PhotoService;
 /**
  * Permanent deletion (user, 2026-11-27): a deleted recipe or household keeps nothing. Deleting marks it
  * ({@code deleted_at}); the purge follows in the background ({@link PurgePoller}), once no processing job of its
- * captures is running, so a job never finds its rows gone halfway.
+ * captures is running, so a job never finds its rows gone halfway. A household waits for its restore period
+ * ({@code purge_after}, stage 8; its sources go at once: {@link HouseholdSources}).
  * <ul>
  * <li>A recipe loses its revisions, keys, tags, locks, taggings, translations and the captures only it used (with their
  * runs, decisions and files); the row stays as the sync tombstone (id, household, times, {@code purged_at}).</li>
@@ -49,7 +50,9 @@ public class PurgeService {
     /** Purges what was deleted (up to {@code limit} recipes and households); returns how many were purged. */
     public int purge(int limit) {
         int purged = 0;
-        for (UUID household : jdbc.sql("SELECT id FROM household WHERE deleted_at IS NOT NULL ORDER BY deleted_at LIMIT :limit")
+        for (UUID household : jdbc.sql("""
+                        SELECT id FROM household WHERE deleted_at IS NOT NULL AND coalesce(purge_after, deleted_at) <= now()
+                        ORDER BY deleted_at LIMIT :limit""")
                 .param("limit", limit).query(UUID.class).list()) {
             purged += purgeHousehold(household) ? 1 : 0;
         }
@@ -127,10 +130,15 @@ public class PurgeService {
         return true;
     }
 
-    /** Purges one deleted household; false if it is not deleted or a job of its captures is running. */
+    /**
+     * Purges one deleted household whose restore period is over ({@code purge_after}, stage 8); false if it is not
+     * due or a job of its captures is running.
+     */
     public boolean purgeHousehold(UUID householdId) {
         List<String> unused = tx.execute(status -> {
-            boolean due = jdbc.sql("SELECT deleted_at IS NOT NULL FROM household WHERE id = :id FOR UPDATE")
+            boolean due = jdbc.sql("""
+                            SELECT deleted_at IS NOT NULL AND coalesce(purge_after, deleted_at) <= now()
+                            FROM household WHERE id = :id FOR UPDATE""")
                     .param("id", householdId).query(Boolean.class).optional().orElse(false);
             if (!due) {
                 return null;
@@ -175,6 +183,7 @@ public class PurgeService {
                     "DELETE FROM owner_transfer WHERE household_id = :id",
                     "DELETE FROM identity_change WHERE household_id = :id",
                     "DELETE FROM login_identity WHERE household_id = :id",
+                    "DELETE FROM household_deletion_link WHERE household_id = :id",
                     "UPDATE household SET owner_person_id = NULL WHERE id = :id",
                     "DELETE FROM device_token WHERE user_id IN (SELECT id FROM person WHERE household_id = :id)",
                     "DELETE FROM person WHERE household_id = :id",

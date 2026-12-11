@@ -59,6 +59,49 @@ public class SessionService {
     public record SessionView(String token, HouseholdService.MeView me) {
     }
 
+    /**
+     * A restored household: {@code token} of the owner's new device, null when the call came from a paused device of
+     * the household (it keeps its token); {@code me} as {@code GET /v1/me} for the device.
+     */
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.ALWAYS)
+    public record RestoreView(String token, HouseholdService.MeView me) {
+    }
+
+    /**
+     * The owner restores the deleted household their login opens (stage 8; {@code freshStart}: "Zacznij od nowa").
+     * A paused device of that household ({@code paused}) works again and, if it is the owner's, gets the owner's
+     * confirmation; any other caller gets a new device of the owner. 409 {@code nothing_to_restore} (the login opens
+     * no deleted household), {@code household_not_deleted}, {@code restore_period_over}, {@code device_limit_reached}.
+     */
+    @Transactional
+    public RestoreView restoreHousehold(String ticket, boolean freshStart, String deviceName, String deviceModel,
+                                        UUID replaceDeviceId, DeviceTokenService.Paused paused) {
+        VerifiedIdentity identity = tickets.consume(ticket);
+        identities.lock();
+        UUID householdId = identities.match(identity).householdId();
+        if (householdId == null) {
+            throw ApiException.conflict("nothing_to_restore", "this login opens no deleted household");
+        }
+        UUID owner = guard.owner(householdId);
+        boolean pausedHere = paused != null && paused.principal().householdId().equals(householdId);
+        households.restore(householdId, freshStart, pausedHere ? "z urządzenia " + paused.principal().deviceName()
+                : "z nowego urządzenia");
+        if (pausedHere) {
+            if (paused.principal().personId().equals(owner)) {
+                guard.confirm(paused.principal().deviceId());
+            }
+            return new RestoreView(null, households.me(paused.principal()));
+        }
+        if (deviceName == null || deviceName.isBlank()) {
+            throw ApiException.badRequest("deviceName is required");
+        }
+        slots.makeRoom(householdId, replaceDeviceId);
+        Session session = tokens.issue(owner, deviceName, deviceModel);
+        guard.confirm(session.deviceId());
+        SessionView view = view(session);
+        return new RestoreView(view.token(), view.me());
+    }
+
     /** What a pairing code opens, without using it up (§5: "Kim jesteś?" and the device limit). */
     public record PairPreview(Tickets.HouseholdRef household, String code) {
     }
@@ -206,11 +249,15 @@ public class SessionService {
         return tokens.createPerson(householdId, personName);
     }
 
+    /** 409 {@code household_deleted} (with {@code restorableUntil} while its owner can still restore it). */
     private void requireLive(UUID householdId) {
         boolean deleted = jdbc.sql("SELECT deleted_at IS NOT NULL FROM household WHERE id = :id")
                 .param("id", householdId).query(Boolean.class).single();
         if (deleted) {
-            throw ApiException.conflict("household_deleted", "the household was deleted");
+            var error = ApiException.conflict("household_deleted", "the household was deleted");
+            households.restorable(householdId).ifPresent(h -> error.with("restorableUntil", h.restorableUntil())
+                    .with("householdName", h.name()));
+            throw error;
         }
     }
 

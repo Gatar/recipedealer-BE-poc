@@ -24,6 +24,8 @@ public class BearerTokenFilter extends OncePerRequestFilter {
     private static final String BEARER = "Bearer ";
     /** Request attribute: the token belongs to a revoked device, a removed person or a deleted household (the reason). */
     static final String REVOKED = "rd.deviceRevoked";
+    /** Request attribute: the token's device is paused, its household deleted ({@link DeviceTokenService.Paused}). */
+    public static final String PAUSED = "rd.devicePaused";
     private static final List<SimpleGrantedAuthority> AUTHORITIES = List.of(new SimpleGrantedAuthority("ROLE_DEVICE"));
 
     private final DeviceTokenService tokens;
@@ -45,6 +47,7 @@ public class BearerTokenFilter extends OncePerRequestFilter {
                     SecurityContextHolder.setContext(context);
                 }
                 case DeviceTokenService.Revoked revoked -> request.setAttribute(REVOKED, revoked.reason());
+                case DeviceTokenService.Paused paused -> request.setAttribute(PAUSED, paused);
                 case DeviceTokenService.Unknown unknown -> {
                 }
             }

@@ -26,6 +26,7 @@ import com.gatar.recipedealer.common.Hashing;
 import com.gatar.recipedealer.common.Ids;
 import com.gatar.recipedealer.common.Jdbc;
 import com.gatar.recipedealer.plan.AiLedger;
+import com.gatar.recipedealer.purge.HouseholdSources;
 import com.gatar.recipedealer.plan.FreeAiTrace;
 import com.gatar.recipedealer.plan.Limit;
 import com.gatar.recipedealer.plan.Limits;
@@ -64,13 +65,16 @@ public class HouseholdService {
     private final FreeAiTrace trace;
     private final DeviceSlots slots;
     private final SamplePack samples;
+    private final HouseholdSources sources;
+    private static final java.time.format.DateTimeFormatter DATE = java.time.format.DateTimeFormatter
+            .ofPattern("d.MM.yyyy").withZone(java.time.ZoneId.of("Europe/Warsaw"));
     private final SecureRandom random = new SecureRandom();
     private final Bucket creations;
 
     public HouseholdService(JdbcClient jdbc, DeviceTokenService tokens, Tickets tickets, LoginIdentities identities,
                             OwnerGuard guard, IdentityChanges changes, AuthProperties auth,
                             HouseholdProperties properties, Limits limits, AiLedger ledger, FreeAiTrace trace,
-                            DeviceSlots slots, SamplePack samples) {
+                            DeviceSlots slots, SamplePack samples, HouseholdSources sources) {
         this.jdbc = jdbc;
         this.tokens = tokens;
         this.tickets = tickets;
@@ -84,6 +88,7 @@ public class HouseholdService {
         this.trace = trace;
         this.slots = slots;
         this.samples = samples;
+        this.sources = sources;
         this.creations = Bucket.builder()
                 .addLimit(limit -> limit.capacity(properties.maxNewPerHour())
                         .refillGreedy(properties.maxNewPerHour(), Duration.ofHours(1)))
@@ -574,10 +579,7 @@ public class HouseholdService {
         return me(caller);
     }
 
-    /**
-     * Deletes the household (owner, confirmation used up; never the default household). Until stage 8 deleting is
-     * permanent: devices stop at once, the data is purged a few minutes later. The owner's addresses get a mail.
-     */
+    /** Deleting the household from a device (owner, confirmation used up; never the default household). */
     @Transactional
     public void deleteHousehold(DevicePrincipal caller) {
         if (Households.DEFAULT_ID.equals(caller.householdId())) {
@@ -585,15 +587,28 @@ public class HouseholdService {
         }
         lockHousehold(caller.householdId());
         guard.require(caller, OwnerGuard.Use.IDENTITY);
-        changes.inform(caller.householdId(), "Dom usunięty w RecipeDealer", """
-                Dom został usunięty z urządzenia %s. Wszystkie jego dane zostaną trwale usunięte w ciągu kilku minut.
-                """.formatted(caller.deviceName()));
-        deleteHousehold(caller.householdId());
+        deleteHousehold(caller.householdId(), "z urządzenia " + caller.deviceName());
     }
 
-    /** Deletes a household (also the admin; never the default one); again is a no-op. 404 for an unknown one. */
+    /**
+     * Deletes a household (a device, the website's link or the admin; never the default one) and mails the owner's
+     * addresses ({@code how}: "z urządzenia …" in the mail). Stage 8 (§8): it can be restored for
+     * {@link HouseholdProperties#restoreDays()} days; its devices are paused meanwhile (403 {@code household_deleted}),
+     * the originals and the captures that never became a recipe go within minutes ({@code PurgeService}). An empty
+     * household (no own recipe, no capture) is deleted for good at once: its devices are revoked. Again is a no-op.
+     * Returns the end of the restore period, null when deleted for good. 404 for an unknown household.
+     */
     @Transactional
-    public void deleteHousehold(UUID householdId) {
+    public Instant deleteHousehold(UUID householdId, String how) {
+        return deleteHousehold(householdId, how, false);
+    }
+
+    /**
+     * As {@link #deleteHousehold(UUID, String)}; {@code forGood} (the admin, on the owner's request): no restore
+     * period, the devices are revoked and the purge follows at once, also for a household deleted before.
+     */
+    @Transactional
+    public Instant deleteHousehold(UUID householdId, String how, boolean forGood) {
         if (Households.DEFAULT_ID.equals(householdId)) {
             throw ApiException.conflict("default_household", "the default household cannot be deleted");
         }
@@ -602,15 +617,122 @@ public class HouseholdService {
             throw new NotFoundException("household " + householdId + " not found");
         }
         lockHousehold(householdId);
+        record State(boolean deleted, Instant purgeAfter, String name, boolean empty) {
+        }
+        State state = jdbc.sql("""
+                        SELECT h.deleted_at IS NOT NULL AS deleted, coalesce(h.purge_after, h.deleted_at) AS purge_after,
+                               h.name,
+                               NOT EXISTS (SELECT 1 FROM recipe r WHERE r.household_id = h.id AND r.deleted_at IS NULL
+                                             AND r.merged_into IS NULL AND r.sample_pack IS NULL)
+                               AND NOT EXISTS (SELECT 1 FROM capture c WHERE c.household_id = h.id) AS empty
+                        FROM household h WHERE h.id = :id""")
+                .param("id", householdId)
+                .query((rs, n) -> new State(rs.getBoolean("deleted"), Jdbc.instant(rs, "purge_after"),
+                        rs.getString("name"), rs.getBoolean("empty")))
+                .single();
+        boolean now = forGood || state.empty();
+        if (state.deleted()) {
+            if (forGood) {
+                jdbc.sql("UPDATE household SET purge_after = now() WHERE id = :id").param("id", householdId).update();
+                revokeDevices(householdId);
+                return null;
+            }
+            return state.purgeAfter() != null && state.purgeAfter().isAfter(Instant.now()) ? state.purgeAfter() : null;
+        }
+        jdbc.sql("""
+                        UPDATE device_token
+                        SET owner_confirmed_until = NULL,
+                            revoked_at = CASE WHEN :empty THEN coalesce(revoked_at, now()) ELSE revoked_at END
+                        WHERE user_id IN (SELECT id FROM person WHERE household_id = :id)""")
+                .param("empty", now).param("id", householdId).update();
+        jdbc.sql("UPDATE pairing_code SET revoked_at = now() WHERE household_id = :id AND used_at IS NULL AND revoked_at IS NULL")
+                .param("id", householdId).update();
+        cancelTransfers(householdId);
+        Instant purgeAfter = jdbc.sql("""
+                        UPDATE household SET deleted_at = now(), sources_removed_at = NULL,
+                                             purge_after = now() + make_interval(days => :days)
+                        WHERE id = :id RETURNING purge_after""")
+                .param("days", now ? 0 : properties.restoreDays()).param("id", householdId)
+                .query((rs, n) -> Jdbc.instant(rs, "purge_after")).single();
+        String when = DATE.format(purgeAfter);
+        changes.inform(householdId, "Dom usunięty w RecipeDealer", forGood ? """
+                Dom „%s” został usunięty na stałe %s, razem ze wszystkimi przepisami.
+                """.formatted(state.name(), how) : state.empty() ? """
+                Dom „%s” został usunięty %s. Nie było w nim przepisów, więc usunęliśmy go od razu na stałe.
+                """.formatted(state.name(), how) : """
+                Dom „%s” został usunięty %s.
+
+                Do %s możesz go przywrócić: zaloguj się w aplikacji RecipeDealer kontem Google albo kodem z maila
+                i wybierz „Przywróć dom”. Urządzenia domowników zaczną wtedy znowu działać.
+                Zdjęcia i pliki przesłane z telefonu oraz udostępnienia, z których nie powstał przepis, usuwamy od razu.
+                Po %s usuniemy dom na stałe.
+                """.formatted(state.name(), how, when, when));
+        return now ? null : purgeAfter;
+    }
+
+    private void revokeDevices(UUID householdId) {
         jdbc.sql("""
                         UPDATE device_token SET revoked_at = coalesce(revoked_at, now()), owner_confirmed_until = NULL
                         WHERE user_id IN (SELECT id FROM person WHERE household_id = :id)""")
                 .param("id", householdId).update();
-        jdbc.sql("UPDATE pairing_code SET revoked_at = now() WHERE household_id = :id AND used_at IS NULL AND revoked_at IS NULL")
+    }
+
+    /** A deleted household that can be restored: its name, the end of the period and its own recipes. */
+    public record DeletedHousehold(UUID householdId, String name, Instant restorableUntil, int recipes) {
+    }
+
+    /** The household if it is deleted and can still be restored (else empty). */
+    public java.util.Optional<DeletedHousehold> restorable(UUID householdId) {
+        return jdbc.sql("""
+                        SELECT h.id, h.name, h.purge_after,
+                               (SELECT count(*) FROM recipe r WHERE r.household_id = h.id AND r.deleted_at IS NULL
+                                  AND r.merged_into IS NULL AND r.sample_pack IS NULL) AS recipes
+                        FROM household h
+                        WHERE h.id = :id AND h.deleted_at IS NOT NULL AND h.purge_after > now()""")
+                .param("id", householdId)
+                .query((rs, n) -> new DeletedHousehold(Jdbc.uuid(rs, "id"), rs.getString("name"),
+                        Jdbc.instant(rs, "purge_after"), rs.getInt("recipes")))
+                .optional();
+    }
+
+    /**
+     * Restores a deleted household within its restore period (the owner after a login, or the admin): its paused
+     * devices work again. {@code freshStart} ("Zacznij od nowa") also deletes all its recipes (tombstones in the sync
+     * feed, purged in the background) and, after the commit, the captures that never became a recipe; persons,
+     * devices, tags and limits stay. 409 {@code household_not_deleted} / {@code restore_period_over}.
+     */
+    @Transactional
+    public DeletedHousehold restore(UUID householdId, boolean freshStart, String how) {
+        lockHousehold(householdId);
+        boolean deleted = jdbc.sql("SELECT deleted_at IS NOT NULL FROM household WHERE id = :id")
+                .param("id", householdId).query(Boolean.class).single();
+        if (!deleted) {
+            throw ApiException.conflict("household_not_deleted", "the household is not deleted");
+        }
+        DeletedHousehold household = restorable(householdId).orElseThrow(() -> ApiException.conflict(
+                "restore_period_over", "the restore period is over; the household is being deleted for good"));
+        jdbc.sql("UPDATE household SET deleted_at = NULL, purge_after = NULL, sources_removed_at = NULL WHERE id = :id")
                 .param("id", householdId).update();
-        cancelTransfers(householdId);
-        jdbc.sql("UPDATE household SET deleted_at = coalesce(deleted_at, now()) WHERE id = :id")
-                .param("id", householdId).update();
+        if (freshStart) {
+            jdbc.sql("DELETE FROM recipe_key WHERE household_id = :id").param("id", householdId).update();
+            jdbc.sql("""
+                            UPDATE recipe SET deleted_at = now(), updated_at = now()
+                            WHERE household_id = :id AND deleted_at IS NULL""")
+                    .param("id", householdId).update();
+            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                    new org.springframework.transaction.support.TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            sources.deleteUnapplied(householdId);
+                        }
+                    });
+        }
+        changes.inform(householdId, "Dom przywrócony w RecipeDealer", (freshStart ? """
+                Dom „%s” został przywrócony %s, bez przepisów i udostępnień (zaczynasz od nowa).
+                """ : """
+                Dom „%s” został przywrócony %s. Urządzenia domowników działają znowu.
+                """).formatted(household.name(), how));
+        return household;
     }
 
     // --- helpers ---

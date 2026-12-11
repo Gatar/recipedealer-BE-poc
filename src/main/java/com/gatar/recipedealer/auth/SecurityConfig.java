@@ -36,7 +36,7 @@ public class SecurityConfig {
     @Order(0)
     SecurityFilterChain pageChain(HttpSecurity http) throws Exception {
         return http
-                .securityMatcher("/j", "/revert", "/pages/**")
+                .securityMatcher("/j", "/revert", "/delete", "/pages/**")
                 .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
                 .headers(headers -> headers.frameOptions(frame -> frame.deny())
                         .referrerPolicy(referrer -> referrer.policy(
@@ -82,7 +82,13 @@ public class SecurityConfig {
     @Order(2)
     SecurityFilterChain deviceChain(HttpSecurity http, DeviceTokenService tokens) throws Exception {
         AuthenticationEntryPoint unauthorized = (request, response, e) -> {
-            if (request.getAttribute(BearerTokenFilter.REVOKED) instanceof String reason) {
+            if (request.getAttribute(BearerTokenFilter.PAUSED) instanceof DeviceTokenService.Paused paused) {
+                var extra = new java.util.LinkedHashMap<String, String>();
+                extra.put("householdName", paused.householdName());
+                extra.put("restorableUntil", paused.restorableUntil().toString());
+                AdminAuthRateLimiter.write(response, HttpStatus.FORBIDDEN,
+                        ApiError.of("household_deleted", "the household was deleted; its owner can restore it"), extra);
+            } else if (request.getAttribute(BearerTokenFilter.REVOKED) instanceof String reason) {
                 AdminAuthRateLimiter.write(response, HttpStatus.UNAUTHORIZED,
                         ApiError.of("device_revoked", "this device was removed from its household"), Map.of("reason", reason));
             } else {
@@ -92,7 +98,8 @@ public class SecurityConfig {
         };
         return http
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/error", "/v1/auth/**", "/v1/devices/rotate").permitAll()
+                        .requestMatchers("/error", "/v1/auth/**", "/v1/devices/rotate", "/v1/devices/disconnect")
+                        .permitAll()
                         .anyRequest().authenticated())
                 .addFilterBefore(new BearerTokenFilter(tokens), UsernamePasswordAuthenticationFilter.class)
                 .exceptionHandling(ex -> ex.authenticationEntryPoint(unauthorized))

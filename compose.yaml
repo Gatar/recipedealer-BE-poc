@@ -40,6 +40,7 @@ services:
       RECIPEDEALER_ADMIN_PASSWORD_HASH: ${ADMIN_PASSWORD_HASH:?ADMIN_PASSWORD_HASH must be set in .env}
       # Households on the server (the default one included); limits of households are plans in the database.
       MAX_HOUSEHOLDS: ${MAX_HOUSEHOLDS:-20}
+      HOUSEHOLD_RESTORE_DAYS: ${HOUSEHOLD_RESTORE_DAYS:-30}
       # Logins (docs/accounts-simplification.md): server secret (HMAC), website for QR and mail links, Google web
       # client id, stage-only test tickets.
       AUTH_SECRET: ${AUTH_SECRET:?AUTH_SECRET must be set in .env}

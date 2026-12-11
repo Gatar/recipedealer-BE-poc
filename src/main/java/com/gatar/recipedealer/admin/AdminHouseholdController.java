@@ -1,5 +1,9 @@
 package com.gatar.recipedealer.admin;
 
+import com.gatar.recipedealer.common.Ids;
+import com.gatar.recipedealer.purge.PurgeService;
+import com.gatar.recipedealer.auth.LoginIdentities;
+import com.gatar.recipedealer.auth.EmailCodes;
 import java.math.BigDecimal;
 import java.security.Principal;
 import java.time.Instant;
@@ -43,9 +47,13 @@ public class AdminHouseholdController {
     private final HouseholdService households;
     private final Limits limits;
     private final AdminPlanController plans;
+    private final EmailCodes codes;
+    private final PurgeService purge;
 
     public AdminHouseholdController(JdbcClient jdbc, HouseholdService households, Limits limits,
-                                    AdminPlanController plans) {
+                                    AdminPlanController plans, EmailCodes codes, PurgeService purge) {
+        this.codes = codes;
+        this.purge = purge;
         this.jdbc = jdbc;
         this.households = households;
         this.limits = limits;
@@ -66,7 +74,8 @@ public class AdminHouseholdController {
     public record AdminHousehold(UUID householdId, String name, String plan, Instant premiumUntil,
                                  Map<String, EffectiveLimit> limits, AdminPlanController.UsageView usage,
                                  UUID ownerPersonId, String ownerName, List<String> ownerLogins, int persons,
-                                 int devices, int captures, Instant createdAt, Instant deletedAt) {
+                                 int devices, int captures, Instant createdAt, Instant deletedAt,
+                                 Instant purgeAfter) {
     }
 
     @GetMapping
@@ -111,11 +120,76 @@ public class AdminHouseholdController {
         return query(id).getFirst();
     }
 
-    /** Deletes a household with all its persons, like its owner would (never the default household). */
+    /**
+     * Deletes a household like its owner would (never the default household): restorable for the restore period, an
+     * empty one for good at once.
+     */
     @DeleteMapping("/{householdId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void delete(@PathVariable UUID householdId) {
-        households.deleteHousehold(householdId);
+    @Transactional
+    public void delete(@PathVariable UUID householdId, Principal admin) {
+        households.deleteHousehold(householdId, "przez administratora RecipeDealer");
+        record(householdId, "delete", null, admin);
+    }
+
+    /** Restores a deleted household within its restore period (409 {@code household_not_deleted} / {@code restore_period_over}). */
+    @PostMapping("/{householdId}/restore")
+    @Transactional
+    public AdminHousehold restore(@PathVariable UUID householdId, Principal admin) {
+        requireHousehold(householdId);
+        households.restore(householdId, false, "przez administratora RecipeDealer");
+        record(householdId, "restore", null, admin);
+        return query(householdId).getFirst();
+    }
+
+    /**
+     * Sends a login code to the owner's primary or backup address ({@code {"address": "primary" | "backup"}}), only
+     * one that logs in with an e-mail code (409 {@code no_code_address}): the owner lost the app and Google.
+     */
+    @PostMapping("/{householdId}/login-code")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    @Transactional
+    public void loginCode(@PathVariable UUID householdId, @RequestBody JsonNode body, Principal admin) {
+        requireHousehold(householdId);
+        String role = body == null ? "" : body.path("address").asString("");
+        if (!role.equals(LoginIdentities.PRIMARY) && !role.equals(LoginIdentities.BACKUP)) {
+            throw ApiException.badRequest("address must be primary or backup");
+        }
+        String email = jdbc.sql("""
+                        SELECT email FROM login_identity
+                        WHERE household_id = :id AND role = :role AND kind = 'email' AND retired_at IS NULL""")
+                .param("id", householdId).param("role", role).query(String.class).optional()
+                .orElseThrow(() -> ApiException.conflict("no_code_address",
+                        "the household has no " + role + " address that logs in with an e-mail code"));
+        codes.start(email, "login");
+        record(householdId, "login_code", role, admin);
+    }
+
+    /**
+     * Deletes a household for good now (the owner asked for it): deleted first if it is not yet, then purged; a job
+     * running for one of its captures delays the purge to the next pass of the purge poller.
+     */
+    @PostMapping("/{householdId}/purge")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void purge(@PathVariable UUID householdId, Principal admin) {
+        requireHousehold(householdId);
+        households.deleteHousehold(householdId, "przez administratora RecipeDealer, na Twoją prośbę", true);
+        record(householdId, "purge", null, admin);
+        purge.purgeHousehold(householdId);
+    }
+
+    private void requireHousehold(UUID householdId) {
+        if (query(householdId).isEmpty()) {
+            throw new NotFoundException("household " + householdId + " not found");
+        }
+    }
+
+    private void record(UUID householdId, String action, String detail, Principal admin) {
+        jdbc.sql("""
+                        INSERT INTO admin_action (id, household_id, action, detail, admin)
+                        VALUES (:id, :household, :action, :detail, :admin)""")
+                .param("id", Ids.newId()).param("household", householdId).param("action", action)
+                .param("detail", detail).param("admin", admin.getName()).update();
     }
 
     private static String name(JsonNode name) {
@@ -126,12 +200,13 @@ public class AdminHouseholdController {
     }
 
     private record Row(UUID id, String name, UUID owner, String ownerName, List<String> logins, int persons,
-                       int devices, int captures, Instant createdAt, Instant deletedAt) {
+                       int devices, int captures, Instant createdAt, Instant deletedAt, Instant purgeAfter) {
     }
 
     private List<AdminHousehold> query(UUID householdId) {
         return jdbc.sql("""
-                        SELECT h.id, h.name, h.created_at, h.deleted_at, h.owner_person_id, o.name AS owner_name,
+                        SELECT h.id, h.name, h.created_at, h.deleted_at, coalesce(h.purge_after, h.deleted_at) AS purge_after,
+                               h.owner_person_id, o.name AS owner_name,
                                ARRAY(SELECT l.email || ' (' || l.kind || ', ' || l.role || ')' FROM login_identity l
                                      WHERE l.household_id = h.id AND l.retired_at IS NULL ORDER BY l.role DESC) AS logins,
                                (SELECT count(*) FROM person u WHERE u.household_id = h.id AND u.deleted_at IS NULL) AS persons,
@@ -145,7 +220,8 @@ public class AdminHouseholdController {
                 .query((rs, n) -> new Row(Jdbc.uuid(rs, "id"), rs.getString("name"),
                         Jdbc.uuid(rs, "owner_person_id"), rs.getString("owner_name"),
                         List.of((String[]) rs.getArray("logins").getArray()), rs.getInt("persons"),
-                        rs.getInt("devices"), rs.getInt("captures"), Jdbc.instant(rs, "created_at"), Jdbc.instant(rs, "deleted_at")))
+                        rs.getInt("devices"), rs.getInt("captures"), Jdbc.instant(rs, "created_at"), Jdbc.instant(rs, "deleted_at"),
+                        Jdbc.instant(rs, "purge_after")))
                 .list()
                 .stream()
                 .map(row -> {
@@ -158,7 +234,7 @@ public class AdminHouseholdController {
                     return new AdminHousehold(row.id(), row.name(), effective.plan().plan(),
                             effective.plan().premiumUntil(), byKey, plans.usage(row.id()), row.owner(), row.ownerName(),
                             row.logins(), row.persons(), row.devices(), row.captures(),
-                            row.createdAt(), row.deletedAt());
+                            row.createdAt(), row.deletedAt(), row.purgeAfter());
                 })
                 .toList();
     }

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="pl">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>Usuń dom – RecipeDealer</title>
+    <link rel="stylesheet" href="/pages/style.css">
+    <script src="/pages/delete.js" defer></script>
+</head>
+<body>
+<header><a class="home" href="https://recipedealer.com/">RecipeDealer</a></header>
+<main>
+    <h1>Usuń dom</h1>
+    <div id="form" class="hidden">
+        <p>Podaj adres e-mail, którym właściciel domu loguje się w aplikacji (konto Google albo adres do kodów).
+            Wyślemy na niego link do usunięcia domu, ważny przez godzinę. Samo otwarcie linku niczego nie usuwa.</p>
+        <form id="start">
+            <p><input id="email" type="email" required maxlength="254" autocomplete="email" placeholder="adres e-mail"></p>
+            <p><button id="send" type="submit">Wyślij link</button></p>
+        </form>
+        <p>Domownik usuwa siebie z domu w aplikacji: Ustawienia → Mój dom → Usuń mnie z domu.
+            Więcej: <a href="https://recipedealer.com/delete-account.html">usuwanie konta i danych</a>.</p>
+    </div>
+    <p id="sent" class="hidden">Jeśli ten adres należy do właściciela domu, wysłaliśmy na niego link do usunięcia domu.
+        Sprawdź skrzynkę (także spam). Link działa przez godzinę.</p>
+    <div id="ask" class="hidden">
+        <p>Usuwasz dom <strong id="name"></strong> (przepisów: <span id="recipes"></span>). Wszystkie urządzenia domu
+            przestaną działać. Zdjęcia i pliki przesłane z telefonu usuniemy od razu.</p>
+        <p>Przez <span id="days"></span> dni możesz dom przywrócić: zaloguj się w aplikacji kontem Google albo kodem
+            z maila i wybierz „Przywróć dom”. Potem usuniemy go na stałe.</p>
+        <p><button id="delete" class="danger" type="button">Usuń dom</button></p>
+    </div>
+    <p id="done" class="hidden">Dom został usunięty. Możesz go przywrócić do <strong id="until"></strong>: zaloguj się
+        w aplikacji i wybierz „Przywróć dom”.</p>
+    <p id="gone" class="hidden">Dom został usunięty na stałe (nie było w nim przepisów).</p>
+    <p id="failed" class="hidden error">Ten link już nie działa: wygasł (godzina), został użyty albo jest nieprawidłowy.
+        <a href="/delete">Wyślij nowy link</a>.</p>
+    <p id="error" class="hidden error">Nie udało się połączyć z serwerem. Spróbuj ponownie za chwilę.</p>
+    <p id="limited" class="hidden error">Za dużo prób. Spróbuj ponownie za godzinę.</p>
+</main>
+</body>
+</html>

@@ -74,3 +74,5 @@ footer a { margin-right: 1rem; }
 button { font: inherit; padding: .6rem 1.2rem; border-radius: 10px; border: 1px solid var(--accent); background: var(--accent); color: var(--bg); cursor: pointer; }
 button:disabled { opacity: .6; cursor: default; }
 .error { color: #b3261e; }
+input[type=email] { font: inherit; padding: .55rem .8rem; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--text); width: 100%; max-width: 22rem; }
+button.danger { background: #b3261e; border-color: #b3261e; color: #fff; }

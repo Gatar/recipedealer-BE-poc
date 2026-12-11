@@ -20,4 +20,10 @@ public class PageController {
     public String revert() {
         return "forward:/pages/revert.html";
     }
+
+    /** "Delete my household" (stage 8): the form for the address, or with {@code #token} the confirmation. */
+    @GetMapping("/delete")
+    public String delete() {
+        return "forward:/pages/delete.html";
+    }
 }

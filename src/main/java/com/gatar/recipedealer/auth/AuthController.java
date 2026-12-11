@@ -1,5 +1,8 @@
 package com.gatar.recipedealer.auth;
 
+import com.gatar.recipedealer.web.ApiException;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
@@ -16,8 +19,9 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
 /**
- * Endpoints without a device token (docs/accounts-simplification.md §4–§7): logins give a ticket, a ticket, pairing
- * code or restore secret gives a device session.
+ * Endpoints without a device token (docs/accounts-simplification.md §4–§8): logins give a ticket, a ticket, pairing
+ * code or restore ticket gives a device session; the owner restores a deleted household with a ticket; the website's
+ * deletion link; a paused device disconnects itself.
  */
 @RestController
 public class AuthController {
@@ -27,10 +31,14 @@ public class AuthController {
     private final SessionService sessions;
     private final IdentityChanges changes;
     private final RestoreKeys restoreKeys;
+    private final DeletionLinks deletionLinks;
+    private final DeviceTokenService tokens;
 
     public AuthController(GoogleSignIn google, EmailCodes codes, SessionService sessions, IdentityChanges changes,
-                          RestoreKeys restoreKeys) {
+                          RestoreKeys restoreKeys, DeletionLinks deletionLinks, DeviceTokenService tokens) {
         this.restoreKeys = restoreKeys;
+        this.deletionLinks = deletionLinks;
+        this.tokens = tokens;
         this.google = google;
         this.codes = codes;
         this.sessions = sessions;
@@ -73,6 +81,17 @@ public class AuthController {
     }
 
     public record RevertRequest(@NotBlank @Size(max = 200) String token) {
+    }
+
+    public record HouseholdRestoreRequest(@NotBlank String ticket, Boolean freshStart,
+                                          @Size(max = 100) String deviceName, @Size(max = 100) String deviceModel,
+                                          UUID replaceDeviceId) {
+    }
+
+    public record DeletionStart(@NotBlank @Size(max = 254) String email) {
+    }
+
+    public record DeletionToken(@NotBlank @Size(max = 200) String token) {
     }
 
     @PostMapping("/v1/auth/google/nonce")
@@ -130,6 +149,45 @@ public class AuthController {
     @PostMapping("/v1/auth/restore")
     public RestoreKeys.RestorePreview restore(@Valid @RequestBody RestoreRequest request) {
         return restoreKeys.begin(request.credential());
+    }
+
+    @PostMapping("/v1/auth/household/restore")
+    public SessionService.RestoreView restoreHousehold(@Valid @RequestBody HouseholdRestoreRequest request,
+                                                      HttpServletRequest http) {
+        return sessions.restoreHousehold(request.ticket(), Boolean.TRUE.equals(request.freshStart()), request.deviceName(),
+                request.deviceModel(), request.replaceDeviceId(), paused(http));
+    }
+
+    /** A device leaves: a paused one (its household deleted) or a working one; 401 without a token of either. */
+    @PostMapping("/v1/devices/disconnect")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void disconnect(@AuthenticationPrincipal DevicePrincipal caller, HttpServletRequest http) {
+        DeviceTokenService.Paused paused = paused(http);
+        UUID device = paused != null ? paused.principal().deviceId() : caller != null ? caller.deviceId() : null;
+        if (device == null) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "unauthorized", "valid bearer token required");
+        }
+        tokens.revoke(device);
+    }
+
+    @PostMapping("/v1/auth/deletion/start")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public void startDeletion(@Valid @RequestBody DeletionStart request) {
+        deletionLinks.start(request.email());
+    }
+
+    @PostMapping("/v1/auth/deletion/preview")
+    public DeletionLinks.Preview previewDeletion(@Valid @RequestBody DeletionToken request) {
+        return deletionLinks.preview(request.token());
+    }
+
+    @PostMapping("/v1/auth/deletion/confirm")
+    public DeletionLinks.Deleted confirmDeletion(@Valid @RequestBody DeletionToken request) {
+        return deletionLinks.confirm(request.token());
+    }
+
+    private static DeviceTokenService.Paused paused(HttpServletRequest http) {
+        return http.getAttribute(BearerTokenFilter.PAUSED) instanceof DeviceTokenService.Paused paused ? paused : null;
     }
 
     @PostMapping("/v1/auth/identity-change/revert")

@@ -49,7 +49,8 @@ public class AuthJanitor {
                         DELETE FROM owner_transfer
                         WHERE coalesce(accepted_at, cancelled_at, expires_at) < now() - interval '30 days'
                           AND (accepted_at IS NOT NULL OR cancelled_at IS NOT NULL OR expires_at < now())""").update()
-                + jdbc.sql("DELETE FROM identity_change WHERE revert_until < now() - interval '30 days'").update();
+                + jdbc.sql("DELETE FROM identity_change WHERE revert_until < now() - interval '30 days'").update()
+                + jdbc.sql("DELETE FROM household_deletion_link WHERE expires_at < now() - interval '1 day'").update();
         if (deleted > 0) {
             log.info("auth janitor removed {} expired rows", deleted);
         }

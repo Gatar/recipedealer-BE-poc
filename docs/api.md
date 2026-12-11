@@ -15,11 +15,15 @@ same commit.
   - `/v1/admin/**`: HTTP Basic with the admin credentials (`RECIPEDEALER_ADMIN_USERNAME` / `_PASSWORD_HASH`).
     After 5 failed admin logins within an hour every admin call answers 429 `too_many_requests` until the limit
     refills (one attempt every 12 minutes).
-  - `/v1/auth/**` (logins, sessions, pairing) and `POST /v1/devices/rotate`: no authentication.
+  - `/v1/auth/**` (logins, sessions, pairing, household restore, website deletion), `POST /v1/devices/rotate` and
+    `POST /v1/devices/disconnect`: no authentication (the last two read a device token when given).
   - Everything else: `Authorization: Bearer <device token>`. A token comes from a Session (Logins and sessions) or an
     admin enrollment and does not expire. A missing or unknown token answers 401 `unauthorized`; a token of a revoked
     device (also a replaced one), a removed person or a deleted household answers 401 `device_revoked` with the field
     `reason`: `person_removed` (the person left or was removed), `household_deleted`, else `device_revoked`.
+    A working device of a deleted household its owner can still restore (stage 8) is **paused**: every call answers
+    403 `household_deleted` with `householdName` and `restorableUntil` (ISO time); after a restore the token works
+    again, after the purge it answers 401 `unauthorized`.
 - **JSON:** UTF-8, camelCase fields. Times are ISO-8601 UTC (`2026-10-26T16:30:00.123456Z`). IDs are UUIDs;
   server-generated ones are UUIDv7. Fields that have no value are `null`, except where marked *omitted when empty*.
 - **Errors:** `{"error": "<code>", "details": ["<message>", …]}`. The code is stable and meant for the client; the
@@ -29,7 +33,7 @@ same commit.
   |---|---|---|
   | 400 | `invalid_request` | Malformed JSON or multipart, invalid parameter or field |
   | 401 | `unauthorized`, `device_revoked` | No valid device token / admin credentials; the device was removed |
-  | 403 | *(endpoint-specific)* | Authenticated, but not allowed, see the endpoint |
+  | 403 | `household_deleted`, *(endpoint-specific)* | The household was deleted (paused device, above); not allowed, see the endpoint |
   | 404 | `not_found` | The resource does not exist. A 404 **without** this body means the route is missing (older backend) |
   | 409 | *(endpoint-specific)* | Conflict, see the endpoint |
   | 410 | `recipe_gone`, `recipe_deleted`, `recipe_merged` | The recipe was deleted or merged |
@@ -199,12 +203,15 @@ address) and optionally one backup address.
  "household": {"householdId": "…", "name": "Dom", "ownerPersonId": "…",
                "persons": [{"personId": "…", "name": "Ania"}],
                "devices": {"limit": 10, "count": 3, "replaceCandidate": null}},
- "addressTaken": false}
+ "addressTaken": false, "deletedHousehold": null}
 ```
 
 Single use, 15 minutes. `household`: the household this login opens (`null`: none, `POST /v1/auth/sessions` founds
 one); `addressTaken`: no household opens, but the address belongs to one (a Google account's address outside Gmail and
 Workspace), so it founds none (409 `email_has_household`). `devices`: see the device limit below.
+`deletedHousehold` (stage 8): the login opens a deleted household that can still be restored,
+`{"name": "Dom", "restorableUntil": "…", "recipes": 12}` (`recipes`: its own, samples left out); `household` is
+`null` then, a session or a new household is 409 `household_deleted`, `POST /v1/auth/household/restore` restores it.
 
 **Session** (`POST /v1/auth/sessions`, `POST /v1/auth/pair`, `POST /v1/devices/rotate`):
 
@@ -220,7 +227,7 @@ household answers 409 `device_limit_reached` with the field `replaceCandidate` (
 personName, lastUsedAt}`: the least recently used device); the same request with `replaceDeviceId` = that device
 revokes it and goes on. Joins run under a household lock: parallel requests never exceed the limit.
 
-**Rate limits.** Wrong pairing codes, restore secrets and e-mail codes count as failed attempts: 5 per kind and client
+**Rate limits.** Wrong pairing codes, restore tickets, deletion links and e-mail codes count as failed attempts: 5 per kind and client
 address within 15 minutes, 20 per client address within an hour (IPv6: per /64); then 429 `too_many_requests`. E-mails
 with a code: 5 per address within an hour and 10 within 24 hours, 10 per client address and 30 per network (IPv4 /24,
 IPv6 /48) within an hour; 15 wrong codes per address within 24 hours void all its codes. At most 2 codes of an address
@@ -282,8 +289,8 @@ A device for a login. Body `{"ticket": "rt_…", "personId": "…", "personName"
 - **400** `invalid_request`: both or none of `personId` / `personName`, bad names.
 - **403** `invalid_ticket`.
 - **404** `not_found`: `personId` is not a person of the household.
-- **409** `email_has_household` (`addressTaken`), `household_limit_reached`, `household_deleted`,
-  `device_limit_reached`.
+- **409** `email_has_household` (`addressTaken`), `household_limit_reached`, `household_deleted` (with
+  `householdName` and `restorableUntil` while it can be restored), `device_limit_reached`.
 - **429** `too_many_requests`: too many new households.
 
 ### POST /v1/auth/pair/preview
@@ -344,6 +351,57 @@ keeps working** (its `GET /v1/me` then says `restoreKey: false`).
   device gone. `owner_identity_required`: `personId` is the owner.
 - **404** `not_found` (person) · **409** `device_limit_reached`.
 - **429** `too_many_requests`.
+
+### POST /v1/auth/household/restore
+
+The owner restores the deleted household their login opens, within its restore period (stage 8). Body
+`{"ticket": "rt_…", "freshStart": false, "deviceName": "Pixel 9", "deviceModel": "Pixel 9 Pro",
+"replaceDeviceId": "…"}`. `freshStart` ("Zacznij od nowa"): all its recipes are deleted too (tombstones in the sync
+feed) and the captures that never became a recipe; persons, devices, tags and limits stay. Paused devices work again
+without rejoining. Called with the token of a paused device of that household: that device goes on (the owner's own
+device gets the owner confirmation) and no device is added; otherwise a new device of the owner (`deviceName`
+required, device limit as for a session). The owner's addresses get a mail.
+
+- **200** `{"token": "rd_…" | null, "me": Me}`: `token` of the new device, `null` for a paused device (it keeps its
+  token).
+- **400** `invalid_request`: no `deviceName` for a new device.
+- **403** `invalid_ticket`.
+- **409** `nothing_to_restore` (the login opens no deleted household), `household_not_deleted`,
+  `restore_period_over` (being purged), `device_limit_reached`.
+
+### POST /v1/devices/disconnect
+
+The calling device leaves for good (its token answers 401 `device_revoked` afterwards). Meant for a paused device
+whose person chooses "Dołącz do innego domu" or "Zaloguj się lub załóż dom"; a working device may call it too.
+
+- **204**.
+- **401** `unauthorized`: no token of a working or paused device.
+
+### POST /v1/auth/deletion/start
+
+"Usuń dom" on the website (`https://recipedealer.com/delete`). Body `{"email": "ania@example.org"}`. If the address
+is a live login of a household's owner (not the default household), it gets a link
+`https://recipedealer.com/delete#<token>`, valid 1 hour, single use. Opening the link deletes nothing.
+
+- **202** whether a mail went out or not (also past 3 mails per address within an hour: then nothing is sent).
+- **400** `invalid_request`: not an address.
+- **429** `too_many_requests`: over 10 requests per client address within an hour.
+
+### POST /v1/auth/deletion/preview
+
+What the link deletes, without using it up. Body `{"token": "…"}`.
+
+- **200** `{"householdName": "Dom", "recipes": 12, "restoreDays": 30}` (`recipes`: its own, samples left out).
+- **403** `invalid_deletion_link`: wrong, used, expired, or the household is deleted already. Counts as a failed
+  attempt.
+- **429** `too_many_requests`.
+
+### POST /v1/auth/deletion/confirm
+
+Uses the link up and deletes its household, as `DELETE /v1/household`. Body `{"token": "…"}`.
+
+- **200** `{"restorableUntil": "…" | null}` (`null`: it had no recipe and is deleted for good at once).
+- **403** `invalid_deletion_link` · **429** `too_many_requests`.
 
 ### POST /v1/auth/identity-change/revert
 
@@ -474,8 +532,13 @@ Renames the household (anyone). Body `{"name": "Dom"}` (1–100 characters). **2
 
 ### DELETE /v1/household
 
-Deletes the household (owner, confirmation used up). Its devices and pairing codes stop working at once; a few
-minutes later all its data is purged for good. The owner's addresses get a mail.
+Deletes the household (owner, confirmation used up). The owner's addresses get a mail. Since stage 8 it can be
+restored for `HOUSEHOLD_RESTORE_DAYS` (30) days (`POST /v1/auth/household/restore`): its devices are paused (403
+`household_deleted`, above), pairing codes and handovers end, and within minutes its originals (photos, PDFs,
+screenshots from the phone; a thumbnail stays as a WebP recipe photo) and the captures that never became a recipe are
+removed. Recipes, revisions, tags and recipe photos wait; after the period everything is purged for good (only the
+free AI trace stays). A household without an own recipe and capture is deleted for good at once (devices 401
+`device_revoked`, `reason` `household_deleted`).
 
 - **204**.
 - **403** `owner_confirmation_required`.
@@ -1023,14 +1086,14 @@ characters.
              "capturesPerDay": {…}, "aiMissesPerDay": {…}, "devices": {…}, "llmBudgetUsd": {…}},
   "usage": UsageView, "ownerPersonId": "…", "ownerName": "Bartek",
   "ownerLogins": ["bartek@example.org (email, primary)"], "persons": 3, "devices": 4, "captures": 30,
-  "createdAt": "…", "deletedAt": null}]
+  "createdAt": "…", "deletedAt": null, "purgeAfter": null}]
 ```
 
 Changed 2026-12-08 (was `recipeLimit`, `llmBudgetUsd`, `llmSpentUsd`, `devices`, `recipes`): `limits` holds the
 effective value of every limit (`null` = no limit), `source` `plan | override`, `overrideUntil` the end of an
 override (`null`: none or no end). UsageView as in `GET /v1/admin/households/{householdId}/limits`. `ownerName`
 `null`: no owner (migrated and not claimed yet, or created by the admin); `persons` counts live persons, `devices`
-working devices.
+working devices. `purgeAfter`: a deleted household is restorable until then and purged after it.
 
 ### PATCH /v1/admin/households/{householdId}
 
@@ -1055,8 +1118,27 @@ households
 
 ### DELETE /v1/admin/households/{householdId}
 
-Deletes a household with all its persons, as `DELETE /v1/household` by its owner (purged a few minutes later). **204**,
-also when already deleted and not yet purged · **404** (also once purged) · **409** `default_household`.
+Deletes a household as `DELETE /v1/household` by its owner (restorable for the restore period, an empty one for good
+at once; recorded in `admin_action`). **204**, also when already deleted and not yet purged · **404** (also once
+purged) · **409** `default_household`.
+
+### POST /v1/admin/households/{householdId}/restore
+
+Restores a deleted household within its restore period (as the owner's restore, without devices or a fresh start;
+recorded). **200** the household, as in `GET /v1/admin/households` · **404** · **409** `household_not_deleted`,
+`restore_period_over`.
+
+### POST /v1/admin/households/{householdId}/login-code
+
+Mails a login code to the owner's address when they lost the app and their Google account. Body
+`{"address": "primary" | "backup"}`: only an address that logs in with an e-mail code (recorded; the address's code
+limits apply). **202** · **400** · **404** · **409** `no_code_address` · **429** `too_many_requests`.
+
+### POST /v1/admin/households/{householdId}/purge
+
+Deletes a household for good now, on the owner's request (also a live one: deleted first; devices revoked; recorded;
+the owner's addresses get a mail). Purged at once, or by the purge poller within minutes when a job of its captures is
+running. **204** · **404** · **409** `default_household`.
 
 ### GET /v1/admin/plans
 

@@ -190,12 +190,39 @@ function renderHouseholds() {
         }}, 'Zapisz');
         const limits = el('button', {class: 'secondary', onclick: () => openLimits(h.householdId, h.name)}, 'Limity');
         const remove = h.householdId === DEFAULT_HOUSEHOLD ? null : el('button', {class: 'danger', onclick: async () => {
-            if (!confirm('Usunąć dom „' + h.name + '” razem z ' + h.persons + ' osobami? Ich urządzenia przestaną działać, '
-                + 'a wszystkie dane domu (przepisy, zrzuty, zdjęcia, osoby, adresy logowania) zostaną trwale usunięte. '
-                + 'Tego nie da się cofnąć.')) return;
+            if (!confirm('Usunąć dom „' + h.name + '” razem z ' + h.persons + ' osobami? Ich urządzenia zostaną wstrzymane, '
+                + 'oryginały i zrzuty bez przepisu znikną od razu, a właściciel może przywrócić dom przez 30 dni '
+                + '(dom bez przepisów znika od razu na stałe).')) return;
             await run(() => api('/households/' + h.householdId, {method: 'DELETE'}), 'Usunięto dom „' + h.name + '”.');
             await refresh('households');
         }}, 'Usuń');
+        const restorable = h.deletedAt && h.purgeAfter && new Date(h.purgeAfter) > new Date();
+        const restore = restorable ? el('button', {onclick: async () => {
+            if (!confirm('Przywrócić dom „' + h.name + '”? Jego urządzenia zaczną znowu działać.')) return;
+            await run(() => api('/households/' + h.householdId + '/restore', {method: 'POST'}), 'Przywrócono dom „' + h.name + '”.');
+            await refresh('households');
+        }}, 'Przywróć') : null;
+        const codeLogins = h.ownerLogins.filter(login => login.includes('(email,'));
+        const loginCode = h.householdId === DEFAULT_HOUSEHOLD || codeLogins.length === 0 ? null
+            : el('button', {class: 'secondary', onclick: async () => {
+                const address = codeLogins.some(login => login.endsWith('backup)'))
+                    && confirm('Wysłać kod na adres zapasowy? (Anuluj = adres główny)') ? 'backup' : 'primary';
+                if (address === 'primary' && !codeLogins.some(login => login.endsWith('primary)'))) {
+                    alert('Główny sposób logowania to Google: kod można wysłać tylko na adres zapasowy.');
+                    return;
+                }
+                if (!confirm('Wysłać kod logowania na adres ' + (address === 'backup' ? 'zapasowy' : 'główny') + ' właściciela?')) return;
+                await run(() => api('/households/' + h.householdId + '/login-code', {method: 'POST', body: {address}}),
+                    'Wysłano kod logowania.');
+            }}, 'Kod logowania');
+        const purgeNow = h.householdId === DEFAULT_HOUSEHOLD || (h.deletedAt && !restorable) ? null
+            : el('button', {class: 'danger', onclick: async () => {
+                if (!confirm('Usunąć dom „' + h.name + '” NA STAŁE, od razu (na prośbę właściciela)? Wszystkie dane domu '
+                    + 'znikną bez możliwości przywrócenia.')) return;
+                await run(() => api('/households/' + h.householdId + '/purge', {method: 'POST'}),
+                    'Dom „' + h.name + '” usunięty na stałe.');
+                await refresh('households');
+            }}, 'Usuń na stałe');
         const ai = h.limits.aiMonthly.value !== null || h.limits.aiTotal.value === null
             ? limitCell(h, 'aiMonthly', h.usage.aiThisMonth) : limitCell(h, 'aiTotal', h.usage.aiTotal);
         return el('tr', {class: h.deletedAt ? 'deleted' : null},
@@ -214,8 +241,10 @@ function renderHouseholds() {
             el('td', {class: 'num'}, h.persons),
             limitCell(h, 'devices', h.usage.devices),
             el('td', {class: 'num'}, h.captures),
-            el('td', {class: 'nowrap'}, date(h.createdAt), h.deletedAt ? el('div', {}, 'usunięty ' + date(h.deletedAt)) : null),
-            el('td', {class: 'actions'}, h.deletedAt ? null : [save, limits, remove]));
+            el('td', {class: 'nowrap'}, date(h.createdAt), h.deletedAt ? el('div', {}, 'usunięty ' + date(h.deletedAt)) : null,
+                restorable ? el('div', {class: 'muted'}, 'do przywrócenia do ' + date(h.purgeAfter)) : null),
+            el('td', {class: 'actions'}, h.deletedAt ? [restore, loginCode, purgeNow].filter(Boolean)
+                : [save, limits, loginCode, remove, purgeNow].filter(Boolean)));
     });
     table('households-table', ['Nazwa', 'Właściciel', 'Plan', ['Przepisy', 'num'], ['AI', 'num'], ['Kredyty AI', 'num'],
         ['Wtopy 24 h', 'num'], ['Claude w miesiącu / bezpiecznik', 'num'], ['Osoby', 'num'], ['Urządz.', 'num'],

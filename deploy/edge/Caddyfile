@@ -22,10 +22,11 @@ api.recipedealer.com {
 # The website. The admin dashboard and its API are served here too (same origin: the browser keeps the admin login
 # per host); the address bar keeps recipedealer.com. The app's API stays on api.recipedealer.com. The backend also
 # serves the pages that read a code from the URL fragment: /j (pairing QR scanned with the camera) and /revert (the
-# "To nie ja" link in identity-change mails, which posts to /v1/auth/identity-change/revert on the same origin).
+# "To nie ja" link in identity-change mails, which posts to /v1/auth/identity-change/revert on the same origin) and
+# /delete ("Usuń dom" from the website, posting to /v1/auth/deletion/*; the token stays in the fragment and the body).
 recipedealer.com {
 	encode zstd gzip
-	@backend path /admin /admin/* /v1/admin/* /j /revert /pages/* /v1/auth/identity-change/*
+	@backend path /admin /admin/* /v1/admin/* /j /revert /delete /pages/* /v1/auth/identity-change/* /v1/auth/deletion/*
 	handle @backend {
 		import backend prod-app
 	}

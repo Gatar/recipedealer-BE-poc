@@ -56,7 +56,15 @@ public class Tickets {
      */
     @JsonInclude(JsonInclude.Include.ALWAYS)
     public record TicketView(String ticket, String email, Instant expiresAt, HouseholdRef household,
-                             boolean addressTaken) {
+                             boolean addressTaken, DeletedRef deletedHousehold) {
+    }
+
+    /**
+     * The login opens a deleted household that its owner can still restore (stage 8): {@code household} is null then,
+     * and logging in or founding a new household is 409 {@code household_deleted} until it is restored or purged.
+     * {@code recipes}: its own recipes (samples left out).
+     */
+    public record DeletedRef(String name, Instant restorableUntil, int recipes) {
     }
 
     @Transactional
@@ -74,8 +82,22 @@ public class Tickets {
                 .param("hd", identity.hostedDomain()).param("ttl", (double) properties.ticketTtl().toSeconds())
                 .query((rs, n) -> Jdbc.instant(rs, "expires_at")).single();
         var match = identities.match(identity);
+        DeletedRef deleted = match.householdId() == null ? null : deleted(match.householdId());
         return new TicketView(ticket, identity.email(), expiresAt,
-                match.householdId() == null ? null : household(match.householdId()), match.addressTaken());
+                match.householdId() == null || deleted != null ? null : household(match.householdId()),
+                match.addressTaken(), deleted);
+    }
+
+    private DeletedRef deleted(UUID householdId) {
+        return jdbc.sql("""
+                        SELECT h.name, h.purge_after,
+                               (SELECT count(*) FROM recipe r WHERE r.household_id = h.id AND r.deleted_at IS NULL
+                                  AND r.merged_into IS NULL AND r.sample_pack IS NULL) AS recipes
+                        FROM household h WHERE h.id = :id AND h.deleted_at IS NOT NULL AND h.purge_after > now()""")
+                .param("id", householdId)
+                .query((rs, n) -> new DeletedRef(rs.getString("name"), Jdbc.instant(rs, "purge_after"),
+                        rs.getInt("recipes")))
+                .optional().orElse(null);
     }
 
     /** Spends a ticket; 403 {@code invalid_ticket} for a wrong, used or expired one. */

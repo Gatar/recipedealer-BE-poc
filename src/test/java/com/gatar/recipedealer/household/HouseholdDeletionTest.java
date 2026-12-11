@@ -240,6 +240,29 @@ class HouseholdDeletionTest {
     }
 
     @Test
+    void afterAFreshStartTheHouseholdIsEmptyAndADeleteIsForGoodAtOnce() throws IOException {
+        photoRecipe(owner);
+        assertThat(send(HttpMethod.DELETE, "/v1/household", owner, null)).hasStatus(204);
+        var restored = post("/v1/auth/household/restore", owner, """
+                {"ticket": "%s", "freshStart": true}""".formatted(TestAuth.ticket(mvc, email)));
+        assertThat(restored).hasStatusOk();
+        // the capture of the deleted recipe stays until its purge, but nothing in it can be restored
+        assertThat(count("SELECT count(*) FROM capture WHERE household_id = :id", household)).isOne();
+
+        assertThat(send(HttpMethod.DELETE, "/v1/household", owner, null)).hasStatus(204);
+        var revoked = send(HttpMethod.GET, "/v1/me", owner, null);
+        assertThat(revoked).hasStatus(401);
+        assertThat(TestAuth.<String>read(TestAuth.body(revoked), "$.reason")).isEqualTo("household_deleted");
+    }
+
+    @Test
+    void aWaitingCaptureKeepsAHouseholdFromBeingEmpty() {
+        pendingCapture(owner);
+        assertThat(send(HttpMethod.DELETE, "/v1/household", owner, null)).hasStatus(204);
+        assertThat(send(HttpMethod.GET, "/v1/me", owner, null)).hasStatus(403);
+    }
+
+    @Test
     void aPausedDeviceCanDisconnectItself() throws IOException {
         String member = TestAuth.read(TestAuth.pair(mvc, TestAuth.pairingCode(mvc, owner), "Kuba", "Tablet"), "$.token");
         photoRecipe(owner);

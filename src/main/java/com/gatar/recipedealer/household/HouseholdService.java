@@ -604,6 +604,20 @@ public class HouseholdService {
     }
 
     /**
+     * The capture {@code c} became recipes that are all deleted ("Zacznij od nowa", deleted one by one): it goes with
+     * their purge and keeps nothing to restore. A capture that never became a recipe, or one of a live recipe, counts.
+     */
+    private static final String ONLY_DELETED_RECIPES = """
+            (EXISTS (SELECT 1 FROM capture_links l WHERE l.capture_id = c.id)
+             AND NOT EXISTS (SELECT 1 FROM capture_links l JOIN recipe r ON r.id = l.recipe_id
+                             WHERE l.capture_id = c.id AND r.deleted_at IS NULL))""".replace("capture_links", """
+            (SELECT v.capture_id, v.recipe_id FROM recipe_revision v WHERE v.capture_id IS NOT NULL
+             UNION ALL SELECT pr.capture_id, v.recipe_id FROM recipe_revision v JOIN processing_run pr ON pr.id = v.run_id
+             UNION ALL SELECT cr.capture_id, cr.applied_recipe_id FROM capture_resolution cr
+                       WHERE cr.applied_recipe_id IS NOT NULL
+             UNION ALL SELECT k.capture_id, k.recipe_id FROM recipe_key k WHERE k.capture_id IS NOT NULL)""");
+
+    /**
      * As {@link #deleteHousehold(UUID, String)}; {@code forGood} (the admin, on the owner's request): no restore
      * period, the devices are revoked and the purge follows at once, also for a household deleted before.
      */
@@ -624,7 +638,9 @@ public class HouseholdService {
                                h.name,
                                NOT EXISTS (SELECT 1 FROM recipe r WHERE r.household_id = h.id AND r.deleted_at IS NULL
                                              AND r.merged_into IS NULL AND r.sample_pack IS NULL)
-                               AND NOT EXISTS (SELECT 1 FROM capture c WHERE c.household_id = h.id) AS empty
+                               AND NOT EXISTS (SELECT 1 FROM capture c WHERE c.household_id = h.id
+                                                 AND NOT """ + ONLY_DELETED_RECIPES + """
+                                              ) AS empty
                         FROM household h WHERE h.id = :id""")
                 .param("id", householdId)
                 .query((rs, n) -> new State(rs.getBoolean("deleted"), Jdbc.instant(rs, "purge_after"),

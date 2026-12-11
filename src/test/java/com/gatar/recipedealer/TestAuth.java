@@ -69,7 +69,7 @@ public final class TestAuth {
         return mvc.post().uri("/v1/auth/sessions").contentType(MediaType.APPLICATION_JSON).content(json).exchange();
     }
 
-    /** A new household founded by the test address; returns the session body (token, restoreSecret, me). */
+    /** A new household founded by the test address; returns the session body (token, me). */
     public static String found(MockMvcTester mvc, String email, String personName) {
         var result = session(mvc, "{\"ticket\": \"%s\", \"personName\": \"%s\", \"deviceName\": \"Pixel\", \"deviceModel\": \"Pixel 9\"}"
                 .formatted(ticket(mvc, email), personName));

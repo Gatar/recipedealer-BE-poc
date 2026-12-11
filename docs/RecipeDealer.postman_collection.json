@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "RecipeDealer API v1",
-    "description": "Generated from docs/api.md. Secrets (deviceToken, adminPassword, ticket, restoreSecret, googleIdToken, emailCode) are empty: set them as current values in an environment or in the collection's Variables tab, and do not export them. Requests save ids (token, recipeId, lockId, headRevisionId, ...) into collection variables for the next request.",
+    "description": "Generated from docs/api.md. Secrets (deviceToken, adminPassword, ticket, restoreTicket, googleIdToken, emailCode) are empty: set them as current values in an environment or in the collection's Variables tab, and do not export them. Requests save ids (token, recipeId, lockId, headRevisionId, ...) into collection variables for the next request.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -223,7 +223,6 @@
                   "if (pm.response.code < 300 && pm.response.text()) {",
                   "    const body = pm.response.json();",
                   "    if (body.token !== undefined && body.token !== null) pm.collectionVariables.set('deviceToken', body.token);",
-                  "    if (body.restoreSecret !== undefined && body.restoreSecret !== null) pm.collectionVariables.set('restoreSecret', body.restoreSecret);",
                   "    if (body.me && body.me.personId !== undefined && body.me && body.me.personId !== null) pm.collectionVariables.set('personId', body.me && body.me.personId);",
                   "    if (body.me && body.me.deviceId !== undefined && body.me && body.me.deviceId !== null) pm.collectionVariables.set('deviceId', body.me && body.me.deviceId);",
                   "}"
@@ -313,7 +312,6 @@
                   "if (pm.response.code < 300 && pm.response.text()) {",
                   "    const body = pm.response.json();",
                   "    if (body.token !== undefined && body.token !== null) pm.collectionVariables.set('deviceToken', body.token);",
-                  "    if (body.restoreSecret !== undefined && body.restoreSecret !== null) pm.collectionVariables.set('restoreSecret', body.restoreSecret);",
                   "    if (body.me && body.me.personId !== undefined && body.me && body.me.personId !== null) pm.collectionVariables.set('personId', body.me && body.me.personId);",
                   "    if (body.me && body.me.deviceId !== undefined && body.me && body.me.deviceId !== null) pm.collectionVariables.set('deviceId', body.me && body.me.deviceId);",
                   "}"
@@ -425,7 +423,6 @@
                   "if (pm.response.code < 300 && pm.response.text()) {",
                   "    const body = pm.response.json();",
                   "    if (body.token !== undefined && body.token !== null) pm.collectionVariables.set('deviceToken', body.token);",
-                  "    if (body.restoreSecret !== undefined && body.restoreSecret !== null) pm.collectionVariables.set('restoreSecret', body.restoreSecret);",
                   "    if (body.me && body.me.personId !== undefined && body.me && body.me.personId !== null) pm.collectionVariables.set('personId', body.me && body.me.personId);",
                   "    if (body.me && body.me.deviceId !== undefined && body.me && body.me.deviceId !== null) pm.collectionVariables.set('deviceId', body.me && body.me.deviceId);",
                   "}"
@@ -564,39 +561,6 @@
             },
             "description": "204; 409 owner_cannot_leave, last_person."
           }
-        },
-        {
-          "name": "New restore secret",
-          "request": {
-            "method": "POST",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/v1/me/restore-secret",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "v1",
-                "me",
-                "restore-secret"
-              ]
-            },
-            "description": "200 {restoreSecret}."
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "if (pm.response.code < 300 && pm.response.text()) {",
-                  "    const body = pm.response.json();",
-                  "    if (body.restoreSecret !== undefined && body.restoreSecret !== null) pm.collectionVariables.set('restoreSecret', body.restoreSecret);",
-                  "}"
-                ]
-              }
-            }
-          ]
         },
         {
           "name": "Restore key: creation options",
@@ -3336,11 +3300,6 @@
     },
     {
       "key": "pairingCode",
-      "value": "",
-      "type": "string"
-    },
-    {
-      "key": "restoreSecret",
       "value": "",
       "type": "string"
     },

@@ -77,7 +77,7 @@ public class SecurityConfig {
                 .build();
     }
 
-    /** Everything else: device bearer tokens, except logins, pairing and the restore-secret exchange. */
+    /** Everything else: device bearer tokens, except logins, pairing and the restore-key exchange. */
     @Bean
     @Order(2)
     SecurityFilterChain deviceChain(HttpSecurity http, DeviceTokenService tokens) throws Exception {

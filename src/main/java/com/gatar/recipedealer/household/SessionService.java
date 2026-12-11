@@ -55,11 +55,8 @@ public class SessionService {
         this.rateLimiter = rateLimiter;
     }
 
-    /**
-     * A new device: {@code token} for the API, {@code restoreSecret} for Block Store (one exchange), {@code me} as
-     * {@code GET /v1/me} returns it.
-     */
-    public record SessionView(String token, String restoreSecret, HouseholdService.MeView me) {
+    /** A new device: {@code token} for the API, {@code me} as {@code GET /v1/me} returns it. */
+    public record SessionView(String token, HouseholdService.MeView me) {
     }
 
     /** What a pairing code opens, without using it up (§5: "Kim jesteś?" and the device limit). */
@@ -136,40 +133,26 @@ public class SessionService {
     }
 
     /**
-     * Exchanges a restore ticket (a verified restore key, {@link RestoreKeys}) or a restore secret (§6, the Block Store
-     * design) for a new device of the same person, or of {@code personId} (the owner only when the old device was the
-     * owner's). The key / secret is used up; the old device keeps working. Name and model default to the old device's.
-     * 403 {@code invalid_restore_key} / {@code invalid_restore_secret} (counted under {@value #RESTORE_KEY}).
+     * Exchanges a restore ticket (a verified restore key, {@link RestoreKeys}) for a new device of the same person, or
+     * of {@code personId} (the owner only when the old device was the owner's). The key is used up; the old device
+     * keeps working. Name and model default to the old device's. 403 {@code invalid_restore_key}.
      */
     @Transactional
-    public SessionView rotate(String restoreSecret, String restoreTicket, UUID personId, String deviceName,
-                              String deviceModel, UUID replaceDeviceId) {
+    public SessionView rotate(String restoreTicket, UUID personId, String deviceName, String deviceModel,
+                              UUID replaceDeviceId) {
         rateLimiter.check(RESTORE_KEY);
-        boolean byTicket = restoreTicket != null && !restoreTicket.isBlank();
-        if (byTicket == (restoreSecret != null && !restoreSecret.isBlank())) {
-            throw ApiException.badRequest("give either restoreSecret or restoreTicket");
-        }
         record Old(UUID deviceId, UUID personId, UUID householdId, String name, String model) {
         }
-        String secret = byTicket ? "" : restoreSecret.strip();
-        UUID ticketDevice = byTicket ? restoreKeys.consume(restoreTicket) : null;
+        UUID ticketDevice = restoreKeys.consume(restoreTicket);
         Old old = jdbc.sql("""
                         SELECT d.id, d.user_id, p.household_id, d.device_name, d.device_model
                         FROM device_token d JOIN person p ON p.id = d.user_id JOIN household h ON h.id = p.household_id
-                        WHERE (d.restore_secret_hash = :hash OR d.id = CAST(:device AS uuid)) AND d.revoked_at IS NULL
-                          AND p.deleted_at IS NULL AND h.deleted_at IS NULL""")
-                .param("hash", byTicket ? new byte[0] : Hashing.sha256(secret)).param("device", ticketDevice)
+                        WHERE d.id = :device AND d.revoked_at IS NULL AND p.deleted_at IS NULL AND h.deleted_at IS NULL""")
+                .param("device", ticketDevice)
                 .query((rs, n) -> new Old(Jdbc.uuid(rs, "id"), Jdbc.uuid(rs, "user_id"), Jdbc.uuid(rs, "household_id"),
                         rs.getString("device_name"), rs.getString("device_model")))
                 .optional()
-                .orElseThrow(() -> {
-                    if (byTicket) {
-                        return RestoreKeys.invalid();
-                    }
-                    rateLimiter.failure(RESTORE_KEY);
-                    return new ApiException(HttpStatus.FORBIDDEN, "invalid_restore_secret",
-                            "the restore secret is wrong or was already used");
-                });
+                .orElseThrow(RestoreKeys::invalid);
         households.lockHousehold(old.householdId());
         UUID person = old.personId();
         if (personId != null && !personId.equals(old.personId())) {
@@ -179,25 +162,12 @@ public class SessionService {
             }
             person = personId;
         }
-        int consumed = byTicket ? 1 : jdbc.sql("""
-                        UPDATE device_token SET restore_secret_hash = NULL
-                        WHERE id = :id AND restore_secret_hash = :hash""")
-                .param("id", old.deviceId()).param("hash", Hashing.sha256(secret)).update();
-        if (consumed == 0) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "invalid_restore_secret",
-                    "the restore secret is wrong or was already used");
-        }
         slots.makeRoom(old.householdId(), replaceDeviceId);
         Session session = tokens.issue(person, deviceName == null || deviceName.isBlank() ? old.name() : deviceName,
                 deviceModel == null || deviceModel.isBlank() ? old.model() : deviceModel);
         return view(session);
     }
 
-    /** A new restore secret for the calling device; the previous one stops working. */
-    @Transactional
-    public String newRestoreSecret(DevicePrincipal caller) {
-        return tokens.newRestoreSecret(caller.deviceId());
-    }
 
     private record Code(UUID id, UUID householdId) {
     }
@@ -249,6 +219,6 @@ public class SessionService {
                 .param("id", session.deviceId()).query(String.class).single();
         var principal = new DevicePrincipal(session.personId(), session.personName(), session.deviceId(), deviceName,
                 session.householdId());
-        return new SessionView(session.token(), session.restoreSecret(), households.me(principal));
+        return new SessionView(session.token(), households.me(principal));
     }
 }

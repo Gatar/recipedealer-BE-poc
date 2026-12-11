@@ -24,7 +24,6 @@ import com.gatar.recipedealer.web.ApiException;
 public class DeviceTokenService {
 
     static final String TOKEN_PREFIX = "rd_";
-    static final String SECRET_PREFIX = "rs_";
     public static final int MAX_PERSON_NAME = 50;
 
     private final JdbcClient jdbc;
@@ -79,19 +78,13 @@ public class DeviceTokenService {
     @Transactional
     public Enrollment enrollPerson(UUID personId, String deviceName) {
         Session session = issue(personId, deviceName, null);
-        // nobody sees this secret: GET /v1/me says restoreSecretValid false, so the app fetches its own
-        jdbc.sql("UPDATE device_token SET restore_secret_hash = NULL WHERE id = :id").param("id", session.deviceId()).update();
         return new Enrollment(session.token(), personId, session.deviceId());
     }
 
-    /**
-     * A new device of a live person with a new token and restore secret (both returned only here). Device limits are
-     * the caller's.
-     */
+    /** A new device of a live person with a new token (returned only here). Device limits are the caller's. */
     @Transactional
     public Session issue(UUID personId, String deviceName, String deviceModel) {
         String token = newSecret(TOKEN_PREFIX);
-        String secret = newSecret(SECRET_PREFIX);
         record Person(String name, UUID householdId) {
         }
         Person person = jdbc.sql("SELECT name, household_id FROM person WHERE id = :id AND deleted_at IS NULL")
@@ -101,25 +94,15 @@ public class DeviceTokenService {
                 .orElseThrow(() -> new com.gatar.recipedealer.web.NotFoundException("person " + personId + " not found"));
         UUID deviceId = Ids.newId();
         jdbc.sql("""
-                        INSERT INTO device_token (id, user_id, device_name, device_model, token_hash, restore_secret_hash)
-                        VALUES (:id, :person, :name, :model, :hash, :secret)""")
+                        INSERT INTO device_token (id, user_id, device_name, device_model, token_hash)
+                        VALUES (:id, :person, :name, :model, :hash)""")
                 .param("id", deviceId)
                 .param("person", personId)
                 .param("name", deviceName(deviceName))
                 .param("model", deviceModel(deviceModel))
                 .param("hash", Hashing.sha256(token))
-                .param("secret", Hashing.sha256(secret))
                 .update();
-        return new Session(token, deviceId, personId, person.name(), person.householdId(), secret);
-    }
-
-    /** A new restore secret for the device; the previous one stops working. */
-    @Transactional
-    public String newRestoreSecret(UUID deviceId) {
-        String secret = newSecret(SECRET_PREFIX);
-        jdbc.sql("UPDATE device_token SET restore_secret_hash = :hash WHERE id = :id")
-                .param("hash", Hashing.sha256(secret)).param("id", deviceId).update();
-        return secret;
+        return new Session(token, deviceId, personId, person.name(), person.householdId());
     }
 
     /**
@@ -136,7 +119,7 @@ public class DeviceTokenService {
         }
         jdbc.sql("""
                         UPDATE device_token SET revoked_at = coalesce(revoked_at, now()), device_name = NULL,
-                                                restore_secret_hash = NULL, owner_confirmed_until = NULL
+                                                owner_confirmed_until = NULL
                         WHERE user_id = :id""").param("id", personId).update();
         jdbc.sql("DELETE FROM recipe_lock WHERE user_id = :id").param("id", personId).update();
         jdbc.sql("UPDATE pairing_code SET revoked_at = now() WHERE person_id = :id AND used_at IS NULL AND revoked_at IS NULL")
@@ -207,8 +190,7 @@ public class DeviceTokenService {
     @Transactional
     public boolean revoke(UUID deviceId) {
         return jdbc.sql("""
-                        UPDATE device_token SET revoked_at = coalesce(revoked_at, now()), restore_secret_hash = NULL,
-                                                owner_confirmed_until = NULL
+                        UPDATE device_token SET revoked_at = coalesce(revoked_at, now()), owner_confirmed_until = NULL
                         WHERE id = :id""")
                 .param("id", deviceId)
                 .update() > 0;

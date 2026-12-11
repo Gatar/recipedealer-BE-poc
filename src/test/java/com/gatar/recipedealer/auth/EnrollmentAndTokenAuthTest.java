@@ -67,10 +67,10 @@ class EnrollmentAndTokenAuthTest {
 
         assertThat((String) JsonPath.read(json(second), "$.personId")).isEqualTo(personId);
         assertThat((String) JsonPath.read(json(second), "$.deviceId")).isNotEqualTo(JsonPath.read(first, "$.deviceId"));
-        // an enrolled device has no restore secret anybody knows: the app asks for one
+        // an enrolled device has no restore key yet: the app registers one
         String me = json(mvc.get().uri("/v1/me").header(HttpHeaders.AUTHORIZATION,
                 TestAuth.bearer(JsonPath.read(json(second), "$.token"))).exchange());
-        assertThat((Boolean) JsonPath.read(me, "$.restoreSecretValid")).isFalse();
+        assertThat((Boolean) JsonPath.read(me, "$.restoreKey")).isFalse();
     }
 
     @Test

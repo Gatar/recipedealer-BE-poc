@@ -209,11 +209,11 @@ Workspace), so it founds none (409 `email_has_household`). `devices`: see the de
 **Session** (`POST /v1/auth/sessions`, `POST /v1/auth/pair`, `POST /v1/devices/rotate`):
 
 ```json
-{"token": "rd_…", "restoreSecret": "rs_…", "me": Me}
+{"token": "rd_…", "me": Me}
 ```
 
-`token`: the device token (does not expire, shown only here). `restoreSecret`: for Block Store, good for one
-`POST /v1/devices/rotate`; shown only here (`POST /v1/me/restore-secret` makes a new one). `me` as `GET /v1/me`.
+`token`: the device token (does not expire, shown only here). `me` as `GET /v1/me`. (The `restoreSecret` of the
+stage-4 Block Store design was removed 2026-12-11; a new phone uses restore keys.)
 
 **Device limit.** A household has at most `devices` working devices (plan limit, 10). A new session in a full
 household answers 409 `device_limit_reached` with the field `replaceCandidate` (`{deviceId, deviceName, personId,
@@ -332,19 +332,16 @@ the origin is not checked, the system binds the key to the app). Does not use th
 
 ### POST /v1/devices/rotate
 
-Exchanges a restore ticket (`POST /v1/auth/restore`, a new phone) or a restore secret (the Block Store design of
-stage 4, not used by the app) for a new device. Body `{"restoreTicket": "rt_…"` or `"restoreSecret": "rs_…",
-"personId": "…", "deviceName": "…", "deviceModel": "…", "replaceDeviceId": "…"}`; exactly one of ticket and secret,
-the rest optional. The new device belongs to the old device's person, or to `personId` (another person of the
-household; the owner only when the old device was the owner's). Name and model default to the old device's. The key
-(or secret) is used up; **the old device keeps working** (its `GET /v1/me` then says `restoreKey: false` /
-`restoreSecretValid: false`).
+Exchanges a restore ticket (`POST /v1/auth/restore`, a new phone) for a new device. Body `{"restoreTicket": "rt_…",
+"personId": "…", "deviceName": "…", "deviceModel": "…", "replaceDeviceId": "…"}`; all but the ticket optional. The new
+device belongs to the old device's person, or to `personId` (another person of the household; the owner only when
+the old device was the owner's). Name and model default to the old device's. The key is used up; **the old device
+keeps working** (its `GET /v1/me` then says `restoreKey: false`).
 
-- **201** Session with a new `restoreSecret` (the new device registers its own restore key).
-- **400** `invalid_request`: bad names, neither or both of ticket and secret.
-- **403** `invalid_restore_key` (ticket unknown, expired or used, key used meanwhile, old device gone) /
-  `invalid_restore_secret` (wrong or used, or its device, person or household is gone; counts as a failed attempt).
-  `owner_identity_required`: `personId` is the owner.
+- **201** Session (the new device registers its own restore key).
+- **400** `invalid_request`: no ticket, bad names.
+- **403** `invalid_restore_key`: ticket unknown, expired or used (counts as a failed attempt), key used meanwhile, old
+  device gone. `owner_identity_required`: `personId` is the owner.
 - **404** `not_found` (person) · **409** `device_limit_reached`.
 - **429** `too_many_requests`.
 
@@ -383,13 +380,12 @@ repeats the action). Without it **403** `owner_confirmation_required`; with a lo
 
 ```json
 {"personId": "…", "personName": "Ania", "deviceId": "…", "deviceName": "Pixel 9", "deviceModel": "Pixel 9 Pro",
- "owner": false, "ownerConfirmedUntil": null, "restoreSecretValid": true, "canClaimOwner": false,
+ "owner": false, "ownerConfirmedUntil": null, "canClaimOwner": false,
  "household": HouseholdView, "environmentSwitch": false, "restoreKey": true}
 ```
 
 `owner`: this device's person owns the household; `ownerConfirmedUntil`: the owner confirmation on this device (null:
-none); `restoreSecretValid`: false when the device has no restore secret (migrated, or it was used on another phone):
-the app fetches one with `POST /v1/me/restore-secret`; `canClaimOwner`: the household has no owner and this person
+none); `canClaimOwner`: the household has no owner and this person
 was an owner before the rebuild; `environmentSwitch`: persons of the default household (the app's production / stage
 switch); `restoreKey`: the server holds this device's restore key (false: none yet, or another phone used it up: the
 app registers a new one with `POST /v1/me/restore-key/options` + `PUT /v1/me/restore-key`).
@@ -458,10 +454,6 @@ an author name).
 - **204**.
 - **409** `owner_cannot_leave`: the owner hands the household over or deletes it; `last_person`: the only person
   deletes the household instead.
-
-### POST /v1/me/restore-secret
-
-**200** `{"restoreSecret": "rs_…"}`: a new restore secret of the calling device (the previous one stops working).
 
 ### POST /v1/me/restore-key/options
 

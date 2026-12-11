@@ -272,9 +272,9 @@ class ProtectionTest {
                 .contentType(MediaType.APPLICATION_JSON).content("{\"code\": \"AAAAA-AAAAA\"}").exchange();
     }
 
-    private MvcTestResult wrongRestoreSecret(String address) {
+    private MvcTestResult wrongRestoreTicket(String address) {
         return mvc.post().uri("/v1/devices/rotate").header("X-Forwarded-For", address)
-                .contentType(MediaType.APPLICATION_JSON).content("{\"restoreSecret\": \"rs_wrong\"}").exchange();
+                .contentType(MediaType.APPLICATION_JSON).content("{\"restoreTicket\": \"rt_wrong\"}").exchange();
     }
 
     @Test
@@ -287,11 +287,11 @@ class ProtectionTest {
         // another address is not blocked by that
         assertThat(wrongPairingCode("198.51.100.4")).hasStatus(403);
 
-        // restore secrets have their own key
+        // restore tickets and keys have their own key
         for (int i = 0; i < 5; i++) {
-            assertThat(wrongRestoreSecret(attacker)).hasStatus(403);
+            assertThat(wrongRestoreTicket(attacker)).hasStatus(403);
         }
-        assertThat(wrongRestoreSecret(attacker)).hasStatus(429);
+        assertThat(wrongRestoreTicket(attacker)).hasStatus(429);
     }
 
     private UUID decidedPhotoCapture(UUID householdId, String deviceToken, String slug) throws IOException {

@@ -55,8 +55,6 @@ public class HouseholdController {
     public record TransferRequest(@NotNull UUID personId) {
     }
 
-    public record RestoreSecret(String restoreSecret) {
-    }
 
     /** {@code credential}: Credential Manager's registration response JSON of the device's restore key. */
     public record RestoreKeyRequest(@NotBlank @Size(max = 8000) String credential) {
@@ -85,10 +83,6 @@ public class HouseholdController {
         households.leave(caller);
     }
 
-    @PostMapping("/v1/me/restore-secret")
-    public RestoreSecret restoreSecret(@AuthenticationPrincipal DevicePrincipal caller) {
-        return new RestoreSecret(sessions.newRestoreSecret(caller));
-    }
 
     @PostMapping("/v1/me/restore-key/options")
     public RestoreKeys.Options restoreKeyOptions(@AuthenticationPrincipal DevicePrincipal caller) {

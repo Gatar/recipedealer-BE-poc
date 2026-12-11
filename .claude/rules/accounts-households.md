@@ -18,8 +18,8 @@ are gone (404). Backend and app ship together (stage 5); the default household's
 
 - Model: `person` (renamed `app_user`, same ids, so `user_id` columns in captures, revisions and the AI ledger still
   point to it; names not unique, 1–50 chars), `household.owner_person_id` (NULL for migrated households until a
-  person with `former_owner` claims it), `device_token` (+ `device_model`, `restore_secret_hash`,
-  `owner_confirmed_until`; names not unique). Persons have no login; only the owner has `login_identity` rows
+  person with `former_owner` claims it), `device_token` (+ `device_model`,
+  `owner_confirmed_until`; names not unique; the stage-4 `restore_secret_hash` was dropped in V31). Persons have no login; only the owner has `login_identity` rows
   (kind `google | email`, role `primary | backup`; backup is e-mail only; `retired_at` / `retired_until`).
 - Login flow: Google (`GoogleSignIn`, server-signed nonce, single use in `google_nonce_used`) or e-mail code
   (`EmailCodes`: 6 digits, 15 min, 5 attempts, at most 2 valid, MX check via `DomainCheck`, limits per address /
@@ -39,7 +39,7 @@ are gone (404). Backend and app ship together (stage 5); the default household's
   401 `device_revoked` with `reason` (`person_removed`, `household_deleted`, else `device_revoked`) so the app can
   say why (`DeviceTokenService.Revoked`, written by `SecurityConfig`'s entry point).
 - Pairing codes: 10 chars (`HouseholdService.CODE_ALPHABET`), SHA-256, 48 h, one live per person, never for the owner.
-  Restore secret: one per device, single use; `rotate` keeps the old device working.
+  A new phone: restore keys (below); `rotate` keeps the old device working.
 - Free AI trace (`FreeAiTrace`): HMAC of normalized identities with `used`; a new household starts with
   `free_ai_carried`; deleted 24 months after last use (`AuthJanitor`, hourly; also expired tickets, codes, nonces,
   old pairing codes, transfers and identity changes after 30 days).
@@ -65,7 +65,7 @@ are gone (404). Backend and app ship together (stage 5); the default household's
   ticket uses the key up (`RestoreKeys.consume`, same transaction as the new device). rpId `recipedealer.com` in
   both environments; `user.id` = the environment's host (the app reads it from `userHandle`). Origin, user presence
   and sign count are not checked (the system binds the key to the package; the get is silent). `GET /v1/me`
-  `restoreKey`. The restore secret of stage 4 stays in the API, unused by the app. Tests: `RestoreKeyTest`,
+  `restoreKey`. The stage-4 restore secret (Block Store) was removed 2026-12-11 (V31). Tests: `RestoreKeyTest`,
   `WebAuthnTest`.
 - Pages `/j` and `/revert` (`web/PageController`, `static/pages/`): own security chain, strict CSP, fragment read
   with `textContent` only; Caddy routes them on recipedealer.com (`deploy/edge/Caddyfile`).

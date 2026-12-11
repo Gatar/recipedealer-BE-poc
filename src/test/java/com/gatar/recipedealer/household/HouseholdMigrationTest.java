@@ -181,7 +181,7 @@ class HouseholdMigrationTest {
         assertThat(jdbc.sql("SELECT owner_person_id FROM household WHERE id = :id").param("id", Households.DEFAULT_ID)
                 .query(UUID.class).optional()).isEmpty();
         assertThat(jdbc.sql("""
-                        SELECT token_hash = '\\x01' AND restore_secret_hash IS NULL AND revoked_at IS NULL
+                        SELECT token_hash = '\\x01' AND revoked_at IS NULL
                         FROM device_token WHERE id = :id""").param("id", device).query(Boolean.class).single()).isTrue();
         assertThat(jdbc.sql("""
                         SELECT count(*) FROM information_schema.tables

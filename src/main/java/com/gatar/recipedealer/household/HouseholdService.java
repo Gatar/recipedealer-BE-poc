@@ -94,15 +94,13 @@ public class HouseholdService {
 
     /**
      * The calling device and its household. {@code owner}: this device's person is the owner;
-     * {@code ownerConfirmedUntil}: the owner's confirmation on this device (null: none); {@code restoreSecretValid}:
-     * false when the device has no restore secret (migrated) or it was used on another phone, so the app fetches a new
-     * one; {@code canClaimOwner}: the household has no owner and this person was an owner before the rebuild;
+     * {@code ownerConfirmedUntil}: the owner's confirmation on this device (null: none); {@code canClaimOwner}: the household has no owner and this person was an owner before the rebuild;
      * {@code restoreKey}: the server holds this device's restore key (false: none yet, or another phone used it up,
      * so the app registers a new one).
      */
     @JsonInclude(JsonInclude.Include.ALWAYS)
     public record MeView(UUID personId, String personName, UUID deviceId, String deviceName, String deviceModel,
-                         boolean owner, Instant ownerConfirmedUntil, boolean restoreSecretValid, boolean canClaimOwner,
+                         boolean owner, Instant ownerConfirmedUntil, boolean canClaimOwner,
                          HouseholdView household, boolean environmentSwitch, boolean restoreKey) {
     }
 
@@ -153,22 +151,21 @@ public class HouseholdService {
 
     @Transactional(readOnly = true)
     public MeView me(DevicePrincipal caller) {
-        record Device(String model, Instant confirmedUntil, boolean secret, boolean formerOwner, boolean restoreKey) {
+        record Device(String model, Instant confirmedUntil, boolean formerOwner, boolean restoreKey) {
         }
         Device device = jdbc.sql("""
-                        SELECT d.device_model, d.owner_confirmed_until, d.restore_secret_hash IS NOT NULL AS secret,
-                               p.former_owner, EXISTS (SELECT 1 FROM restore_key k WHERE k.device_id = d.id) AS restore_key
+                        SELECT d.device_model, d.owner_confirmed_until, p.former_owner, EXISTS (SELECT 1 FROM restore_key k WHERE k.device_id = d.id) AS restore_key
                         FROM device_token d JOIN person p ON p.id = d.user_id WHERE d.id = :id""")
                 .param("id", caller.deviceId())
                 .query((rs, n) -> new Device(rs.getString("device_model"), Jdbc.instant(rs, "owner_confirmed_until"),
-                        rs.getBoolean("secret"), rs.getBoolean("former_owner"), rs.getBoolean("restore_key")))
+                        rs.getBoolean("former_owner"), rs.getBoolean("restore_key")))
                 .single();
         HouseholdView household = household(caller.householdId());
         boolean owner = caller.personId().equals(household.ownerPersonId());
         Instant confirmed = device.confirmedUntil() != null && device.confirmedUntil().isAfter(Instant.now())
                 ? device.confirmedUntil() : null;
         return new MeView(caller.personId(), caller.personName(), caller.deviceId(), caller.deviceName(),
-                device.model(), owner, confirmed, device.secret(),
+                device.model(), owner, confirmed,
                 household.ownerPersonId() == null && device.formerOwner(), household,
                 Households.DEFAULT_ID.equals(caller.householdId()), device.restoreKey());
     }
@@ -606,8 +603,7 @@ public class HouseholdService {
         }
         lockHousehold(householdId);
         jdbc.sql("""
-                        UPDATE device_token SET revoked_at = coalesce(revoked_at, now()), restore_secret_hash = NULL,
-                                                owner_confirmed_until = NULL
+                        UPDATE device_token SET revoked_at = coalesce(revoked_at, now()), owner_confirmed_until = NULL
                         WHERE user_id IN (SELECT id FROM person WHERE household_id = :id)""")
                 .param("id", householdId).update();
         jdbc.sql("UPDATE pairing_code SET revoked_at = now() WHERE household_id = :id AND used_at IS NULL AND revoked_at IS NULL")

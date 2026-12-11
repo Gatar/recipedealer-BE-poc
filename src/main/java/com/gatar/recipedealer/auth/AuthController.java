@@ -63,8 +63,7 @@ public class AuthController {
                               UUID replaceDeviceId) {
     }
 
-    /** Exactly one of {@code restoreSecret} (Block Store design, unused by the app) and {@code restoreTicket}. */
-    public record RotateRequest(@Size(max = 200) String restoreSecret, @Size(max = 200) String restoreTicket,
+    public record RotateRequest(@NotBlank @Size(max = 200) String restoreTicket,
                                 UUID personId, @Size(max = 100) String deviceName, @Size(max = 100) String deviceModel,
                                 UUID replaceDeviceId) {
     }
@@ -119,7 +118,7 @@ public class AuthController {
     @PostMapping("/v1/devices/rotate")
     @ResponseStatus(HttpStatus.CREATED)
     public SessionService.SessionView rotate(@Valid @RequestBody RotateRequest request) {
-        return sessions.rotate(request.restoreSecret(), request.restoreTicket(), request.personId(),
+        return sessions.rotate(request.restoreTicket(), request.personId(),
                 request.deviceName(), request.deviceModel(), request.replaceDeviceId());
     }
 

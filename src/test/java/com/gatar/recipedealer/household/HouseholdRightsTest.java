@@ -118,7 +118,7 @@ class HouseholdRightsTest {
         String me = me(ownerToken);
         assertThat(TestAuth.<Boolean>read(me, "$.owner")).isTrue();
         assertThat(TestAuth.<String>read(me, "$.ownerConfirmedUntil")).isNotNull();
-        assertThat(TestAuth.<Boolean>read(me, "$.restoreSecretValid")).isTrue();
+        assertThat(TestAuth.<Boolean>read(me, "$.restoreKey")).isFalse();
         assertThat(TestAuth.<String>read(me, "$.deviceModel")).isEqualTo("Pixel 9");
         assertThat(TestAuth.<String>read(me, "$.household.name")).isEqualTo("Dom");
         assertThat(TestAuth.<String>read(me, "$.household.ownerName")).isEqualTo("Bartek");
@@ -288,38 +288,6 @@ class HouseholdRightsTest {
             assertThat(statuses).filteredOn(s -> s != 201).containsOnly(409);
         }
         assertThat(devices()).isEqualTo(10);
-    }
-
-    @Test
-    void aRestoreSecretMovesThePersonToANewPhoneOnce() {
-        String session = TestAuth.pair(mvc, TestAuth.pairingCode(mvc, ownerToken), "Kasia", "Stary");
-        String secret = TestAuth.read(session, "$.restoreSecret");
-        String oldToken = TestAuth.read(session, "$.token");
-        assertThat(secret).startsWith("rs_");
-
-        var rotated = mvc.post().uri("/v1/devices/rotate").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"restoreSecret\": \"%s\", \"deviceModel\": \"Pixel 10\"}".formatted(secret)).exchange();
-        assertThat(rotated).hasStatus(201);
-        String body = TestAuth.body(rotated);
-        assertThat(TestAuth.<String>read(body, "$.me.personId")).isEqualTo(TestAuth.read(session, "$.me.personId"));
-        assertThat(TestAuth.<String>read(body, "$.me.deviceName")).isEqualTo("Stary");
-        assertThat(TestAuth.<String>read(body, "$.me.deviceModel")).isEqualTo("Pixel 10");
-        assertThat(TestAuth.<String>read(body, "$.restoreSecret")).isNotEqualTo(secret);
-
-        // the old phone keeps working, its secret is used up; it fetches a new one
-        assertThat(TestAuth.<Boolean>read(me(oldToken), "$.restoreSecretValid")).isFalse();
-        assertThat(mvc.post().uri("/v1/devices/rotate").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"restoreSecret\": \"%s\"}".formatted(secret))).hasStatus(403)
-                .bodyJson().extractingPath("$.error").isEqualTo("invalid_restore_secret");
-        var fresh = send(HttpMethod.POST, "/v1/me/restore-secret", oldToken, null);
-        assertThat(fresh).hasStatusOk();
-        assertThat(TestAuth.<Boolean>read(me(oldToken), "$.restoreSecretValid")).isTrue();
-
-        // another person may be chosen, never the owner (unless the old device was the owner's)
-        assertThat(mvc.post().uri("/v1/devices/rotate").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"restoreSecret\": \"%s\", \"personId\": \"%s\"}"
-                        .formatted(TestAuth.<String>read(TestAuth.body(fresh), "$.restoreSecret"), ownerPerson)))
-                .hasStatus(403).bodyJson().extractingPath("$.error").isEqualTo("owner_identity_required");
     }
 
     @Test

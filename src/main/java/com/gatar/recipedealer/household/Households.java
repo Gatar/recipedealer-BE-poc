@@ -60,7 +60,7 @@ public class Households {
         int limit = recipes.intValue();
         long live = jdbc.sql("""
                         SELECT count(*) FROM recipe
-                        WHERE household_id = :id AND deleted_at IS NULL AND merged_into IS NULL""")
+                        WHERE household_id = :id AND deleted_at IS NULL AND merged_into IS NULL AND sample_pack IS NULL""")
                 .param("id", householdId).query(Long.class).single();
         return live >= limit ? limit : null;
     }

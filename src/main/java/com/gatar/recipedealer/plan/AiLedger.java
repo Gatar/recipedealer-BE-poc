@@ -212,7 +212,8 @@ public class AiLedger {
     public int liveRecipes(UUID householdId) {
         return jdbc.sql("""
                         SELECT count(*) FROM recipe
-                        WHERE household_id = :household AND deleted_at IS NULL AND merged_into IS NULL""")
+                        WHERE household_id = :household AND deleted_at IS NULL AND merged_into IS NULL
+                          AND sample_pack IS NULL""")
                 .param("household", householdId).query(Integer.class).single();
     }
 

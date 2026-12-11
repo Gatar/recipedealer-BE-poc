@@ -1,0 +1,64 @@
+{
+  "pack": "starter-1",
+  "recipes": [
+    {
+      "title": "Naleśniki z twarogiem",
+      "language": "pl",
+      "servings": {"text": "4 porcje (ok. 12 naleśników)", "count": 4},
+      "times": {"prepMinutes": 15, "cookMinutes": 30, "totalMinutes": 45},
+      "ingredientGroups": [
+        {"name": "Ciasto", "items": ["250 g mąki pszennej", "2 jajka", "300 ml mleka", "250 ml wody gazowanej", "szczypta soli", "2 łyżki oleju i trochę do smażenia"]},
+        {"name": "Nadzienie", "items": ["500 g twarogu półtłustego", "2 łyżki cukru", "1 opakowanie cukru waniliowego", "1 żółtko", "2 łyżki kwaśnej śmietany"]}
+      ],
+      "stepGroups": [
+        {"name": "Ciasto", "items": ["Zmiksuj mąkę, jajka, mleko, wodę i sól na gładkie, rzadkie ciasto. Dodaj olej i odstaw na 15 minut.", "Rozgrzej patelnię, przetrzyj ją odrobiną oleju i wlej tyle ciasta, żeby cienko pokryło dno.", "Smaż około minuty, aż brzegi się zarumienią, przewróć i smaż jeszcze pół minuty. Powtarzaj, aż skończy się ciasto."]},
+        {"name": "Nadzienie i podanie", "items": ["Rozgnieć twaróg widelcem z cukrem, cukrem waniliowym, żółtkiem i śmietaną.", "Rozsmaruj nadzienie na naleśnikach, zwiń je w rulony albo złóż w trójkąty.", "Podgrzej na maśle z obu stron i podawaj ze śmietaną albo owocami."]}
+      ],
+      "notes": ["Przykładowy przepis: możesz go zmienić albo usunąć."],
+      "images": []
+    },
+    {
+      "title": "Zupa pomidorowa z ryżem",
+      "language": "pl",
+      "servings": {"text": "4 porcje", "count": 4},
+      "times": {"prepMinutes": 15, "cookMinutes": 40, "totalMinutes": 55},
+      "ingredientGroups": [
+        {"name": null, "items": ["1,5 l bulionu warzywnego albo drobiowego", "1 marchewka", "1 pietruszka", "kawałek selera", "500 ml passaty pomidorowej", "2 łyżki koncentratu pomidorowego", "100 ml śmietany 18%", "100 g ryżu", "sól, pieprz, szczypta cukru", "natka pietruszki"]}
+      ],
+      "stepGroups": [
+        {"name": null, "items": ["Obierz warzywa, pokrój je w kostkę i gotuj w bulionie około 20 minut, aż zmiękną.", "Ugotuj osobno ryż według przepisu na opakowaniu.", "Dodaj do zupy passatę i koncentrat, gotuj jeszcze 10 minut. Dopraw solą, pieprzem i cukrem.", "Wymieszaj śmietanę z chochlą gorącej zupy i wlej do garnka, już bez gotowania.", "Podawaj z ryżem i posiekaną natką."]}
+      ],
+      "notes": ["Przykładowy przepis: możesz go zmienić albo usunąć."],
+      "images": []
+    },
+    {
+      "title": "Placki ziemniaczane",
+      "language": "pl",
+      "servings": {"text": "4 porcje", "count": 4},
+      "times": {"prepMinutes": 20, "cookMinutes": 25, "totalMinutes": 45},
+      "ingredientGroups": [
+        {"name": null, "items": ["1 kg ziemniaków", "1 cebula", "1 jajko", "2 łyżki mąki pszennej", "1 łyżeczka soli", "pieprz", "olej do smażenia"]}
+      ],
+      "stepGroups": [
+        {"name": null, "items": ["Obierz ziemniaki i cebulę, zetrzyj je na drobnych oczkach tarki.", "Odlej nadmiar soku, zostawiając na dnie skrobię.", "Dodaj jajko, mąkę, sól i pieprz, wymieszaj.", "Na rozgrzanym oleju nakładaj łyżką niewielkie placki i rozpłaszczaj je.", "Smaż po 3–4 minuty z każdej strony na złoto, odsącz na ręczniku papierowym.", "Podawaj od razu, ze śmietaną, cukrem albo gulaszem."]}
+      ],
+      "notes": ["Przykładowy przepis: możesz go zmienić albo usunąć."],
+      "images": []
+    },
+    {
+      "title": "Szybka szarlotka",
+      "language": "pl",
+      "servings": {"text": "forma 24 × 24 cm, 12 kawałków", "count": 12},
+      "times": {"prepMinutes": 25, "cookMinutes": 50, "totalMinutes": 75},
+      "ingredientGroups": [
+        {"name": "Ciasto", "items": ["300 g mąki pszennej", "200 g zimnego masła", "100 g cukru pudru", "2 żółtka", "1 łyżeczka proszku do pieczenia"]},
+        {"name": "Jabłka", "items": ["1,5 kg kwaśnych jabłek", "2 łyżki cukru", "1 łyżeczka cynamonu", "1 łyżka soku z cytryny"]}
+      ],
+      "stepGroups": [
+        {"name": null, "items": ["Posiekaj masło z mąką, dodaj cukier puder, żółtka i proszek do pieczenia, szybko zagnieć ciasto.", "Podziel ciasto na dwie części i schowaj do lodówki na 30 minut.", "Obierz jabłka, zetrzyj je na grubych oczkach i wymieszaj z cukrem, cynamonem i sokiem z cytryny.", "Wyłóż formę pierwszą częścią ciasta, podpiecz 10 minut w 180°C.", "Rozłóż jabłka, na wierzch zetrzyj drugą część ciasta.", "Piecz około 40 minut w 180°C, aż wierzch się zarumieni. Po ostudzeniu posyp cukrem pudrem."]}
+      ],
+      "notes": ["Przykładowy przepis: możesz go zmienić albo usunąć."],
+      "images": []
+    }
+  ]
+}

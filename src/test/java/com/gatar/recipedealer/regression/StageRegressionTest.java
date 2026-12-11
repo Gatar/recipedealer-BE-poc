@@ -84,6 +84,7 @@ class StageRegressionTest {
         String householdId = session.path("me").path("household").path("householdId").asString();
         admin("PATCH", "/v1/admin/households/" + householdId + "/limits", (ObjectNode) regressionLimits());
         deviceAuth = "Bearer " + session.path("token").asString();
+        removeSampleRecipes();
         seedTagCatalog();
 
         for (Case c : cases) {
@@ -108,6 +109,26 @@ class StageRegressionTest {
             admin("DELETE", "/v1/admin/households/" + householdId, null);
         }
         assertThat(failed).as("failed regression cases (household " + householdId + " kept)").isEmpty();
+    }
+
+    /**
+     * A new household starts with the sample pack; cases would find those recipes as similar ones (a szarlotka) and
+     * wait for a decision, so the run household drops them first.
+     */
+    private void removeSampleRecipes() throws IOException, InterruptedException {
+        for (JsonNode item : call("GET", "/v1/recipes?limit=500", null, deviceAuth).path("items")) {
+            if (!item.path("sample").asBoolean(false)) {
+                continue;
+            }
+            String recipeId = item.path("recipeId").asString();
+            String lockId = call("POST", "/v1/recipes/" + recipeId + "/lock", null, deviceAuth).path("lockId").asString();
+            HttpResponse<String> response = http.send(HttpRequest.newBuilder(URI.create(base + "/v1/recipes/" + recipeId))
+                    .timeout(Duration.ofSeconds(60)).header("Authorization", deviceAuth).header("Lock-Id", lockId)
+                    .DELETE().build(), HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() != 204) {
+                throw new IllegalStateException("DELETE sample recipe: HTTP " + response.statusCode() + " " + response.body());
+            }
+        }
     }
 
     /** A new household has an empty catalog, and automatic tagging only uses catalog tags. */

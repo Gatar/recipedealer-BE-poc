@@ -52,7 +52,7 @@ public class RecipeQueryService {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record RecipeView(UUID recipeId, UUID headRevisionId, String origin, boolean needsReview, JsonNode recipe,
                              String sourceSummary, String thumbnailBlob, List<String> urls, List<String> tags,
-                             Instant createdAt, Instant updatedAt, LockInfo lock) {
+                             Instant createdAt, Instant updatedAt, LockInfo lock, Boolean sample) {
     }
 
     /** The active edit lease, if someone is editing. */
@@ -69,7 +69,7 @@ public class RecipeQueryService {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record SyncItem(UUID recipeId, Instant updatedAt, boolean deleted, UUID mergedInto, UUID headRevisionId,
                            Boolean needsReview, JsonNode recipe, String sourceSummary, String thumbnailBlob,
-                           List<String> tags) {
+                           List<String> tags, Boolean sample) {
     }
 
     /** {@code nextCursor} resumes after the last item (keep it for the next sync); {@code hasMore} asks for another page now. */
@@ -94,7 +94,7 @@ public class RecipeQueryService {
         }
         return jdbc.sql("""
                         SELECT r.id, r.head_revision_id, h.origin, h.needs_review, h.content, r.source_summary,
-                               r.thumbnail_blob, r.created_at, r.updated_at,
+                               r.thumbnail_blob, r.created_at, r.updated_at, r.sample_pack IS NOT NULL AS sample,
                                ARRAY(SELECT k.value FROM recipe_key k WHERE k.recipe_id = r.id AND k.kind = 'CANONICAL_URL'
                                      ORDER BY k.created_at) AS urls, %s,
                                u.name || ' (' || d.device_name || ')' AS locked_by, l.expires_at AS lock_expires_at
@@ -109,7 +109,8 @@ public class RecipeQueryService {
                         rs.getString("source_summary"), rs.getString("thumbnail_blob"),
                         strings(rs, "urls"), strings(rs, "tags"), Jdbc.instant(rs, "created_at"),
                         Jdbc.instant(rs, "updated_at"), rs.getString("locked_by") == null ? null
-                                : new LockInfo(rs.getString("locked_by"), Jdbc.instant(rs, "lock_expires_at"))))
+                                : new LockInfo(rs.getString("locked_by"), Jdbc.instant(rs, "lock_expires_at")),
+                        rs.getBoolean("sample") ? Boolean.TRUE : null))
                 .single();
     }
 
@@ -163,7 +164,8 @@ public class RecipeQueryService {
                 .single();
         List<SyncItem> items = jdbc.sql("""
                         SELECT r.id, r.updated_at, r.deleted_at IS NOT NULL AS deleted, r.merged_into, r.head_revision_id,
-                               h.needs_review, h.content, r.source_summary, r.thumbnail_blob, %s
+                               h.needs_review, h.content, r.source_summary, r.thumbnail_blob,
+                               r.sample_pack IS NOT NULL AS sample, %s
                         FROM recipe r LEFT JOIN recipe_revision h ON h.id = r.head_revision_id
                         WHERE r.household_id = :household AND (r.updated_at, r.id) > (:afterTime, :afterId) AND r.updated_at < :horizon
                         ORDER BY r.updated_at, r.id
@@ -212,7 +214,8 @@ public class RecipeQueryService {
         return new SyncItem(Jdbc.uuid(rs, "id"), Jdbc.instant(rs, "updated_at"), deleted, mergedInto,
                 tombstone ? null : Jdbc.uuid(rs, "head_revision_id"), tombstone ? null : rs.getBoolean("needs_review"),
                 tombstone ? null : json(rs, "content"), tombstone ? null : rs.getString("source_summary"),
-                tombstone ? null : rs.getString("thumbnail_blob"), tombstone ? null : strings(rs, "tags"));
+                tombstone ? null : rs.getString("thumbnail_blob"), tombstone ? null : strings(rs, "tags"),
+                !tombstone && rs.getBoolean("sample") ? Boolean.TRUE : null);
     }
 
     private static List<String> strings(ResultSet rs, String column) throws SQLException {

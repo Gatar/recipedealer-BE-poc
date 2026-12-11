@@ -29,6 +29,7 @@ import com.gatar.recipedealer.plan.AiLedger;
 import com.gatar.recipedealer.plan.FreeAiTrace;
 import com.gatar.recipedealer.plan.Limit;
 import com.gatar.recipedealer.plan.Limits;
+import com.gatar.recipedealer.recipe.SamplePack;
 import com.gatar.recipedealer.web.ApiException;
 import com.gatar.recipedealer.web.NotFoundException;
 
@@ -62,13 +63,14 @@ public class HouseholdService {
     private final AiLedger ledger;
     private final FreeAiTrace trace;
     private final DeviceSlots slots;
+    private final SamplePack samples;
     private final SecureRandom random = new SecureRandom();
     private final Bucket creations;
 
     public HouseholdService(JdbcClient jdbc, DeviceTokenService tokens, Tickets tickets, LoginIdentities identities,
                             OwnerGuard guard, IdentityChanges changes, AuthProperties auth,
                             HouseholdProperties properties, Limits limits, AiLedger ledger, FreeAiTrace trace,
-                            DeviceSlots slots) {
+                            DeviceSlots slots, SamplePack samples) {
         this.jdbc = jdbc;
         this.tokens = tokens;
         this.tickets = tickets;
@@ -81,6 +83,7 @@ public class HouseholdService {
         this.ledger = ledger;
         this.trace = trace;
         this.slots = slots;
+        this.samples = samples;
         this.creations = Bucket.builder()
                 .addLimit(limit -> limit.capacity(properties.maxNewPerHour())
                         .refillGreedy(properties.maxNewPerHour(), Duration.ofHours(1)))
@@ -176,7 +179,7 @@ public class HouseholdService {
         }
         Row row = jdbc.sql("""
                         SELECT h.name, h.created_at, h.owner_person_id, o.name AS owner_name, h.free_ai_carried,
-                               (SELECT count(*) FROM recipe r WHERE r.household_id = h.id
+                               (SELECT count(*) FROM recipe r WHERE r.household_id = h.id AND r.sample_pack IS NULL
                                   AND r.deleted_at IS NULL AND r.merged_into IS NULL) AS recipes
                         FROM household h LEFT JOIN person o ON o.id = h.owner_person_id WHERE h.id = :id""")
                 .param("id", householdId)
@@ -236,8 +239,8 @@ public class HouseholdService {
 
     /**
      * A new household founded by a verified login (§2): named "Dom" unless given, its first person (the one logging in)
-     * is the owner and the login its primary. The caller holds {@link LoginIdentities#lock} and checked that the login
-     * opens no household. Starts with the template for new households and the free AI its logins used before.
+     * is the owner and the login its primary; it gets the sample pack ({@link SamplePack}). The caller holds
+     * {@link LoginIdentities#lock} and checked that the login opens no household. Starts with the template for new households and the free AI its logins used before.
      */
     @Transactional
     public UUID found(VerifiedIdentity identity, String personName, String householdName) {
@@ -261,6 +264,7 @@ public class HouseholdService {
         jdbc.sql("UPDATE household SET owner_person_id = :person WHERE id = :id")
                 .param("person", personId).param("id", householdId).update();
         identities.add(householdId, personId, LoginIdentities.PRIMARY, identity);
+        samples.copyInto(householdId, personId);
         return personId;
     }
 

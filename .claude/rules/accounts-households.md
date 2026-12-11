@@ -50,6 +50,13 @@ are gone (404). Backend and app ship together (stage 5); the default household's
   are only logged.
 - Stage test path: `AUTH_TEST_TICKETS=true` (stage only) enables `POST /v1/admin/test-tickets` for
   `@test.recipedealer.com`; used by `StageRegressionTest` / the regression corpus.
+- Sample pack (stage 6, V29): `recipe/SamplePack` loads `resources/samples/starter.json` (validated at startup) and
+  `HouseholdService.found` copies it into every household founded by a login (USER revisions of the founder);
+  `recipe.sample_pack` holds the pack name, the only way the server recognizes a sample (never by title / content).
+  Samples are outside the recipe limit, also after an edit (`Households.fullRecipeLimit`, `AiLedger.liveRecipes`,
+  `usage.recipes`); RecipeView and the sync feed say `sample: true`. Admin-made households get none. The app bundles a
+  byte-identical copy (`RecipeDealerAndroid/app/src/main/assets/samples/starter.json`) for its preview mode: change
+  both. The regression run deletes them from its household first (a szarlotka case would wait for a decision).
 - Pages `/j` and `/revert` (`web/PageController`, `static/pages/`): own security chain, strict CSP, fragment read
   with `textContent` only; Caddy routes them on recipedealer.com (`deploy/edge/Caddyfile`).
 - Rate limits for wrong codes (`LoginRateLimiter`, keys `pairing`, `restore`, `email_code`): 5 per key and address

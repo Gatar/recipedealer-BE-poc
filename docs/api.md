@@ -63,11 +63,13 @@ validated against it.
   "recipe": { … }, "sourceSummary": "kwestiasmaku.com", "thumbnailBlob": "<sha256> | null",
   "urls": ["https://…"], "tags": ["meal:dinner"],
   "createdAt": "…", "updatedAt": "…",
-  "lock": {"lockedBy": "Ania (Pixel 9)", "expiresAt": "…"}
+  "lock": {"lockedBy": "Ania (Pixel 9)", "expiresAt": "…"},
+  "sample": true
 }
 ```
 
-`lock` is `null` unless someone holds the edit lease. `tags` are tag ids in catalog order.
+`lock` is `null` unless someone holds the edit lease. `tags` are tag ids in catalog order. `sample: true` marks a
+recipe of the sample pack (below); the field is omitted for other recipes.
 
 `thumbnailBlob` is the server's copy of the recipe's photo:
 
@@ -271,6 +273,8 @@ A device for a login. Body `{"ticket": "rt_…", "personId": "…", "personName"
 - no household: a new one is founded (`householdName` optional, default `"Dom"`; `personName` required), the caller
   is its owner and the login its primary login. At most 20 households on the server and 10 new ones per hour.
   Free AI recipes the login already used in an earlier household count against the new one (`usage.aiCarried`).
+  The new household gets the recipes of the current sample pack (`sample: true` in RecipeView and the sync feed;
+  ordinary, editable recipes of the founding person, outside the recipe limit also after an edit).
 
 `deviceName` 1–100 characters, `deviceModel` optional (at most 100).
 
@@ -386,9 +390,9 @@ the admin today, Google Play later). Each plan has limits the admin changes with
 the admin may also override a limit for one household, optionally until a time. The effective value is the override
 while it holds, else the plan's; `null` means no limit. The default household has every limit overridden with "no
 limit". Limits (keys as in the admin API):
-- `recipes`: live recipes. A NEW request at the limit answers 409 `recipe_limit_reached`; a stored or automatic NEW
-  waits (`RECIPE_LIMIT_REACHED`). AI does not read a capture while live recipes plus AI readings in progress reach
-  the limit. Lowering it removes nothing.
+- `recipes`: live recipes, sample recipes not counted. A NEW request at the limit answers 409
+  `recipe_limit_reached`; a stored or automatic NEW waits (`RECIPE_LIMIT_REACHED`). AI does not read a capture while
+  live recipes plus AI readings in progress reach the limit. Lowering it removes nothing.
 - `aiTotal` (free: 10 in the household's whole life, `usage.aiCarried` included) and `aiMonthly` (premium: 50 per
   calendar month, Polish time): AI recipes, i.e. captures AI read into a recipe. A capture counts once, whatever
   number of steps or re-reads it takes; a reading that finds no recipe or fails does not count. AI is reserved for a
@@ -698,7 +702,7 @@ Sync feed for the offline cache. Query parameters:
 **200** `{items, nextCursor, hasMore}`. Each item is one of:
 
 - a live recipe: `{recipeId, updatedAt, deleted: false, headRevisionId, needsReview, recipe, sourceSummary,
-  thumbnailBlob, tags}`;
+  thumbnailBlob, tags}`, plus `sample: true` for a recipe of the sample pack;
 - a tombstone: `{recipeId, updatedAt, deleted: true}`, or `{recipeId, updatedAt, deleted: false, mergedInto}`.
   Content fields are omitted.
 

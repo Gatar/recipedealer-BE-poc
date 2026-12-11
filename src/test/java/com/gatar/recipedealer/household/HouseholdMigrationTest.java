@@ -170,9 +170,11 @@ class HouseholdMigrationTest {
                 .param("id", UUID.randomUUID()).param("user", member).param("owner", owner).update();
         var before = checksums(jdbc);
 
-        Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").load().migrate();
+        // V28 alone: later migrations may add columns (V29 sample_pack), which changes the row text, not the data
+        Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").target("28").load().migrate();
 
         assertThat(checksums(jdbc)).isEqualTo(before);
+        Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").load().migrate();
         assertThat(jdbc.sql("SELECT id::text || '=' || former_owner FROM person ORDER BY name NULLS LAST")
                 .query(String.class).list())
                 .containsExactly(member + "=false", owner + "=true", deleted + "=false");

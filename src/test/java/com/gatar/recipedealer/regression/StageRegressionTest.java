@@ -44,8 +44,8 @@ import tools.jackson.databind.node.ObjectNode;
  * {@code result.json}, and the report to {@code GITHUB_STEP_SUMMARY} when set.
  *
  * <p>Hard expectations fail the run; differences to {@code regression/baseline.json} are only reported. The household
- * is deleted after a green run and kept after a red one (for analysis); the next run deletes older regression
- * households.
+ * is purged after a green run and kept after a red one (for analysis); the next run purges older regression
+ * households (the admin's purge: no 30-day restore period for test data).
  */
 @EnabledIfEnvironmentVariable(named = "REGRESSION_URL", matches = ".+")
 class StageRegressionTest {
@@ -106,7 +106,7 @@ class StageRegressionTest {
         List<String> failed = cases.stream().filter(c -> !c.failures.isEmpty())
                 .map(c -> c.id + ": " + String.join("; ", c.failures)).toList();
         if (failed.isEmpty()) {
-            admin("DELETE", "/v1/admin/households/" + householdId, null);
+            admin("POST", "/v1/admin/households/" + householdId + "/purge", null);
         }
         assertThat(failed).as("failed regression cases (household " + householdId + " kept)").isEmpty();
     }
@@ -617,8 +617,8 @@ class StageRegressionTest {
     private void deleteOldHouseholds() throws IOException, InterruptedException {
         JsonNode households = admin("GET", "/v1/admin/households", null);
         for (JsonNode h : households) {
-            if (h.path("name").asString("").startsWith(HOUSEHOLD_PREFIX) && h.path("deletedAt").isNull()) {
-                admin("DELETE", "/v1/admin/households/" + h.path("householdId").asString(), null);
+            if (h.path("name").asString("").startsWith(HOUSEHOLD_PREFIX)) {
+                admin("POST", "/v1/admin/households/" + h.path("householdId").asString() + "/purge", null);
             }
         }
     }

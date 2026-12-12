@@ -115,6 +115,27 @@ recipedealer:
     model: voxtral-mini-transcribe-3
     # USD per minute of audio, from https://docs.mistral.ai/models/voxtral-mini-transcribe-3-0 (2026-12-01).
     price-per-minute: 0.0035
+  dish-images:
+    # Default dish images for recipes without any photo (sketch per dish key, shared by all households, system cost).
+    # Needs this key and the Claude key; off until switched on.
+    enabled: ${DISH_IMAGES_ENABLED:false}
+    api-key: ${BFL_API_KEY:}
+    # EU multi-cluster endpoint; polling and delivery URLs come from the responses (any https *.bfl.ai host).
+    base-url: https://api.eu.bfl.ai
+    model: flux-2-klein-9b
+    # USD per FLUX credit (https://docs.bfl.ai/quick_start/pricing, 2026-12-12); klein 9B at 1024x768 = 1.5 credits.
+    usd-per-credit: 0.01
+    naming-model: claude-haiku-5-5
+    naming-effort: low
+    # A recipe is named only this long after its last change (PDF photo search and dish cut-outs come first).
+    delay: 15m
+    naming-batch: 20
+    image-batch: 10
+    # Global fuse over naming, descriptions and images (USD, Polish day / month), and limits per household and month.
+    max-usd-per-day: 2.00
+    max-usd-per-month: 20.00
+    namings-per-household-month: 200
+    new-keys-per-household-month: 30
   deadman:
     api-key:
       # e.g. a healthchecks.io check URL, pinged after each successful API key check; empty disables the check.

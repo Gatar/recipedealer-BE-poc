@@ -10,7 +10,7 @@
 <header><a class="home" href="/">RecipeDealer</a></header>
 <main>
     <h1>Polityka prywatności</h1>
-    <p class="meta">Obowiązuje od 11 grudnia 2026 r.</p>
+    <p class="meta">Obowiązuje od 12 grudnia 2026 r.</p>
 
     <p>RecipeDealer to aplikacja na Androida z serwerem, która zbiera przepisy z udostępnionych stron, tekstów,
         zdjęć, plików PDF i Word oraz podyktowanych przepisów w jedną wspólną książkę przepisów domu (kilku osób i urządzeń). Ta polityka opisuje, jakie
@@ -100,8 +100,8 @@
         <li><strong>Hetzner Online GmbH</strong> (Niemcy) – serwer i wszystkie dane znajdują się w centrum danych
             Hetzner w Falkenstein w Niemczech.</li>
         <li><strong>Anthropic</strong> (USA, model Claude) – treść udostępnionego materiału (adres strony, tekst,
-            zdjęcia, pliki PDF) jest wysyłana do Anthropic, aby odczytać z niej przepis, wyciąć zdjęcie potrawy, dobrać tagi i,
-            jeśli włączysz tę opcję, przetłumaczyć przepis. Przekazujemy tylko treść przepisu, bez nazwy konta,
+            zdjęcia, pliki PDF) jest wysyłana do Anthropic, aby odczytać z niej przepis, wyciąć zdjęcie potrawy, dobrać tagi, nazwać danie (dla przepisu bez zdjęcia:
+            tytuł, kilka składników i pierwszy krok) i, jeśli włączysz tę opcję, przetłumaczyć przepis. Przekazujemy tylko treść przepisu, bez nazwy konta,
             adresu e-mail czy danych urządzenia. Anthropic przetwarza dane poza Europejskim Obszarem Gospodarczym na
             podstawie swoich warunków dla usług API (z klauzulami umownymi zatwierdzonymi przez Komisję Europejską)
             i nie wykorzystuje ich do trenowania modeli.</li>
@@ -109,6 +109,11 @@
             dźwięk udostępnionego filmu są wysyłane do Mistral AI, aby zamienić mowę na tekst. Przekazujemy tylko nagranie, bez nazwy konta, adresu e-mail czy danych urządzenia. Nasz serwer
             nie przechowuje ani nagrania, ani tekstu (tekst trafia do przepisu tak jak opis posta), tylko czas
             nagrania i koszt, do rozliczenia limitu domu.</li>
+        <li><strong>Black Forest Labs GmbH</strong> (Niemcy, model FLUX) – rysuje domyślne obrazki dań dla przepisów
+            bez zdjęcia. Otrzymuje wyłącznie ogólną angielską nazwę dania (np. „pierogi ruskie”) i krótki opis jego
+            wyglądu napisany na podstawie samej nazwy; nie otrzymuje treści, tytułu ani zdjęć Twoich przepisów, ani
+            żadnych danych konta. Zapytania kierujemy do serwerów w Unii Europejskiej. Jeden obrazek dania służy
+            wszystkim przepisom tego dania we wszystkich domach i jest oznaczony w aplikacji jako ilustracja AI.</li>
         <li><strong>Strony z przepisami</strong> – serwer pobiera zdjęcie przepisu ze strony, z której pochodzi link;
             ta strona widzi adres serwera, a nie Twój.</li>
         <li><strong>Cloudflare</strong> obsługuje tylko adresy domeny (DNS); ruch aplikacji przez Cloudflare nie

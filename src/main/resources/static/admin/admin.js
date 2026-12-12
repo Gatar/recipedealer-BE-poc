@@ -588,11 +588,48 @@ async function loadCosts() {
     for (const row of rows) byMonth[row.month] = (byMonth[row.month] || 0) + Number(row.costUsd);
     document.getElementById('costs-totals').replaceChildren(...Object.entries(byMonth).map(([month, cost]) =>
         el('div', {class: 'card'}, el('div', {class: 'label'}, month), el('div', {class: 'value'}, usd(cost, 2)))));
-    const kinds = {extraction: 'odczyt', tagging: 'tagowanie', translation: 'tłumaczenie', 'api-key-check': 'test klucza'};
+    const kinds = {extraction: 'odczyt', tagging: 'tagowanie', translation: 'tłumaczenie', 'api-key-check': 'test klucza',
+        'dish-naming': 'nazwa dania', 'dish-image-describe': 'opis dania', 'dish-image-generate': 'obrazek dania'};
     table('costs-table', ['Miesiąc', 'Dom', 'Rodzaj', 'Model', ['Wywołania', 'num'], ['Koszt', 'num']], rows.map(r => el('tr', {},
         el('td', {}, r.month), el('td', {}, r.householdName || '–'), el('td', {}, kinds[r.kind] || r.kind),
         el('td', {}, r.model || '–'), el('td', {class: 'num'}, r.calls), el('td', {class: 'num'}, usd(r.costUsd)))),
         'Brak kosztów w tym okresie.');
+}
+
+// --- dish images ---
+
+async function loadDishes() {
+    const status = document.getElementById('dishes-status').value;
+    const data = await api('/dish-images' + (status ? '?status=' + status : ''));
+    const s = data.state;
+    const card = (label, value) => el('div', {class: 'card'}, el('div', {class: 'label'}, label), el('div', {class: 'value'}, value));
+    document.getElementById('dishes-state').replaceChildren(
+        card('Generowanie', !s.enabled ? 'wyłączone' : !s.active ? 'brak klucza BFL' : s.pausedAt ? 'wstrzymane' : 'włączone'),
+        card('Dziś', usd(s.spend.today, 3) + ' / ' + usd(s.maxUsdPerDay, 2)),
+        card('Ten miesiąc', usd(s.spend.month, 3) + ' / ' + usd(s.maxUsdPerMonth, 2)),
+        ...Object.entries(s.statuses).map(([k, n]) => card(k, n)));
+    const resume = document.getElementById('dishes-resume');
+    resume.classList.toggle('hidden', !s.pausedAt);
+    resume.title = s.pauseReason || '';
+    document.getElementById('dishes-grid').replaceChildren(...(data.images.length === 0 ? [el('p', {class: 'empty'}, 'Brak obrazków.')]
+        : data.images.map(d => el('figure', {class: 'dish ' + d.status},
+            d.blobSha256 ? el('img', {src: API + '/blobs/' + d.blobSha256, alt: d.dishKey, title: d.description || '', loading: 'lazy'})
+                : el('div', {class: 'dish-empty'}, d.status),
+            el('figcaption', {},
+                el('strong', {}, d.dishKey),
+                el('div', {class: 'muted'}, d.status + ' · ' + d.source + ' · przepisy: ' + d.recipes + ' · ' + usd(d.costUsd, 3)),
+                d.error ? el('div', {class: 'muted wrap'}, d.error) : null,
+                el('div', {class: 'actions'},
+                    el('button', {class: 'secondary', onclick: async () => {
+                        await run(() => api('/dish-images/' + encodeURIComponent(d.dishKey) + '/regenerate', {method: 'POST', body: {}}),
+                            'Zlecono nowy obrazek.');
+                        await refresh('dishes');
+                    }}, d.status === 'blocked' ? 'Odblokuj' : 'Nowy obrazek'),
+                    d.status === 'blocked' ? null : el('button', {class: 'danger', onclick: async () => {
+                        if (!confirm('Zablokować „' + d.dishKey + '”? Obrazek zniknie ze wszystkich przepisów.')) return;
+                        await run(() => api('/dish-images/' + encodeURIComponent(d.dishKey) + '/block', {method: 'POST'}), 'Zablokowano.');
+                        await refresh('dishes');
+                    }}, 'Zablokuj')))))));
 }
 
 // --- backups ---
@@ -627,6 +664,7 @@ const loaders = {
     recipes: loadRecipes,
     captures: loadCaptures,
     costs: loadCosts,
+    dishes: loadDishes,
     backups: loadBackups,
 };
 
@@ -656,6 +694,11 @@ for (const select of document.querySelectorAll('.household-filter')) {
     select.addEventListener('change', () => refresh(select.dataset.for));
 }
 document.getElementById('persons-deleted').addEventListener('change', () => refresh('persons'));
+document.getElementById('dishes-status').addEventListener('change', () => refresh('dishes'));
+document.getElementById('dishes-resume').addEventListener('click', async () => {
+    await run(() => api('/dish-images/resume', {method: 'POST'}), 'Wznowiono generowanie.');
+    await refresh('dishes');
+});
 document.getElementById('email-login-switch').addEventListener('change', async e => {
     const disabled = e.target.checked;
     if (disabled && !confirm('Wyłączyć logowanie kodem z maila dla wszystkich? Google i kody dołączenia działają dalej.')) {

@@ -75,7 +75,8 @@ again.
   `user_photo`. EXIF orientation is not applied (the app sends the photo upright).
 - The recipe references it in its content: `images[0] = "blob:<sha256>"`, saved as a normal USER revision (history,
   edit lock). Not a `data:` URI (it bloats every sync). A revision naming an unknown `blob:` is 400 `unknown_photo`.
-  Thumbnail order: user photo, then `web_image`, then capture photo (`RecipeRepository`).
+  Thumbnail order: user photo, then `web_image`, then capture photo, then (only without any `images[0]`) the shared
+  dish sketch (`RecipeRepository`, `dish-images.md`).
 - A capture may carry the ref in `recipe.images[0]` too (the app's manual entry / corrected preview); the new recipe
   keeps it like any page photo. Not validated at upload: an unknown ref simply gives no thumbnail.
 

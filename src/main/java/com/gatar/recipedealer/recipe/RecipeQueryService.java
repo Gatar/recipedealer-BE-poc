@@ -51,7 +51,7 @@ public class RecipeQueryService {
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record RecipeView(UUID recipeId, UUID headRevisionId, String origin, boolean needsReview, JsonNode recipe,
-                             String sourceSummary, String thumbnailBlob, List<String> urls, List<String> tags,
+                             String sourceSummary, String thumbnailBlob, String thumbnailKind, List<String> urls, List<String> tags,
                              Instant createdAt, Instant updatedAt, LockInfo lock, Boolean sample) {
     }
 
@@ -68,7 +68,7 @@ public class RecipeQueryService {
     /** A changed recipe with its head content, or a tombstone ({@code deleted} or {@code mergedInto}, no content). */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record SyncItem(UUID recipeId, Instant updatedAt, boolean deleted, UUID mergedInto, UUID headRevisionId,
-                           Boolean needsReview, JsonNode recipe, String sourceSummary, String thumbnailBlob,
+                           Boolean needsReview, JsonNode recipe, String sourceSummary, String thumbnailBlob, String thumbnailKind,
                            List<String> tags, Boolean sample) {
     }
 
@@ -77,6 +77,7 @@ public class RecipeQueryService {
     }
 
     public record SearchHit(UUID recipeId, String title, double score, String sourceSummary, String thumbnailBlob,
+                            String thumbnailKind,
                             Instant updatedAt) {
     }
 
@@ -94,7 +95,7 @@ public class RecipeQueryService {
         }
         return jdbc.sql("""
                         SELECT r.id, r.head_revision_id, h.origin, h.needs_review, h.content, r.source_summary,
-                               r.thumbnail_blob, r.created_at, r.updated_at, r.sample_pack IS NOT NULL AS sample,
+                               r.thumbnail_blob, %s, r.created_at, r.updated_at, r.sample_pack IS NOT NULL AS sample,
                                ARRAY(SELECT k.value FROM recipe_key k WHERE k.recipe_id = r.id AND k.kind = 'CANONICAL_URL'
                                      ORDER BY k.created_at) AS urls, %s,
                                u.name || ' (' || d.device_name || ')' AS locked_by, l.expires_at AS lock_expires_at
@@ -102,11 +103,11 @@ public class RecipeQueryService {
                              LEFT JOIN recipe_lock l ON l.recipe_id = r.id AND l.expires_at >= now()
                              LEFT JOIN person u ON u.id = l.user_id
                              LEFT JOIN device_token d ON d.id = l.device_id
-                        WHERE r.id = :id""".formatted(TAGS))
+                        WHERE r.id = :id""".formatted(RecipeRepository.THUMBNAIL_KIND, TAGS))
                 .param("id", recipeId)
                 .query((rs, n) -> new RecipeView(Jdbc.uuid(rs, "id"), Jdbc.uuid(rs, "head_revision_id"),
                         rs.getString("origin"), rs.getBoolean("needs_review"), json(rs, "content"),
-                        rs.getString("source_summary"), rs.getString("thumbnail_blob"),
+                        rs.getString("source_summary"), rs.getString("thumbnail_blob"), rs.getString("thumbnail_kind"),
                         strings(rs, "urls"), strings(rs, "tags"), Jdbc.instant(rs, "created_at"),
                         Jdbc.instant(rs, "updated_at"), rs.getString("locked_by") == null ? null
                                 : new LockInfo(rs.getString("locked_by"), Jdbc.instant(rs, "lock_expires_at")),
@@ -164,12 +165,12 @@ public class RecipeQueryService {
                 .single();
         List<SyncItem> items = jdbc.sql("""
                         SELECT r.id, r.updated_at, r.deleted_at IS NOT NULL AS deleted, r.merged_into, r.head_revision_id,
-                               h.needs_review, h.content, r.source_summary, r.thumbnail_blob,
+                               h.needs_review, h.content, r.source_summary, r.thumbnail_blob, %s,
                                r.sample_pack IS NOT NULL AS sample, %s
                         FROM recipe r LEFT JOIN recipe_revision h ON h.id = r.head_revision_id
                         WHERE r.household_id = :household AND (r.updated_at, r.id) > (:afterTime, :afterId) AND r.updated_at < :horizon
                         ORDER BY r.updated_at, r.id
-                        LIMIT :limit""".formatted(TAGS))
+                        LIMIT :limit""".formatted(RecipeRepository.THUMBNAIL_KIND, TAGS))
                 .param("household", householdId)
                 .param("afterTime", OffsetDateTime.ofInstant(afterTime, ZoneOffset.UTC))
                 .param("afterId", afterId)
@@ -193,17 +194,17 @@ public class RecipeQueryService {
                 .query().singleRow();
         return jdbc.sql("""
                         SELECT r.id, r.title, word_similarity(q.t, r.search_text) AS score, r.source_summary,
-                               r.thumbnail_blob, r.updated_at
+                               r.thumbnail_blob, %s, r.updated_at
                         FROM recipe r, (SELECT rd_normalize(:q) AS t) q
-                        WHERE r.household_id = :household AND q.t <% r.search_text AND r.deleted_at IS NULL AND r.merged_into IS NULL
+                        WHERE r.household_id = :household AND q.t <%% r.search_text AND r.deleted_at IS NULL AND r.merged_into IS NULL
                         ORDER BY score DESC, word_similarity(q.t, r.title_norm) DESC, r.updated_at DESC
-                        LIMIT :limit""")
+                        LIMIT :limit""".formatted(RecipeRepository.THUMBNAIL_KIND))
                 .param("household", householdId)
                 .param("q", query)
                 .param("limit", SEARCH_LIMIT)
                 .query((rs, n) -> new SearchHit(Jdbc.uuid(rs, "id"), rs.getString("title"),
                         Math.round(rs.getDouble("score") * 1000) / 1000.0, rs.getString("source_summary"),
-                        rs.getString("thumbnail_blob"), Jdbc.instant(rs, "updated_at")))
+                        rs.getString("thumbnail_blob"), rs.getString("thumbnail_kind"), Jdbc.instant(rs, "updated_at")))
                 .list();
     }
 
@@ -214,7 +215,8 @@ public class RecipeQueryService {
         return new SyncItem(Jdbc.uuid(rs, "id"), Jdbc.instant(rs, "updated_at"), deleted, mergedInto,
                 tombstone ? null : Jdbc.uuid(rs, "head_revision_id"), tombstone ? null : rs.getBoolean("needs_review"),
                 tombstone ? null : json(rs, "content"), tombstone ? null : rs.getString("source_summary"),
-                tombstone ? null : rs.getString("thumbnail_blob"), tombstone ? null : strings(rs, "tags"),
+                tombstone ? null : rs.getString("thumbnail_blob"), tombstone ? null : rs.getString("thumbnail_kind"),
+                tombstone ? null : strings(rs, "tags"),
                 !tombstone && rs.getBoolean("sample") ? Boolean.TRUE : null);
     }
 

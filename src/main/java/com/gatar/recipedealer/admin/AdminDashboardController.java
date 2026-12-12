@@ -98,7 +98,10 @@ public class AdminDashboardController {
                 .single();
     }
 
-    /** All Claude calls with their cost: extraction runs (comparisons included), taggings, translations, key checks. */
+    /**
+     * All AI calls with their cost: extraction runs (comparisons included), taggings, translations, key checks, and the
+     * default dish images (naming, descriptions, FLUX images: system cost, so no household).
+     */
     private static final String CALLS = """
             SELECT r.started_at, c.household_id, 'extraction' AS kind, r.model, r.cost_usd
             FROM processing_run r JOIN capture c ON c.id = r.capture_id WHERE r.cost_usd IS NOT NULL
@@ -109,7 +112,12 @@ public class AdminDashboardController {
             SELECT t.created_at, c.household_id, 'translation', t.model, t.cost_usd
             FROM auto_translation t JOIN capture c ON c.id = t.capture_id WHERE t.cost_usd IS NOT NULL
             UNION ALL
-            SELECT k.checked_at, NULL, 'api-key-check', k.model, k.cost_usd FROM api_key_check k WHERE k.cost_usd IS NOT NULL""";
+            SELECT k.checked_at, NULL, 'api-key-check', k.model, k.cost_usd FROM api_key_check k WHERE k.cost_usd IS NOT NULL
+            UNION ALL
+            SELECT n.created_at, NULL, 'dish-naming', n.model, n.cost_usd FROM dish_naming n WHERE n.cost_usd IS NOT NULL
+            UNION ALL
+            SELECT d.created_at, NULL, 'dish-image-' || d.kind, d.model, d.cost_usd
+            FROM dish_image_cost d WHERE d.cost_usd IS NOT NULL""";
     private static final String COST_SUM = "SELECT coalesce(sum(c.cost_usd), 0) FROM (" + CALLS + ") c WHERE true";
     private static final String MONTH = "date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'";
 
@@ -334,6 +342,7 @@ public class AdminDashboardController {
                                         (SELECT p.media_type FROM pdf_image p WHERE p.blob_sha256 = b.sha256 LIMIT 1),
                                         (SELECT d.media_type FROM dish_photo d WHERE d.blob_sha256 = b.sha256 LIMIT 1),
                                         (SELECT u.media_type FROM user_photo u WHERE u.blob_sha256 = b.sha256 LIMIT 1),
+                                        (SELECT i.media_type FROM dish_image i WHERE i.blob_sha256 = b.sha256),
                                         CASE WHEN EXISTS (SELECT 1 FROM capture c WHERE c.body_sha256 = b.sha256)
                                              THEN 'application/json' END,
                                         'application/octet-stream')

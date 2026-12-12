@@ -24,6 +24,8 @@ Shared rules (language, contract, deployment order, VPS, permission pitfalls): `
 - `accounts-households.md`: the accounts rebuild (persons, owner logins, Google / e-mail codes, tickets, sessions,
   pairing codes, owner confirmation, identity changes, mail), devices, households, plans and limits, AI ledger,
   admin dashboard.
+- `dish-images.md`: default dish images (Haiku names the dish, FLUX sketch shared by dish key, catalog, limits,
+  admin).
 - `data-lifecycle.md`: backups, capture deletion, permanent deletion and purge, photo storage (WebP), uploads, web
   and PDF photos.
 

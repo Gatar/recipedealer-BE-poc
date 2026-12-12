@@ -2889,7 +2889,7 @@
           }
         },
         {
-          "name": "Claude costs",
+          "name": "AI costs",
           "request": {
             "method": "GET",
             "header": [],
@@ -2911,7 +2911,108 @@
               ]
             },
             "description": "Per month (UTC), household, kind and model; months 1-120."
-          }
+          },
+          "description": "Per month (UTC), household, kind and model; months 1-120. Default dish images (dish-naming, dish-image-*) have no household."
+        },
+        {
+          "name": "Dish images",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/dish-images?status=ready&limit=200",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "dish-images"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "ready"
+                },
+                {
+                  "key": "limit",
+                  "value": "200"
+                }
+              ]
+            }
+          },
+          "description": "Default dish images with state and spend; status pending|ready|failed|blocked."
+        },
+        {
+          "name": "Regenerate dish image",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/dish-images/{{dishKey}}/regenerate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "dish-images",
+                "{{dishKey}}",
+                "regenerate"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"newDescription\": false}"
+            }
+          },
+          "description": "New sketch with another seed (202); also unblocks."
+        },
+        {
+          "name": "Block dish image",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/dish-images/{{dishKey}}/block",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "dish-images",
+                "{{dishKey}}",
+                "block"
+              ]
+            }
+          },
+          "description": "Removes the image from every recipe (204)."
+        },
+        {
+          "name": "Resume dish images",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/dish-images/resume",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "dish-images",
+                "resume"
+              ]
+            }
+          },
+          "description": "Ends a pause after an account error (204)."
         },
         {
           "name": "Persons",
@@ -3650,6 +3751,10 @@
     {
       "key": "deletionToken",
       "value": ""
+    },
+    {
+      "key": "dishKey",
+      "value": "pierogi ruskie"
     }
   ]
 }

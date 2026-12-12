@@ -27,6 +27,7 @@ public class BlobJanitor {
             AND NOT EXISTS (SELECT 1 FROM dish_photo WHERE blob_sha256 = b.sha256)
             AND NOT EXISTS (SELECT 1 FROM web_image WHERE blob_sha256 = b.sha256)
             AND NOT EXISTS (SELECT 1 FROM user_photo WHERE blob_sha256 = b.sha256)
+            AND NOT EXISTS (SELECT 1 FROM dish_image WHERE blob_sha256 = b.sha256)
             AND NOT EXISTS (SELECT 1 FROM recipe WHERE thumbnail_blob = b.sha256)""";
 
     private final JdbcClient jdbc;

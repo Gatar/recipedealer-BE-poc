@@ -1,0 +1,146 @@
+{
+ "version": 1,
+ "model": "flux-2-klein-9b",
+ "promptVersion": "s1",
+ "seed": 42,
+ "dishes": [
+  {
+   "dishKey": "abgoosht",
+   "description": "Persian lamb and chickpea stew with potatoes and tomato broth, served in a clay pot with flatbread",
+   "image": "images/abgoosht.webp"
+  },
+  {
+   "dishKey": "apple pie",
+   "description": "Polish apple cake with shortcrust pastry and crumble topping, dusted with powdered sugar, one slice cut",
+   "image": "images/apple-pie.webp"
+  },
+  {
+   "dishKey": "cheesecake",
+   "description": "Polish baked cheesecake with a lattice pastry top, one slice cut",
+   "image": "images/cheesecake.webp"
+  },
+  {
+   "dishKey": "chicken noodle soup",
+   "description": "clear golden Polish chicken broth with thin noodles, carrot slices and parsley",
+   "image": "images/chicken-noodle-soup.webp"
+  },
+  {
+   "dishKey": "chickpea curry",
+   "description": "chickpea curry in creamy tomato sauce with coriander, served with rice",
+   "image": "images/chickpea-curry.webp"
+  },
+  {
+   "dishKey": "crepes with sweet cheese",
+   "description": "thin crepes folded into triangles filled with sweet white cheese, dusted with sugar",
+   "image": "images/crepes-with-sweet-cheese.webp"
+  },
+  {
+   "dishKey": "gravlax",
+   "description": "thin slices of dill-cured salmon on a board with lemon and fresh dill",
+   "image": "images/gravlax.webp"
+  },
+  {
+   "dishKey": "haejangguk",
+   "description": "Korean spicy hangover soup with beef, napa cabbage, bean sprouts and red broth in a stone bowl",
+   "image": "images/haejangguk.webp"
+  },
+  {
+   "dishKey": "kimchi",
+   "description": "Korean fermented napa cabbage with red chili paste in a bowl",
+   "image": "images/kimchi.webp"
+  },
+  {
+   "dishKey": "kulebiak",
+   "description": "Polish oblong baked pie with a golden crust, one slice cut to show a mushroom and cabbage filling",
+   "image": "images/kulebiak.webp"
+  },
+  {
+   "dishKey": "moonshine",
+   "description": "clear homemade spirit in a glass bottle with a cork, a small shot glass beside it",
+   "image": "images/moonshine.webp"
+  },
+  {
+   "dishKey": "mushroom soup",
+   "description": "creamy Polish mushroom soup with sliced mushrooms and fresh parsley",
+   "image": "images/mushroom-soup.webp"
+  },
+  {
+   "dishKey": "oatmeal with fruit",
+   "description": "bowl of oatmeal topped with blueberries, banana slices and honey",
+   "image": "images/oatmeal-with-fruit.webp"
+  },
+  {
+   "dishKey": "pad thai",
+   "description": "Thai stir-fried rice noodles with shrimp, bean sprouts, crushed peanuts and lime wedge",
+   "image": "images/pad-thai.webp"
+  },
+  {
+   "dishKey": "pasta with basil",
+   "description": "spaghetti tossed with olive oil, garlic and fresh basil leaves, grated parmesan",
+   "image": "images/pasta-with-basil.webp"
+  },
+  {
+   "dishKey": "pierogi ruskie",
+   "description": "Polish dumplings filled with potato and cheese, topped with fried onions",
+   "image": "images/pierogi-ruskie.webp"
+  },
+  {
+   "dishKey": "podplomyki",
+   "description": "Polish thin rustic flatbreads baked on a hot pan, lightly charred, stacked on a wooden board",
+   "image": "images/podplomyki.webp"
+  },
+  {
+   "dishKey": "pork schnitzel",
+   "description": "breaded pork cutlet with boiled potatoes sprinkled with dill and cucumber salad in sour cream",
+   "image": "images/pork-schnitzel.webp"
+  },
+  {
+   "dishKey": "potato pancakes",
+   "description": "golden crispy potato pancakes stacked on a plate with a spoon of sour cream",
+   "image": "images/potato-pancakes.webp"
+  },
+  {
+   "dishKey": "roast chicken",
+   "description": "golden roasted chicken leg quarters with crispy french fries",
+   "image": "images/roast-chicken.webp"
+  },
+  {
+   "dishKey": "shakshuka",
+   "description": "eggs poached in spiced tomato and pepper sauce in a cast iron pan",
+   "image": "images/shakshuka.webp"
+  },
+  {
+   "dishKey": "solyanka",
+   "description": "thick sour and spicy soup with sausage, pickles, olives and a lemon slice, dollop of sour cream",
+   "image": "images/solyanka.webp"
+  },
+  {
+   "dishKey": "spaghetti bolognese",
+   "description": "spaghetti with rich meat and tomato bolognese sauce, grated parmesan",
+   "image": "images/spaghetti-bolognese.webp"
+  },
+  {
+   "dishKey": "stuffed cabbage rolls",
+   "description": "cabbage leaves stuffed with minced meat and rice in tomato sauce",
+   "image": "images/stuffed-cabbage-rolls.webp"
+  },
+  {
+   "dishKey": "tomato soup",
+   "description": "creamy orange tomato soup with white rice and chopped parsley in a bowl",
+   "image": "images/tomato-soup.webp"
+  },
+  {
+   "dishKey": "zurek",
+   "description": "Polish sour rye soup with white sausage slices and a halved hard-boiled egg",
+   "image": "images/zurek.webp"
+  }
+ ],
+ "samples": {
+  "starter-1": {
+   "Naleśniki z twarogiem": "crepes with sweet cheese",
+   "Zupa pomidorowa z ryżem": "tomato soup",
+   "Placki ziemniaczane": "potato pancakes",
+   "Szybka szarlotka": "apple pie"
+  }
+ }
+}

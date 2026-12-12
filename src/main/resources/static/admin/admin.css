@@ -133,3 +133,10 @@ dialog::backdrop { background: rgba(0, 0, 0, .35); }
 #recipe-body img.photo { max-width: 260px; border-radius: 6px; }
 #recipe-body pre { background: #fafaf7; border: 1px solid var(--line); border-radius: 6px; padding: 10px; overflow: auto; max-height: 360px; font-size: 12px; }
 #recipe-body ul, #recipe-body ol { margin: 4px 0; padding-left: 22px; }
+
+.dish-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.dish { margin: 0; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.dish img, .dish-empty { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; background: var(--line); }
+.dish-empty { display: flex; align-items: center; justify-content: center; }
+.dish figcaption { padding: 8px; display: flex; flex-direction: column; gap: 4px; }
+.dish.blocked img, .dish.failed .dish-empty { opacity: .5; }

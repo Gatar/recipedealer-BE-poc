@@ -25,10 +25,10 @@ public class CandidateService {
     public enum MatchReason { URL, TITLE }
 
     public record Candidate(UUID recipeId, String title, double score, MatchReason matchReason, String sourceSummary,
-                            String thumbnailBlob, Instant updatedAt) {
+                            String thumbnailBlob, String thumbnailKind, Instant updatedAt) {
     }
 
-    private static final String COLUMNS = "r.id, r.title, r.source_summary, r.thumbnail_blob, r.updated_at";
+    private static final String COLUMNS = "r.id, r.title, r.source_summary, r.thumbnail_blob, " + RecipeRepository.THUMBNAIL_KIND + ", r.updated_at";
 
     public List<Candidate> find(UUID householdId, String title, String url) {
         List<Candidate> result = new ArrayList<>();
@@ -82,6 +82,6 @@ public class CandidateService {
     private static Candidate map(java.sql.ResultSet rs, MatchReason reason) throws java.sql.SQLException {
         return new Candidate(Jdbc.uuid(rs, "id"), rs.getString("title"),
                 Math.round(rs.getDouble("score") * 1000) / 1000.0, reason, rs.getString("source_summary"),
-                rs.getString("thumbnail_blob"), Jdbc.instant(rs, "updated_at"));
+                rs.getString("thumbnail_blob"), rs.getString("thumbnail_kind"), Jdbc.instant(rs, "updated_at"));
     }
 }

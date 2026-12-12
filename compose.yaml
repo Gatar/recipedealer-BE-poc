@@ -58,6 +58,10 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       # Mistral API key for speech-to-text of reel audio (POST /v1/transcriptions); empty: that endpoint answers 503.
       MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}
+      # Black Forest Labs (FLUX) key for default dish images; empty: no sketches are named or generated.
+      BFL_API_KEY: ${BFL_API_KEY:-}
+      # Default dish images on/off (docs: dish images); off until the backfill was counted on production.
+      DISH_IMAGES_ENABLED: ${DISH_IMAGES_ENABLED:-false}
       # Dead man's switch pinged after each successful daily API key check; empty disables the check.
       DEADMAN_API_KEY_URL: ${DEADMAN_API_KEY_URL:-}
     volumes:

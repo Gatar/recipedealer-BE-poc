@@ -18,7 +18,8 @@
         <button data-tab="devices">Urządzenia</button>
         <button data-tab="recipes">Przepisy</button>
         <button data-tab="captures">Zrzuty</button>
-        <button data-tab="costs">Koszty Claude</button>
+        <button data-tab="costs">Koszty AI</button>
+        <button data-tab="dishes">Obrazki dań</button>
         <button data-tab="backups">Kopie zapasowe</button>
     </nav>
 </header>
@@ -155,6 +156,21 @@
         </div>
         <div id="costs-totals" class="cards"></div>
         <div class="table-wrap"><table id="costs-table"></table></div>
+    </section>
+
+    <section id="dishes" class="tab hidden">
+        <div class="filters">
+            <label>Stan <select id="dishes-status">
+                <option value="">wszystkie</option>
+                <option value="ready">ready</option>
+                <option value="pending">pending</option>
+                <option value="failed">failed</option>
+                <option value="blocked">blocked</option>
+            </select></label>
+            <button id="dishes-resume" class="hidden">Wznów generowanie</button>
+        </div>
+        <div id="dishes-state" class="cards"></div>
+        <div id="dishes-grid" class="dish-grid"></div>
     </section>
 
     <section id="backups" class="tab hidden">

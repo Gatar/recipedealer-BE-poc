@@ -1,5 +1,7 @@
 package com.gatar.recipedealer.recipe;
 
+import java.util.Collection;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -121,11 +123,31 @@ public class RecipeRepository {
              LIMIT 1)""";
 
     /**
+     * The default dish image of recipe {@code r} (a sketch shared by all households, {@code dish_image}), used only
+     * when nothing else gives a thumbnail and the head has no main photo at all ({@code images[0]}): the app shows a
+     * page photo itself from {@code images[0]} when the server has no copy, and a sketch must not hide it. A key being
+     * regenerated ({@code pending} with its old image) keeps showing the old one.
+     */
+    public static final String DISH_SKETCH = """
+            (SELECT di.blob_sha256 FROM recipe_dish rd JOIN dish_image di ON di.dish_key = rd.dish_key
+             WHERE rd.recipe_id = r.id AND di.blob_sha256 IS NOT NULL AND di.status <> 'blocked')""";
+
+    /**
+     * {@code thumbnailKind} of recipe {@code r} for the views: {@code generated} for a dish sketch, {@code photo} for
+     * any other thumbnail, null without one.
+     */
+    public static final String THUMBNAIL_KIND = """
+            CASE WHEN r.thumbnail_blob IS NULL THEN NULL
+                 WHEN EXISTS (SELECT 1 FROM dish_image di WHERE di.blob_sha256 = r.thumbnail_blob) THEN 'generated'
+                 ELSE 'photo' END AS thumbnail_kind""";
+
+    /**
      * Points the head to a revision and refreshes the copied search/display columns. The source summary changes only
      * when the revision comes from a capture (a user edit keeps it). The thumbnail: a photo the user uploaded as the
      * head's main photo ({@code images[0] = "blob:<sha256>"}, {@code user_photo}), else the server copy of the head's
-     * main photo ({@code web_image}), else the newest capture photo; a photo downloaded later is set by
-     * {@link #setWebImageThumbnail}, one found in a PDF later by {@link #refreshThumbnails}.
+     * main photo ({@code web_image}), else the newest capture photo, else the dish sketch when the head has no main
+     * photo ({@link #DISH_SKETCH}); a photo downloaded later is set by {@link #setWebImageThumbnail}, one found in a
+     * PDF later by {@link #refreshThumbnails}, a sketch generated later by {@link #refreshThumbnailsOf}.
      */
     public void moveHead(UUID recipeId, UUID revisionId, JsonNode content, UUID captureId) {
         jdbc.sql("""
@@ -139,9 +161,10 @@ public class RecipeRepository {
                                    (SELECT u.blob_sha256 FROM user_photo u
                                     WHERE u.household_id = r.household_id AND 'blob:' || u.blob_sha256 = CAST(:mainImage AS text)),
                                    (SELECT w.blob_sha256 FROM web_image w WHERE w.url = CAST(:imageUrl AS text)),
-                                   %s),
+                                   %s,
+                                   CASE WHEN coalesce(trim(CAST(:mainImage AS text)), '') = '' THEN %s END),
                                updated_at = now()
-                        WHERE r.id = :recipeId""".formatted(CAPTURE_PHOTO))
+                        WHERE r.id = :recipeId""".formatted(CAPTURE_PHOTO, DISH_SKETCH))
                 .param("recipeId", recipeId)
                 .param("revisionId", revisionId)
                 .param("title", RecipeContent.title(content))
@@ -169,6 +192,28 @@ public class RecipeRepository {
      * returns how many changed.
      */
     public int refreshThumbnails(UUID captureId) {
+        return refreshWhere("EXISTS (SELECT 1 FROM recipe_revision v WHERE v.recipe_id = r.id AND v.capture_id = :captureId)",
+                Map.of("captureId", captureId));
+    }
+
+    /**
+     * Recomputes the thumbnail of the given live recipes (their dish sketch became ready, changed or went away);
+     * returns how many changed.
+     */
+    public int refreshThumbnailsOf(Collection<UUID> recipeIds) {
+        if (recipeIds.isEmpty()) {
+            return 0;
+        }
+        return refreshWhere("r.id IN (:recipeIds)", Map.of("recipeIds", recipeIds));
+    }
+
+    /** Recomputes the thumbnail of the live recipes whose dish is {@code dishKey}; returns how many changed. */
+    public int refreshThumbnailsOfDish(String dishKey) {
+        return refreshWhere("r.id IN (SELECT rd.recipe_id FROM recipe_dish rd WHERE rd.dish_key = :dishKey)",
+                Map.of("dishKey", dishKey));
+    }
+
+    private int refreshWhere(String condition, Map<String, ?> params) {
         return jdbc.sql("""
                         WITH target AS (
                             SELECT r.id, coalesce(
@@ -179,14 +224,16 @@ public class RecipeRepository {
                                        (SELECT w.blob_sha256 FROM recipe_revision h JOIN web_image w
                                             ON w.url = trim(h.content->'images'->>0)
                                         WHERE h.id = r.head_revision_id),
-                                       %s) AS thumbnail
+                                       %s,
+                                       CASE WHEN (SELECT coalesce(trim(h.content->'images'->>0), '') FROM recipe_revision h
+                                                  WHERE h.id = r.head_revision_id) = '' THEN %s END) AS thumbnail
                             FROM recipe r
-                            WHERE r.deleted_at IS NULL AND r.merged_into IS NULL
-                              AND EXISTS (SELECT 1 FROM recipe_revision v WHERE v.recipe_id = r.id AND v.capture_id = :captureId))
+                            WHERE r.deleted_at IS NULL AND r.merged_into IS NULL AND %s)
                         UPDATE recipe r SET thumbnail_blob = t.thumbnail, updated_at = now()
                         FROM target t
-                        WHERE r.id = t.id AND r.thumbnail_blob IS DISTINCT FROM t.thumbnail""".formatted(CAPTURE_PHOTO))
-                .param("captureId", captureId)
+                        WHERE r.id = t.id AND r.thumbnail_blob IS DISTINCT FROM t.thumbnail"""
+                        .formatted(CAPTURE_PHOTO, DISH_SKETCH, condition))
+                .params(params)
                 .update();
     }
 

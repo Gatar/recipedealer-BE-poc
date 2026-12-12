@@ -68,7 +68,8 @@ public class BlobController {
                                         (SELECT w.media_type FROM web_image w WHERE w.blob_sha256 = b.sha256 LIMIT 1),
                                         (SELECT p.media_type FROM pdf_image p WHERE p.blob_sha256 = b.sha256 LIMIT 1),
                                         (SELECT d.media_type FROM dish_photo d WHERE d.blob_sha256 = b.sha256 LIMIT 1),
-                                        (SELECT u.media_type FROM user_photo u WHERE u.blob_sha256 = b.sha256 LIMIT 1)) AS media_type,
+                                        (SELECT u.media_type FROM user_photo u WHERE u.blob_sha256 = b.sha256 LIMIT 1),
+                                        (SELECT i.media_type FROM dish_image i WHERE i.blob_sha256 = b.sha256)) AS media_type,
                                EXISTS (SELECT 1 FROM capture c WHERE c.body_sha256 = b.sha256) AS capture_body
                         FROM blob b WHERE b.sha256 = :sha256""")
                 .param("sha256", sha256)

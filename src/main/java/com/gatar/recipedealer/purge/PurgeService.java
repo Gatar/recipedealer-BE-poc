@@ -110,6 +110,8 @@ public class PurgeService {
                     "DELETE FROM recipe_lock WHERE recipe_id = :id",
                     "DELETE FROM auto_tagging WHERE recipe_id = :id",
                     "DELETE FROM auto_translation WHERE recipe_id = :id",
+                    "DELETE FROM recipe_dish WHERE recipe_id = :id",
+                    "DELETE FROM dish_naming WHERE recipe_id = :id",
                     """
                     UPDATE capture_resolution SET applied_revision_id = NULL
                     WHERE applied_revision_id IN (SELECT id FROM recipe_revision WHERE recipe_id = :id)""",
@@ -162,6 +164,9 @@ public class PurgeService {
                     "DELETE FROM recipe_lock WHERE recipe_id IN (SELECT id FROM recipe WHERE household_id = :id)",
                     "DELETE FROM auto_tagging WHERE recipe_id IN (SELECT id FROM recipe WHERE household_id = :id)",
                     "DELETE FROM auto_translation WHERE recipe_id IN (SELECT id FROM recipe WHERE household_id = :id)",
+                    "DELETE FROM recipe_dish WHERE recipe_id IN (SELECT id FROM recipe WHERE household_id = :id)",
+                    "DELETE FROM dish_naming WHERE household_id = :id",
+                    "UPDATE dish_image SET requested_by_household = NULL WHERE requested_by_household = :id",
                     "DELETE FROM capture_resolution WHERE capture_id IN (SELECT id FROM capture WHERE household_id = :id)",
                     "UPDATE recipe SET head_revision_id = NULL, thumbnail_blob = NULL WHERE household_id = :id",
                     "DELETE FROM recipe_revision WHERE recipe_id IN (SELECT id FROM recipe WHERE household_id = :id)",

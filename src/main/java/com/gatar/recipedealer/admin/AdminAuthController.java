@@ -71,4 +71,22 @@ public class AdminAuthController {
         settings.setEmailLoginDisabled(request.emailLoginDisabled(), admin.getName());
         return loginSettings();
     }
+
+    /**
+     * {@code socialVideoMediaDisabled}: the switch for a Google Play objection; the app (from {@code GET
+     * /v1/client-config}) then keeps only a social post's caption and reads no audio or subtitles of the video.
+     */
+    public record ClientSettings(@NotNull Boolean socialVideoMediaDisabled) {
+    }
+
+    @GetMapping("/client-settings")
+    public ClientSettings clientSettings() {
+        return new ClientSettings(settings.socialVideoMediaDisabled());
+    }
+
+    @PatchMapping("/client-settings")
+    public ClientSettings updateClientSettings(@Valid @RequestBody ClientSettings request, Principal admin) {
+        settings.setSocialVideoMediaDisabled(request.socialVideoMediaDisabled(), admin.getName());
+        return clientSettings();
+    }
 }

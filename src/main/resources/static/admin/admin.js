@@ -400,6 +400,7 @@ async function loadAlarms() {
 async function loadOverview() {
     const o = await api('/overview');
     document.getElementById('email-login-switch').checked = (await api('/login-settings')).emailLoginDisabled;
+    document.getElementById('social-media-switch').checked = (await api('/client-settings')).socialVideoMediaDisabled;
     const openAlarms = await loadAlarms();
     const card = (label, value, sub) => el('div', {class: 'card'},
         el('div', {class: 'label'}, label), el('div', {class: 'value'}, value), sub ? el('div', {class: 'sub'}, sub) : null);
@@ -663,6 +664,16 @@ document.getElementById('email-login-switch').addEventListener('change', async e
     }
     await run(() => api('/login-settings', {method: 'PATCH', body: {emailLoginDisabled: disabled}}),
         disabled ? 'Logowanie kodem z maila wyłączone.' : 'Logowanie kodem z maila włączone.');
+    await refresh('overview');
+});
+document.getElementById('social-media-switch').addEventListener('change', async e => {
+    const disabled = e.target.checked;
+    if (disabled && !confirm('Wyłączyć pobieranie dźwięku i napisów filmów we wszystkich aplikacjach? Zostanie sam opis posta.')) {
+        e.target.checked = false;
+        return;
+    }
+    await run(() => api('/client-settings', {method: 'PATCH', body: {socialVideoMediaDisabled: disabled}}),
+        disabled ? 'Dźwięk i napisy filmów wyłączone.' : 'Dźwięk i napisy filmów włączone.');
     await refresh('overview');
 });
 document.getElementById('devices-revoked').addEventListener('change', () => refresh('devices'));

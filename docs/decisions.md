@@ -29,6 +29,15 @@ options. The rules hold the current state; read this only when the reason or the
 - 2026-12-02: dictated recipes in the app ("Podyktuj przepis"), no server change.
 - 2026-12-08: device retry of a failed reading limited to `needs_attention` with `RETRYABLE` reasons (before: any).
 - 2026-12-11 (user): a `MANUAL` capture never goes to an AI.
+- 2026-12-12 (user): social video media stays on the phone (one app version for the store and the household);
+  admin switch `social_video_media_disabled` + public `GET /v1/client-config` (no token: Google's reviewers test
+  in preview mode) turns it off in every app that reads it, for a Google Play objection; then a release without that
+  code. Server-side extraction was tried first (yt-dlp container on the VPS, meta-repo
+  `experiments/server-media-extraction/`): Instagram, Facebook and TikTok work from the server's IP (caption +
+  audio-only track, 1–3 s, 5 parallel = 68 % of one core, 88 MB), YouTube is blocked by its bot check for every
+  client, IPv4 / IPv6, with PO tokens. Rejected: a single IP gets blocked by Meta / TikTok at volume, phones spread
+  the requests over home IPs. The privacy policy names what is read (caption, what is said in the video) and Mistral,
+  without the mechanism.
 
 ## Tags and translation (`tags-translation.md`)
 - 2026-10-25: tags agreed (two levels, catalog order = user's order).

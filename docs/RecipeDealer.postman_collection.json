@@ -2224,6 +2224,27 @@
             },
             "description": "200 {\"status\": \"ok\"}; checks the token too."
           }
+        },
+        {
+          "name": "Client config",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/client-config",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "client-config"
+              ]
+            },
+            "description": "No token. 200 {socialVideoMedia}: false = the app keeps only a social post's caption (no audio, video or subtitles)."
+          }
         }
       ]
     },
@@ -3062,6 +3083,58 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"emailLoginDisabled\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Client settings",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/client-settings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "client-settings"
+              ]
+            },
+            "description": "200 {socialVideoMediaDisabled}."
+          }
+        },
+        {
+          "name": "Social video media switch",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/client-settings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "client-settings"
+              ]
+            },
+            "description": "Switch for a Google Play objection: apps stop reading audio / subtitles of social videos.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"socialVideoMediaDisabled\": false\n}",
               "options": {
                 "raw": {
                   "language": "json"

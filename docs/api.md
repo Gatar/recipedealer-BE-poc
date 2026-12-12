@@ -1061,6 +1061,16 @@ cost, which count towards the household's monthly cost fuse (`llmBudgetUsd`) lik
 
 **200** `{"status": "ok"}`. It needs a valid token, so the app uses it to check both the base URL and the token.
 
+### GET /v1/client-config
+
+Switches the app reads before a capture. **No token needed** (the preview mode has none; a token sent along is
+ignored, also an invalid one).
+
+**200** `{"socialVideoMedia": true}`. `socialVideoMedia` false (admin switch `PATCH /v1/admin/client-settings`, for
+a Google Play objection): for social video links the app keeps only the post's caption and title and reads no
+audio, video or subtitles of the video (no `POST /v1/transcriptions`). An app that cannot reach this endpoint, or
+an older backend (404), keeps the last value it got, `true` when it never got one.
+
 ## Admin
 
 HTTP Basic with the admin credentials; see Conventions for the rate limit.
@@ -1291,6 +1301,15 @@ The stage test path (only with `AUTH_TEST_TICKETS`, off in production). Body `{"
 The emergency switch for e-mail codes (e.g. a flood of code mails). Body `{"emailLoginDisabled": true}`. While on,
 `POST /v1/auth/email/start` answers 503 `email_login_disabled`; Google and pairing codes keep working. **200** ·
 **400**.
+
+### GET /v1/admin/client-settings
+
+**200** `{"socialVideoMediaDisabled": false}`.
+
+### PATCH /v1/admin/client-settings
+
+The switch for social video media in the app (`GET /v1/client-config` `socialVideoMedia` is its negation). Body
+`{"socialVideoMediaDisabled": true}`. Apps pick it up at their next social video capture. **200** · **400**.
 
 ### Admin dashboard
 

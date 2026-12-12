@@ -102,7 +102,8 @@ LLM answers have no `images`, so a single candidate keeps the capture's own `rec
   (part `audio`, ≤ 15 MB, optional `language`), gets the text back synchronously and puts it into `raw.text` next to
   the caption before the upload. No capture contract change, no job: the capture's normal LLM cascade reads it. The
   phone leaves ingredients and steps empty when it has a transcript, so the heuristic fails and Haiku reads both.
-  TikTok and YouTube Shorts need no call (the phone takes their auto-captions).
+  TikTok and YouTube Shorts need no call (the phone takes their auto-captions). The admin's social video switch
+  (`GET /v1/client-config` `socialVideoMedia` false) stops the phone's audio / subtitle reading and these calls.
 - Dictated recipes (app "Podyktuj przepis"): same endpoint, no server change. The app uploads a TEXT capture with an
   empty recipe and `raw.text` = `Recipe dictated by the user (automatic transcript):` + the text, and decides NEW
   right after the upload.

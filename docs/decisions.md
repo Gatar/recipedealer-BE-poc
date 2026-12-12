@@ -1,0 +1,79 @@
+# Backend decisions log
+
+History behind `.claude/rules/*.md`: when and why decisions were taken, measurements, comparisons and rejected
+options. The rules hold the current state; read this only when the reason or the history of a decision matters
+(e.g. before reversing one). Newer entries at the bottom of each section. Added here instead of the rules from
+2026-12-12.
+
+## LLM (`llm.md`)
+- 2026-10-28: LLM extraction agreed (cascade heuristic → Haiku → Sonnet; task prompt `docs/add-llm-prompt.txt`).
+- 2026-10-28 (user): no prompt rule to derive ingredients from the steps; it would push the model to make
+  ingredients up. Sonnet handles recipes without an ingredient list.
+- 2026-10-28: dish photos. First box tested on cookbook photos: often too tall or cut, hence the second look. Asked
+  for the rotation in degrees or for the direction of the letters instead of picking a turned version, Haiku and
+  Sonnet both got sideways pages wrong (Sonnet: 2 of 2 on one page). User: a later run that finds no dish keeps the
+  earlier cut-out.
+- 2026-10-28 (user): a new reading must not lose the photo (single candidate keeps `recipe.images`).
+- 2026-11-03: the phone's own recipe fields added to the input (`LlmInputBuilder.phoneRecipe`): Readability left the
+  recipe card out on allrecipes, so a re-read found nothing.
+- 2026-12-01 (user): the heuristic needs ≥2 ingredients and ≥2 steps; one of each is a misread, "even tea takes water
+  and tea".
+- 2026-12-01: prompt p6, compared with p5 on 18 real captures as `haiku:p6`. Source kind in the input, rules per kind
+  at the user's request: an advert listing products is `incomplete` ("most people save a post from its title and
+  picture").
+- 2026-12-01: prompt p7 current, compared with p6 on the 28 regression cases (`haiku:p7` as the draft). Reason: Haiku
+  p6 kept the coconut milk of the Gemini curry (regression case `ai-gemini-curry`).
+- 2026-12-01 (user): speech-to-text with Mistral Voxtral, chosen over Groq and self-hosted whisper.cpp. Price
+  0.0035 USD/min from the model card (2026-12-01). AAC in MP4 (`audio/mp4`) was unverified against the real API until
+  the first production call.
+- 2026-12-02: dictated recipes in the app ("Podyktuj przepis"), no server change.
+- 2026-12-08: device retry of a failed reading limited to `needs_attention` with `RETRYABLE` reasons (before: any).
+- 2026-12-11 (user): a `MANUAL` capture never goes to an AI.
+
+## Tags and translation (`tags-translation.md`)
+- 2026-10-25: tags agreed (two levels, catalog order = user's order).
+- 2026-11-03: tagging of new recipes agreed. `t2` (user) after `t1` over-tagged on production: 11 tags on
+  guacamole, "American" for an American website. Haiku effort `high` (user). Compared on 5 web recipes with `t2`:
+  `low` $0.00038 / 1.9 s per recipe with 4 wrong tags (a cheesecake tagged soup and no-bake), `medium` $0.00051 /
+  3.2 s and `high` $0.00057 / 3.6 s without wrong tags (`high` adds obvious meal tags `medium` sometimes skips).
+- 2026-11-03: translation agreed. User: a re-read must not undo the translation; never translate content already in
+  the target language or without a language (a model can only spoil it); cups / spoons never converted (no
+  guessing, only arithmetic).
+
+## Data lifecycle (`data-lifecycle.md`)
+- 2026-10-24: recipe photos from the phone, option a (blob ref in the content), built 2026-11-03. Rejected: a
+  `data:` URI (bloats every sync). User, 2026-11-03: camera photos of several MB must not fill the storage
+  (re-encode).
+- 2026-10-26: backups agreed. Later option, not decided: off-site copies (restic to a Hetzner Storage Box / Object
+  Storage).
+- 2026-10-27: web photos agreed.
+- 2026-10-28 (user): capture deletion, e.g. an invoice shared by mistake. PDF photos built the same day.
+- 2026-11-27: permanent deletion agreed (user: deleted means gone for good). A manual dump before the switch is in
+  `/srv/recipedealer/manual-backups/pre-hard-delete-2026-11-27/`. Photo storage as WebP from the same day (JPEG
+  ≤ 1600 px before; PDF photos too); older revisions no longer keep their photos since then.
+- 2026-12-08: originals cleanup (stage 2 of `../docs/accounts-simplification.md` §14 "Przechowywanie"); until then
+  phone attachments were kept while their recipe existed. Reason: the "re-read with AI" button left the app
+  (2026-12-02); 7 days cover "try again" and an admin reprocessing to fix our mistake. Upload limits in the same
+  stage.
+- 2026-12-09: originals mode `delete` became the default. The dry run of 2026-12-09 04:30 was reviewed: stage listed
+  the one decided capture of "Testowy" older than 7 days (a 2.9 MB PDF), skipped its waiting one; production listed
+  nothing (all 17 originals, 11 MB, belong to the default household).
+- 2026-12-11 (stage 8, V32): households are purged only after the restore period. Deviation from the plan's
+  "treści przechwyceń at once" (told the user): the capture body of applied captures waits for the purge with its
+  recipe (immutable rows).
+
+## Accounts (`accounts-households.md`)
+- 2026-11-25 (stage 2.5): admin dashboard agreed. User: views of everything but edits only through specific
+  actions.
+- 2026-12-08 (stage 1 of `../docs/accounts-simplification.md` §14): plans, limits and the AI ledger. The
+  new-household template (40 recipes, fuse 1.00 USD) is what households had before; the first deploy re-read old
+  `LLM_BUDGET_EXCEEDED` captures of households that were allowed again. `captures_per_day` enforced from stage 2,
+  `devices` from stage 4.
+- 2026-12-09 (stage 4, V28): accounts rebuild, the spec's [D] decisions in code. No compatibility with app 1.x: the
+  old account endpoints went (404), backend and app shipped together (stage 5), the default household's data had to
+  stay unchanged. The 1.x HouseholdView fields `recipeLimit`, `llmBudgetUsd`, `llmSpentUsd` went with it. Since the
+  rebuild the admin assigns no logins or owners.
+- 2026-12-11 (stage 7, V30): restore keys chosen over Block Store: Google Play requires sign-in restoration from
+  April 2027 and counts Block Store only for integrations live by 2026-09-30. The stage-4 restore secret (Block
+  Store) was removed the same day (V31).
+- 2026-12-11 (stage 8, V32): household deletion with a 30-day restore.

@@ -11,10 +11,12 @@ paths:
 
 # Accounts, households, admin dashboard
 
-## Accounts rebuild (stage 4 of `../docs/accounts-simplification.md`, built 2026-12-09, V28)
-The spec is the source of decisions ([D]); this is where they live in the code. No compatibility with app 1.x:
-the old account endpoints (register, login, password, join, invitations, login codes, members, `/v1/admin/users`)
-are gone (404). Backend and app ship together (stage 5); the default household's data must stay unchanged.
+Dated history, rejected options and migration notes: `docs/decisions.md` ("Accounts"). The reasons behind the
+model: `../docs/accounts-simplification.md` (read one section, not the whole file).
+
+## Accounts (V28)
+The account endpoints of app 1.x (register, login, password, join, invitations, login codes, members,
+`/v1/admin/users`) do not exist (404).
 
 - Model: `person` (renamed `app_user`, same ids, so `user_id` columns in captures, revisions and the AI ledger still
   point to it; names not unique, 1–50 chars), `household.owner_person_id` (NULL for migrated households until a
@@ -57,15 +59,14 @@ are gone (404). Backend and app ship together (stage 5); the default household's
   `usage.recipes`); RecipeView and the sync feed say `sample: true`. Admin-made households get none. The app bundles a
   byte-identical copy (`RecipeDealerAndroid/app/src/main/assets/samples/starter.json`) for its preview mode: change
   both. The regression run deletes them from its household first (a szarlotka case would wait for a decision).
-- Restore keys (stage 7, V30; chosen over Block Store 2026-12-11: Google Play requires sign-in restoration from
-  April 2027 and counts Block Store only for integrations live by 2026-09-30): `auth/RestoreKeys` + `auth/WebAuthn`
+- Restore keys (V30; Block Store is not used, see decisions): `auth/RestoreKeys` + `auth/WebAuthn`
   (minimal CBOR, COSE → SPKI, ES256). The device registers the public half (`POST /v1/me/restore-key/options`,
   `PUT /v1/me/restore-key`, one per device); a new phone signs a stateless HMAC challenge (`POST /v1/auth/restore/
   options`, `POST /v1/auth/restore` → `restore_ticket`, the key not used yet) and `POST /v1/devices/rotate` with the
   ticket uses the key up (`RestoreKeys.consume`, same transaction as the new device). rpId `recipedealer.com` in
   both environments; `user.id` = the environment's host (the app reads it from `userHandle`). Origin, user presence
   and sign count are not checked (the system binds the key to the package; the get is silent). `GET /v1/me`
-  `restoreKey`. The stage-4 restore secret (Block Store) was removed 2026-12-11 (V31). Tests: `RestoreKeyTest`,
+  `restoreKey`. Tests: `RestoreKeyTest`,
   `WebAuthnTest`.
 - Pages `/j`, `/revert` and `/delete` (`web/PageController`, `static/pages/`): own security chain, strict CSP, fragment read
   with `textContent` only; Caddy routes them on recipedealer.com (`deploy/edge/Caddyfile`).
@@ -75,7 +76,7 @@ are gone (404). Backend and app ship together (stage 5); the default household's
   `HouseholdMigrationTest` (checksums of untouched tables across V28). Test doubles `TestMail`, `TestGoogle`,
   `TestDomains` (`.invalid` has no MX); helpers in `TestAuth`.
 - Households: at most `MAX_HOUSEHOLDS` (20) live, 10 new per hour (in memory); the default household cannot be
-  deleted. Deleting (stage 8, V32, `data-lifecycle.md`): `HouseholdService.deleteHousehold(id, how[, forGood])` sets
+  deleted. Deleting (V32, `data-lifecycle.md`): `HouseholdService.deleteHousehold(id, how[, forGood])` sets
   `purge_after` = now + `HOUSEHOLD_RESTORE_DAYS` (30); devices are **paused**, not revoked
   (`DeviceTokenService.Paused` → `BearerTokenFilter.PAUSED` → 403 `household_deleted` with `householdName`,
   `restorableUntil`, written by `SecurityConfig`'s entry point); empty household (no own recipe, no capture) or the
@@ -88,13 +89,13 @@ are gone (404). Backend and app ship together (stage 5); the default household's
   /v1/devices/disconnect` (paused or working device leaves). Admin: restore, login code (only an e-mail login), purge,
   recorded in `admin_action`. Tests: `HouseholdDeletionTest`.
 
-## Admin dashboard (agreed 2026-11-25, stage 2.5)
+## Admin dashboard
 - `https://<server>/admin/`: static page (`static/admin/`: `index.html`, `admin.css`, `admin.js`, vanilla JS, Polish
-  UI) in the admin security chain; the browser's Basic login prompt, no login form. User, 2026-11-25: views of
-  everything but **edits only through specific actions** (no raw table editor): household name, limits and plans,
-  person name and removal, device name and revocation, enrollment, creating and deleting households, re-read with AI,
-  backups, API key check, the e-mail login switch. Since the rebuild the admin assigns no logins or owners.
-  Content edits (recipes, tags, captures) are deliberately not in the dashboard.
+  UI) in the admin security chain; the browser's Basic login prompt, no login form. Views of everything but **edits
+  only through specific actions** (no raw table editor): household name, limits and plans, person name and removal,
+  device name and revocation, enrollment, creating and deleting households, re-read with AI, backups, API key check,
+  the e-mail login switch. The admin assigns no logins or owners. Content edits (recipes, tags, captures) are
+  deliberately not in the dashboard.
 - A household the admin creates has no persons and no owner (owner actions 409 `owner_missing`); devices come from
   admin enrollments.
 - Admin Basic login: the admin chain has its own `DaoAuthenticationProvider` with `VerifiedPasswordCache` (a matching
@@ -110,13 +111,13 @@ are gone (404). Backend and app ship together (stage 5); the default household's
 - Try it locally: `./mvnw spring-boot:test-run` (`TestRecipeDealerApplication`: Testcontainers DB, admin `admin` /
   `test-admin-password`), or the `backend-local` preview in `../.claude/launch.json`; the database starts empty.
 
-## Plans, limits and the AI ledger (agreed 2026-12-08, stage 1 of `../docs/accounts-simplification.md` §14)
+## Plans, limits and the AI ledger (`../docs/accounts-simplification.md` §14)
 - Package `plan`. Limits (`Limit`: column name in the DB, key in the API): `recipes`, `ai_total` / `aiTotal`,
   `ai_monthly` / `aiMonthly`, `captures_per_day`, `misses_per_day` / `aiMissesPerDay`, `devices`, `llm_budget_usd`.
   Plan catalog `plan_limit` (free: 25 recipes, 10 AI in total, fuse 0.50 USD; premium: 1000 recipes, 50 AI per
   month, fuse 5 USD; both 10 misses / 24 h, 100 captures / day, 10 devices), household overrides `household_limit`
-  (optional `valid_until`), template for new households `new_household_limit` (40 recipes, fuse 1.00 USD: what
-  households had before; `Limits.applyTemplate` at creation, app and admin), history `limit_change` (every admin
+  (optional `valid_until`), template for new households `new_household_limit` (40 recipes, fuse 1.00 USD;
+  `Limits.applyTemplate` at creation, app and admin), history `limit_change` (every admin
   change: who, old / new, `unlimited` vs not set). NULL value = no limit. Effective = override while valid, else the
   plan's (`Limits.effective`). The default household has all 7 overridden with "no limit" (V26); other households
   got their old recipe limit and budget as overrides.
@@ -137,12 +138,10 @@ are gone (404). Backend and app ship together (stage 5); the default household's
 - `LimitPoller` (worker on, every 5 min): `WaitingCaptures.sweepReservations` (reserved > 30 min with no queued /
   running job → released, capture `PROCESSING_FAILED`, `admin_alarm` `hanging_ai_reservation`), then `resume`
   (captures waiting with those reasons and no job: a waiting NEW is applied once there is room, others are reserved
-  and enqueued from the first LLM step). On the first deploy this also re-reads old `LLM_BUDGET_EXCEEDED` captures of
-  households that are allowed now.
-- `captures_per_day` is enforced at upload since stage 2 (`data-lifecycle.md`); `devices` since stage 4
-  (`DeviceSlots`).
+  and enqueued from the first LLM step).
+- `captures_per_day` is enforced at upload (`data-lifecycle.md`); `devices` by `DeviceSlots`.
 - Admin: `AdminPlanController` (plans, template, household limits, premium, AI grants, alarms); dashboard tab
   "Plany i limity", per-household dialog "Limity", alarms in the overview. HouseholdView (`GET /v1/me`): `plan`,
-  `premiumUntil`, `limits`, `usage` (the 1.x fields `recipeLimit`, `llmBudgetUsd`, `llmSpentUsd` went with the rebuild).
+  `premiumUntil`, `limits`, `usage`.
 - Flyway `ignore-migration-patterns: ""`: an unknown applied migration (a newer backend's) fails startup instead of
   being ignored silently (rollback guard).

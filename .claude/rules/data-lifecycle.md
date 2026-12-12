@@ -19,24 +19,23 @@ paths:
 # Photos, blobs, deletion, backups
 
 Data collected, processors, retention or deletion changed → update `www/privacy.html` in the same commit.
+Dated history, measurements and rejected options: `docs/decisions.md` ("Data lifecycle").
 
-## Backups (agreed 2026-10-26)
+## Backups
 - On request through the admin API: ZIP with `pg_dump` + blobs + manifest in `/srv/recipedealer/backups`, kept until
   deleted. The app image carries `postgresql-client-18` from PGDG, pinned to the postgres image's version
   (`18.6-1.pgdg24.04+2`); bump both together. Tests dump inside the Testcontainers container instead.
 - Restore only on the server (`deploy/restore.sh`), never through the API; it saves a pre-restore dump first.
-- Later option, not decided: off-site copies (restic to a Hetzner Storage Box / Object Storage).
 
-## Capture deletion (user, 2026-10-28; e.g. an invoice shared by mistake)
+## Capture deletion
 `DELETE /v1/captures/{id}` (`CaptureDeletionService`) removes a capture that never became a recipe completely (rows,
 runs, decisions, and the blobs nothing else uses; files after the commit). 409 `capture_applied` /
 `extraction_in_progress`. The capture tables stay immutable: V15 allows `DELETE` only in a transaction with
 `set_config('rd.delete_capture', 'on', true)`. A backup running at that moment can fail on the vanished file; run it
 again.
 
-## Permanent deletion (agreed 2026-11-27)
-- User: deleted means gone for good; nothing can be restored (a manual dump before the switch is in
-  `/srv/recipedealer/manual-backups/pre-hard-delete-2026-11-27/`).
+## Permanent deletion
+- Deleted means gone for good: nothing can be restored after the purge.
 - Accounts: wiped at once (`DeviceTokenService.deleteUser`, see `.claude/rules/accounts-households.md`).
 - Recipes and households: `DELETE` marks them (`deleted_at`; a recipe's keys are freed at once), `PurgeService`
   purges them in the background (`PurgePoller`, every 5 min with the job worker) once no job of their captures is
@@ -44,18 +43,17 @@ again.
   - A recipe loses revisions, keys, tags, locks, taggings, translations and the captures only it used (runs,
     decisions, attachments, photos, files). The row stays as the sync tombstone with `purged_at` (head and content
     columns NULL; the sync feed LEFT JOINs the head). A capture another recipe still uses stays.
-  - A household loses everything incl. users, devices and the household row (no tombstones: no device is left).
-    Since stage 8 (2026-12-11, V32) only once `purge_after` passed (restore period, default 30 days; NULL for
-    households deleted before: `coalesce(purge_after, deleted_at)`). Meanwhile `HouseholdSources.stripDeleted` (with
-    the purge poller) removes its sources at once: captures that never became a recipe (with queued jobs) go
-    completely, applied captures lose their originals (`OriginalsCleanup.removeNow`, the thumbnail kept as WebP);
-    `sources_removed_at` marks it done (not while a job runs). The capture body (contract JSON incl. page text) of
-    applied captures waits for the purge with its recipe (immutable rows; a deviation from the plan's "treści
-    przechwyceń at once", told the user).
+  - A household loses everything incl. users, devices and the household row (no tombstones: no device is left),
+    only once `purge_after` passed (V32, restore period, default 30 days; NULL for households deleted before V32:
+    `coalesce(purge_after, deleted_at)`). Meanwhile `HouseholdSources.stripDeleted` (with the purge poller) removes
+    its sources at once: captures that never became a recipe (with queued jobs) go completely, applied captures lose
+    their originals (`OriginalsCleanup.removeNow`, the thumbnail kept as WebP); `sources_removed_at` marks it done
+    (not while a job runs). The capture body (contract JSON incl. page text) of applied captures waits for the purge
+    with its recipe (immutable rows).
 - Revisions can be deleted like captures (V24: `recipe_revision_delete_guard`, same `rd.delete_capture` switch;
   `CaptureDeletionService.allowDeletes`). `BlobJanitor` deletes blob rows nothing refers to, files after the commit.
 
-## Photo storage (agreed 2026-11-27)
+## Photo storage
 - Every photo the server stores (uploads, web copies, PDF photos, dish cut-outs) is WebP of at most 1280 px
   (`Images.photo`, quality 80, no metadata), encoded by `cwebp` (Ubuntu package `webp`, pinned in the Dockerfile,
   installed in CI; Java has no WebP encoder) from PPM on stdin. Reading WebP: TwelveMonkeys `imageio-webp`. A web
@@ -63,57 +61,50 @@ again.
   `dish_photo`, `pdf_image`, `web_image`.
 - Older JPEGs: `PhotoService.convertToWebp` (with the purge poller) converts dish, PDF and web photos and moves the
   recipes' thumbnails (bumping `updated_at`); uploads stay JPEG (immutable revisions name them by hash).
-- Only current photos (`PhotoService.sweep`, nightly 04:30 and after a purge): an upload no live head shows and no
-  thumbnail / not-done capture needs goes at once if a revision or capture named it (replaced), after 7 days if
-  nothing ever did; web copies no live head shows; dish and PDF photos of done captures that are no thumbnail (row
-  kept, blob NULL, so nothing is searched or cut out again). Restoring a revision drops its deleted `blob:` photo
-  (`withoutDeletedPhotos`) instead of 400.
-- Phone attachments: see "Originals" below (until 2026-12-08 kept while their recipe existed). The app already sends
-  photos as upright JPEG ≤ 1600 px.
+- Only current photos (`PhotoService.sweep` via `PhotoCleanupPoller`, nightly 04:30 and after a purge): an upload no
+  live head shows and no thumbnail / not-done capture needs goes at once if a revision or capture named it
+  (replaced; older revisions do not keep their photos), after 7 days if nothing ever did
+  (`recipedealer.photos.unused-grace`); web copies no live head shows; dish and PDF photos of done captures that are
+  no thumbnail (row kept, blob NULL, so nothing is searched or cut out again). Restoring a revision drops its deleted
+  `blob:` photo (`withoutDeletedPhotos`) instead of 400.
+- Phone attachments: see "Originals" below. The app already sends photos as upright JPEG ≤ 1600 px.
 
-## Recipe photos from the phone (agreed 2026-10-24 option a, built 2026-11-03)
+## Recipe photos from the phone
 - `POST /v1/blobs` (part `image`, `PhotoService`): whatever is sent is re-encoded as WebP ≤ 1280 px on the longer
-  edge (user, 2026-11-03: camera photos of several MB must not fill the storage; WebP since 2026-11-27); huge images
-  are decoded subsampled. Row in `user_photo`. EXIF orientation is not applied (the app sends the photo upright).
+  edge (camera photos of several MB must not fill the storage); huge images are decoded subsampled. Row in
+  `user_photo`. EXIF orientation is not applied (the app sends the photo upright).
 - The recipe references it in its content: `images[0] = "blob:<sha256>"`, saved as a normal USER revision (history,
-  edit lock). Not a `data:` URI (rejected: bloats every sync). A revision naming an unknown `blob:` is 400
-  `unknown_photo`. Thumbnail order: user photo, then `web_image`, then capture photo (`RecipeRepository`).
+  edit lock). Not a `data:` URI (it bloats every sync). A revision naming an unknown `blob:` is 400 `unknown_photo`.
+  Thumbnail order: user photo, then `web_image`, then capture photo (`RecipeRepository`).
 - A capture may carry the ref in `recipe.images[0]` too (the app's manual entry / corrected preview); the new recipe
   keeps it like any page photo. Not validated at upload: an unknown ref simply gives no thumbnail.
-- Photos that are not current are deleted by `PhotoCleanupPoller` (daily 04:30; grace for never-used uploads
-  `recipedealer.photos.unused-grace`, 7 days); since 2026-11-27 older revisions no longer keep theirs (see "Photo
-  storage").
 
-## Web photos (agreed 2026-10-27)
+## Web photos
 `WebImageService` downloads live heads' `images[0]` into the blob store (`web_image`, one row per URL; poll every
 minute with the job worker; 404 / not an image / too large / private address = given up, other failures retried 1 h,
 4 h, 16 h, … up to 5 attempts). `thumbnail_blob` = that copy, else the newest capture photo of the recipe. Never
 fetch from private addresses (`allow-private-addresses` is for tests only).
 
-## PDF photos (2026-10-28)
+## PDF photos
 `PdfImageService` (PDFBox, poll every minute with the job worker) searches every PDF attachment once: the largest image
 (shorter edge ≥ 200 px, stencil masks ignored, images in forms included) of the first page that has one, pages in
-order; no image → no photo, pages are never rendered. Stored as WebP ≤ 1280 px (JPEG ≤ 1600 px before 2026-11-27) in
-`pdf_image` (one row per attachment, also for "none" / damaged) and used like a photo attachment for the thumbnail.
+order; no image → no photo, pages are never rendered. Stored as WebP ≤ 1280 px in `pdf_image` (one row per
+attachment, also for "none" / damaged) and used like a photo attachment for the thumbnail.
 
-## Originals (agreed 2026-12-08, stage 2 of `../docs/accounts-simplification.md` §14 "Przechowywanie")
+## Originals and upload limits
 - `OriginalsCleanup` (nightly with `PhotoCleanupPoller`): attachments of captures that are `done`, with no active job,
   whose last decision (`capture_resolution.applied_at`) and state change are older than `recipedealer.originals.keep-for`
-  (7 days); the default household is left out (regression corpus, model comparisons). Reason: the "re-read with AI"
-  button is gone from the app (2026-12-02), the app never shows originals; 7 days cover "try again" and an admin
-  reprocessing to fix our mistake, and match the photo grace and the backups.
+  (7 days); the default household is left out (regression corpus, model comparisons). The app never shows originals;
+  7 days cover "try again" and an admin reprocessing, and match the photo grace and the backups.
 - A photo / screenshot that is a live recipe's thumbnail is kept first as a WebP (`Images.photo`) in `dish_photo` of
   the capture's newest succeeded run without one (its heuristic run), so `RecipeRepository.CAPTURE_PHOTO` uses it;
   no such run → the capture keeps its originals (warning). PDF photos (`pdf_image`, FK to `capture_attachment` dropped
   in V27) and dish cut-outs stay anyway.
 - Attachment rows are deleted with the `rd.delete_capture` switch and recorded in `attachment_removal`; files go
   through `BlobJanitor` once nothing else uses them (the same file can be in several households).
-- Mode `recipedealer.originals.mode` / `ORIGINALS_CLEANUP`: `delete` (default since 2026-12-09), `dry-run` (logs
-  every file it would remove), `off`. The dry run of 2026-12-09 04:30 was reviewed: stage listed the one decided
-  capture of "Testowy" older than 7 days (a 2.9 MB PDF), skipped its waiting one; production listed nothing (all 17
-  originals, 11 MB, belong to the default household).
-- Upload limits (stage 2, `CaptureIngestService`, `recipedealer.captures.*`, for every household): capture part
-  ≤ 1 MiB (413 `capture_too_large`), ≤ 10 pages (PDF pages counted with PDFBox + one per photo / screenshot; 400
+- Mode `recipedealer.originals.mode` / `ORIGINALS_CLEANUP`: `delete` (default), `dry-run` (logs every file it would
+  remove), `off`.
+- Upload limits (`CaptureIngestService`, `recipedealer.captures.*`, for every household): capture part ≤ 1 MiB (413
+  `capture_too_large`), ≤ 10 pages (PDF pages counted with PDFBox + one per photo / screenshot; 400
   `too_many_pages`), plan limit `captures_per_day` within 24 h under the household lock (429 `too_many_captures`,
   the app retries). Only new captures; a stored one sent again is 200.
-

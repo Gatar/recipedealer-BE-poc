@@ -14,12 +14,13 @@ Shared rules (language, contract, deployment order, VPS, permission pitfalls): `
   The Postman collection `docs/RecipeDealer.postman_collection.json` (v2.1, no secrets in it) follows the same
   changes; no test checks it. Checklist: `api-change` skill (`../.claude/skills/`).
 - Where knowledge goes: rules, cross-cutting invariants and pitfalls here; notes for one area in `.claude/rules/`
-  (loaded when matching files are read or edited). Keep this file short.
+  (loaded when matching files are read or edited), written as the current state; dated history, measurements and
+  rejected options in `docs/decisions.md`. Keep this file short.
 
 ## Area notes (`.claude/rules/`, read the file when working on the area)
 - `llm.md`: extraction cascade, Claude requests and errors, auto-NEW, dish photo cut-out, photos kept in content,
   speech-to-text of reels (Mistral).
-- `tags-translation.md`: tag catalog, automatic tagging (prompt `t2`, effort comparison), translation (`r2`).
+- `tags-translation.md`: tag catalog, automatic tagging (prompt `t2`), translation (`r2`).
 - `accounts-households.md`: the accounts rebuild (persons, owner logins, Google / e-mail codes, tickets, sessions,
   pairing codes, owner confirmation, identity changes, mail), devices, households, plans and limits, AI ledger,
   admin dashboard.
@@ -36,7 +37,7 @@ Shared rules (language, contract, deployment order, VPS, permission pitfalls): `
   `needsReview` when ingredients/steps come only from `heuristic`, `ocr` or `page` (and every LLM result, stage `llm`).
 - Identity keys come from `raw.web.canonicalUrl` (fallback `source.url`) and `raw.web.jsonLdRecipeId`.
 - Admin rate limit: 5 failed admin authentications per hour, global (not per IP), then 429 for all admin calls.
-- `DELETE /v1/recipes/{id}` (tombstone in the sync feed; purged for good since 2026-11-27).
+- `DELETE /v1/recipes/{id}` (tombstone in the sync feed; purged for good).
 - Nightly `pg_dump` at 01:30 server time via host cron; keep the last 7 dumps.
 - Upload limits: 25 MiB per file, 50 MiB per request (Spring "MB" = MiB, Caddy `50MiB`).
 - `DB_PASSWORD` stays as it is (Postgres is not published); never publish port 5432.

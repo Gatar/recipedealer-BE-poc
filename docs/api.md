@@ -39,7 +39,7 @@ same commit.
   | 410 | `recipe_gone`, `recipe_deleted`, `recipe_merged` | The recipe was deleted or merged |
   | 413 | `payload_too_large` | Over 25 MiB per file or 50 MiB per request |
   | 422 | `email_domain_invalid` | The address's domain does not accept mail |
-  | 429 | `too_many_requests` | Admin or login rate limit |
+  | 429 | `too_many_requests`, *(endpoint-specific)* | Admin or login rate limit; a limit of the endpoint (`export_limit_reached`) |
   | 503 | *(endpoint-specific)* | A feature switched off on the server (Google, e-mail codes, transcription) |
 
   Errors may carry more fields next to `error` and `details` (e.g. `replaceCandidate` of `device_limit_reached`).
@@ -661,6 +661,28 @@ owner with the ticket's login as primary. Body `{"ticket": "rt_…"}`.
 - **403** `owner_claim_not_allowed`, `invalid_ticket`.
 - **409** `owner_exists`, `email_has_household`.
 
+### POST /v1/household/export
+
+The household's data export (any device of the household, no owner confirmation, no body). The same file for every
+person: the whole household. Allowed **once per 30 days per household** (shared by all its devices); another one in
+that time only on request by e-mail (the admin's export below). An export that failed or was cut off does not count.
+
+- **200** `application/zip`, `Content-Disposition: attachment; filename="recipedealer-export-<yyyyMMdd>.zip"`,
+  `Cache-Control: no-store`:
+  - `export.json` (`exportVersion` 1, `exportedAt`): `household` (`householdId`, `name`, `createdAt`, `plan`,
+    `deletedAt` only when deleted), `logins` (as `GET /v1/household/logins`), `persons` (`personId`, `name`, `owner`,
+    `createdAt`), `devices` (`deviceId`, `personId`, `deviceName`, `deviceModel`, `createdAt`, `lastUsedAt`,
+    `revokedAt`), `recipes` (live ones, oldest first: `recipeId`, `createdAt`, `updatedAt`, `tags`, `urls`, `photos`
+    (paths in the ZIP), `recipe` (head content) and `revisions`: all of them, oldest first, with `revisionId`,
+    `parentId`, `head`, `origin`, `personId`, `personName`, `deviceId`, `captureId`, `createdAt`, `recipe`),
+    `captures` (`captureId`, `receivedAt`, `personId`, `deviceId`, `sourceType`, `sourceUrl`, `share` (the capture's
+    `share` object), `status`), `exports` (completed earlier exports: `startedAt`, `completedAt`, `source` `app |
+    admin`, `deviceId`). Missing values are omitted.
+  - `photos/<sha256>.webp` (older uploads `.jpg`): the uploaded photos the live recipes' heads show. Older revisions
+    may name a `blob:` photo that no longer exists (only current photos are kept).
+- **409** `export_running`: another export of the household is being written.
+- **429** `export_limit_reached`: a completed export within 30 days; `nextExportAt` (ISO time) next to `error`.
+
 ## Captures
 
 **Originals** (2026-12-08). The files a capture brought (PDFs, photos, screenshots) are kept until 7 days after its
@@ -1163,6 +1185,12 @@ limits apply). **202** · **400** · **404** · **409** `no_code_address` · **4
 Deletes a household for good now, on the owner's request (also a live one: deleted first; devices revoked; recorded;
 the owner's addresses get a mail). Purged at once, or by the purge poller within minutes when a job of its captures is
 running. **204** · **404** · **409** `default_household`.
+
+### GET /v1/admin/households/{householdId}/export
+
+The same ZIP as `POST /v1/household/export`, for requests by e-mail: no limit, not counted against the household's
+limit, recorded (`exports`, `source: admin`). Also for a household deleted within its restore period. **200**
+`application/zip` (`filename="recipedealer-export-<householdId>-<yyyyMMdd>.zip"`) · **404**.
 
 ### GET /v1/admin/plans
 

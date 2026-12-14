@@ -6,6 +6,7 @@ paths:
   - "src/main/java/com/gatar/recipedealer/webimage/**"
   - "src/main/java/com/gatar/recipedealer/pdfimage/**"
   - "src/main/java/com/gatar/recipedealer/backup/**"
+  - "src/main/java/com/gatar/recipedealer/export/**"
   - "src/main/java/com/gatar/recipedealer/common/Images.java"
   - "src/main/java/com/gatar/recipedealer/capture/CaptureDeletionService.java"
   - "src/main/java/com/gatar/recipedealer/auth/DeviceTokenService.java"
@@ -16,7 +17,7 @@ paths:
   - "Dockerfile"
 ---
 
-# Photos, blobs, deletion, backups
+# Photos, blobs, deletion, backups, export
 
 Data collected, processors, retention or deletion changed → update `www/privacy.html` in the same commit.
 Dated history, measurements and rejected options: `docs/decisions.md` ("Data lifecycle").
@@ -26,6 +27,18 @@ Dated history, measurements and rejected options: `docs/decisions.md` ("Data lif
   deleted. The app image carries `postgresql-client-18` from PGDG, pinned to the postgres image's version
   (`18.6-1.pgdg24.04+2`); bump both together. Tests dump inside the Testcontainers container instead.
 - Restore only on the server (`deploy/restore.sh`), never through the API; it saves a pre-restore dump first.
+
+## Household data export
+- `export/HouseholdExportService` (plan: `../docs/data-export.md`; terms section 7, privacy section 7): one ZIP for
+  the whole household, the same for owner, members and the admin: `export.json` (household, logins, persons, devices,
+  live recipes with **all** revisions, captures with `share` + source, completed exports) and `photos/` (uploads the
+  live heads show). No hashes or secrets. Built in one read-only REPEATABLE READ transaction, then streamed.
+- `POST /v1/household/export` (any device): once per 30 days per household (`household_export`, V34: a completed
+  `app` row; 429 `export_limit_reached` + `nextExportAt`), 409 `export_running` while another one is written (rows
+  older than 1 h count as dead). A failed or cut-off write sets `failed_at` and does not count.
+- `GET /v1/admin/households/{id}/export`: no limit, `source = admin`, for requests by e-mail (README procedure: only
+  to the owner's login address). Rows go with the household purge.
+- New personal data → add it to the export too (`export.json` lists everything the household has).
 
 ## Capture deletion
 `DELETE /v1/captures/{id}` (`CaptureDeletionService`) removes a capture that never became a recipe completely (rows,

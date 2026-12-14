@@ -26,7 +26,7 @@ Shared rules (language, contract, deployment order, VPS, permission pitfalls): `
   admin dashboard.
 - `dish-images.md`: default dish images (Haiku names the dish, FLUX sketch shared by dish key, catalog, limits,
   admin).
-- `data-lifecycle.md`: backups, capture deletion, permanent deletion and purge, photo storage (WebP), uploads, web
+- `data-lifecycle.md`: backups, household data export, capture deletion, permanent deletion and purge, photo storage (WebP), uploads, web
   and PDF photos.
 
 ## Decisions (agreed 2026-10-21)

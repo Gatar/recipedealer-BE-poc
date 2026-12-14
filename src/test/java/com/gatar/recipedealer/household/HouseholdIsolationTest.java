@@ -104,7 +104,10 @@ class HouseholdIsolationTest {
             "POST /v1/household/owner-transfer",
             "DELETE /v1/household/owner-transfer",
             "POST /v1/household/owner-transfer/accept",
-            "POST /v1/household/claim-owner");
+            "POST /v1/household/claim-owner",
+            // HouseholdExportTest: takes no ids, exports the caller's household only (another household's recipe
+            // never appears)
+            "POST /v1/household/export");
 
     @Autowired
     MockMvcTester mvc;

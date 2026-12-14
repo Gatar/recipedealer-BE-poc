@@ -1047,6 +1047,26 @@
           }
         },
         {
+          "name": "Export household",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/household/export",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "household",
+                "export"
+              ]
+            },
+            "description": "ZIP of the whole household (export.json + photos/). Once per 30 days per household: 429 export_limit_reached with nextExportAt; 409 export_running. Save the response to a file."
+          },
+          "response": []
+        },
+        {
           "name": "Add login",
           "request": {
             "method": "POST",
@@ -2544,6 +2564,28 @@
               ]
             },
             "description": "For good, on the owner's request (also a live one). 204; 404; 409 default_household."
+          },
+          "response": []
+        },
+        {
+          "name": "Export household (admin)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/households/{{householdId}}/export",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "households",
+                "{{householdId}}",
+                "export"
+              ]
+            },
+            "description": "Same ZIP as the device export, no limit, for requests by e-mail. 200; 404."
           },
           "response": []
         },

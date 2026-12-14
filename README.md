@@ -265,6 +265,20 @@ It asks for confirmation (`--yes` skips it) and first saves the current database
 A nightly dump has no blobs: restore `/srv/recipedealer/blobs` from the Hetzner backup of the same night if blobs
 were lost too (blobs newer than the dump are harmless: they are just unreferenced).
 
+### Household data export by e-mail
+
+Every device exports its household in the app once per 30 days per household (`POST /v1/household/export`, terms
+section 7). Another export within that time comes on request to privacy@recipedealer.com, free, within 30 days:
+
+1. The request must come from a live login address of the household (dashboard → household → logins). Only the
+   **owner** gets an export by e-mail: a member's address is unknown to the server, so a member is told to use the app
+   (it shows the next date) or to ask the owner.
+2. Download `https://api.recipedealer.com/v1/admin/households/<householdId>/export` (admin login in the browser; no
+   limit, not counted against the household's) and send the ZIP **to that login address**, never to another one named
+   in the mail, with a link to the privacy policy.
+3. Too large for one mail: several mails, or `export.json` first and the photos after.
+4. Requests that are clearly excessive (every few days) may be refused with a reason (GDPR Art. 12(5)).
+
 ### LLM extraction (Claude)
 
 1. Create an API key in the Claude Console (console.anthropic.com → API keys), ideally in its own workspace with a

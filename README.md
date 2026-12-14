@@ -198,7 +198,9 @@ with the Cloudflare proxy on, issuing fails).
   block, no certificate), so they cannot connect.
 - `recipedealer.com` (A record): the website, static files from `www/` in this repository (the deploy copies them to
   `/srv/recipedealer/app/www`, mounted into Caddy as `/srv/www`): title page, `privacy.html` (privacy policy, the
-  Google Play listing links it) and `delete-account.html` (account deletion page for Google Play). `/admin`,
+  Google Play listing links it), `terms.html` (terms of service, Polish binding with an English translation; the
+  app links it) and `delete-account.html` (account deletion page for Google Play); a missing page gets `404.html`
+  with status 404 (`handle_errors` in the Caddyfile; the backend's own 404s pass unchanged). `/admin`,
   `/admin/*` and `/v1/admin/*` are proxied to the app, so the admin dashboard opens at
   `https://recipedealer.com/admin/` (it works on `api.recipedealer.com` too).
 - `www.recipedealer.com` (A record): redirects permanently to `https://recipedealer.com` with the same path.

@@ -34,6 +34,13 @@ recipedealer.com {
 		root * /srv/www
 		file_server
 	}
+	# A missing static page gets www/404.html with status 404 (file_server keeps the error's status). Backend
+	# responses are not errors here, so the backend's own 404s pass unchanged.
+	handle_errors 404 {
+		root * /srv/www
+		rewrite * /404.html
+		file_server
+	}
 	log
 }
 

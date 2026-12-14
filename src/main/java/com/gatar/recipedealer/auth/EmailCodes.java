@@ -25,6 +25,8 @@ import com.gatar.recipedealer.web.ApiException;
  * Limits, in memory: per address 5 mails an hour and 10 a day, 15 wrong codes a day (then every code of the address
  * is void until fewer than 15 are left in the last 24 h); per client address and per network (IPv4 /24, IPv6 /48) on
  * mails; wrong codes also count in {@link LoginRateLimiter}. No global lock: unusual totals only raise an alarm.
+ * The Google Play reviewers' address ({@link AuthProperties#reviewEmail()}) gets no mail and no stored code: while the
+ * admin switch is on, its fixed code works (same wrong-code limits); while off, its codes are wrong like any other.
  */
 @Component
 public class EmailCodes {
@@ -86,6 +88,9 @@ public class EmailCodes {
             throw ApiException.badRequest("purpose must be one of " + PURPOSES);
         }
         String key = EmailAddresses.key(address);
+        if (reviewAddress(key)) {
+            return;  // nothing to send: the reviewers have the fixed code from Play Console
+        }
         requireAcceptingDomain(address, key);
         String client = LoginRateLimiter.clientAddress();
         if (client != null && !LoginRateLimiter.loopback(client)
@@ -135,6 +140,12 @@ public class EmailCodes {
             throw tooMany();
         }
         String digits = code == null ? "" : code.replaceAll("\\s", "");
+        if (reviewAddress(key)) {
+            if (settings.reviewLoginEnabled() && ServerSecret.same(hash(key, digits), hash(key, properties.reviewCode().strip()))) {
+                return tickets.issue(VerifiedIdentity.email(address));
+            }
+            return wrongCode(key);
+        }
         byte[] hash = hash(key, digits);
         record Code(UUID id, byte[] hash) {
         }
@@ -153,6 +164,11 @@ public class EmailCodes {
                 return tickets.issue(VerifiedIdentity.email(address));
             }
         }
+        return wrongCode(key);
+    }
+
+    /** Counts a wrong code for the address and its valid codes, then 403 {@code invalid_code}. */
+    private Tickets.TicketView wrongCode(String key) {
         rateLimiter.failure(RATE_KEY);
         wrongDay.add(key);
         jdbc.sql("""
@@ -166,6 +182,11 @@ public class EmailCodes {
         alarmIfUnusual("wrong", properties.alarmWrongCodesPerHour(), lastWrongAlarm,
                 "unusually many wrong e-mail codes within an hour");
         throw new ApiException(HttpStatus.FORBIDDEN, "invalid_code", "the code is wrong, used or expired");
+    }
+
+    /** Whether the address is the Google Play reviewers' one (configured; the switch is checked on verify). */
+    private boolean reviewAddress(String key) {
+        return properties.reviewConfigured() && key.equals(EmailAddresses.key(EmailAddresses.checked(properties.reviewEmail())));
     }
 
     /** Deletes codes that expired more than a day ago. */

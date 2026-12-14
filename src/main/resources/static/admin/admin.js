@@ -399,7 +399,12 @@ async function loadAlarms() {
 
 async function loadOverview() {
     const o = await api('/overview');
-    document.getElementById('email-login-switch').checked = (await api('/login-settings')).emailLoginDisabled;
+    const login = await api('/login-settings');
+    document.getElementById('email-login-switch').checked = login.emailLoginDisabled;
+    document.getElementById('review-login-switch').checked = login.reviewLoginEnabled;
+    document.getElementById('review-login-switch').disabled = !login.reviewLoginConfigured && !login.reviewLoginEnabled;
+    document.getElementById('review-login-status').textContent = login.reviewLoginConfigured
+        ? '' : 'Adres i kod recenzentów nie są ustawione na serwerze (AUTH_REVIEW_EMAIL, AUTH_REVIEW_CODE).';
     document.getElementById('social-media-switch').checked = (await api('/client-settings')).socialVideoMediaDisabled;
     const openAlarms = await loadAlarms();
     const card = (label, value, sub) => el('div', {class: 'card'},
@@ -707,6 +712,12 @@ document.getElementById('email-login-switch').addEventListener('change', async e
     }
     await run(() => api('/login-settings', {method: 'PATCH', body: {emailLoginDisabled: disabled}}),
         disabled ? 'Logowanie kodem z maila wyłączone.' : 'Logowanie kodem z maila włączone.');
+    await refresh('overview');
+});
+document.getElementById('review-login-switch').addEventListener('change', async e => {
+    const enabled = e.target.checked;
+    await run(() => api('/login-settings', {method: 'PATCH', body: {reviewLoginEnabled: enabled}}),
+        enabled ? 'Logowanie recenzentów włączone.' : 'Logowanie recenzentów wyłączone.');
     await refresh('overview');
 });
 document.getElementById('social-media-switch').addEventListener('change', async e => {

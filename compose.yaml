@@ -42,11 +42,14 @@ services:
       MAX_HOUSEHOLDS: ${MAX_HOUSEHOLDS:-20}
       HOUSEHOLD_RESTORE_DAYS: ${HOUSEHOLD_RESTORE_DAYS:-30}
       # Logins (docs/accounts-simplification.md): server secret (HMAC), website for QR and mail links, Google web
-      # client id, stage-only test tickets.
+      # client id, stage-only test tickets,
+      # the Google Play reviewers' address and fixed code.
       AUTH_SECRET: ${AUTH_SECRET:?AUTH_SECRET must be set in .env}
       PUBLIC_URL: ${PUBLIC_URL:-https://recipedealer.com}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       AUTH_TEST_TICKETS: ${AUTH_TEST_TICKETS:-false}
+      AUTH_REVIEW_EMAIL: ${AUTH_REVIEW_EMAIL:-}
+      AUTH_REVIEW_CODE: ${AUTH_REVIEW_CODE:-}
       # SMTP (Scaleway Transactional Email): one key for production and stage; empty host only logs mails.
       MAIL_HOST: ${MAIL_HOST:-}
       MAIL_PORT: ${MAIL_PORT:-587}

@@ -59,6 +59,8 @@ class LoginTest {
     @AfterEach
     void switchBack() {
         settings.setEmailLoginDisabled(false, "test");
+        settings.setReviewLoginEnabled(false, "test");
+        codes.reset();
     }
 
     private MvcTestResult start(String email) {
@@ -175,6 +177,36 @@ class LoginTest {
                 .hasStatus(403);
         assertThat(mvc.post().uri("/v1/admin/test-tickets").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"email\": \"" + email + "\"}")).hasStatus(401);
+    }
+
+    @Test
+    void theReviewersAddressLogsInWithItsFixedCodeOnlyWhileTheSwitchIsOn() {
+        String email = "play.review@example.org";
+        assertThat(start(email)).hasStatus(202);
+        assertThat(mail.to(email)).isEmpty();
+        // off by default: the fixed code is just a wrong code
+        assertThat(verify(email, "246810")).hasStatus(403).bodyJson().extractingPath("$.error").isEqualTo("invalid_code");
+        rateLimiter.reset();
+
+        var on = mvc.patch().uri("/v1/admin/login-settings").header(HttpHeaders.AUTHORIZATION, TestAuth.adminBasic())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"reviewLoginEnabled\": true}").exchange();
+        assertThat(on).hasStatusOk();
+        assertThat(JsonPath.<Boolean>read(TestAuth.body(on), "$.reviewLoginEnabled")).isTrue();
+        assertThat(JsonPath.<Boolean>read(TestAuth.body(on), "$.reviewLoginConfigured")).isTrue();
+        assertThat(JsonPath.<Boolean>read(TestAuth.body(on), "$.emailLoginDisabled")).isFalse();
+
+        assertThat(verify(email, "135790")).hasStatus(403);
+        rateLimiter.reset();
+        // the code works again and again (several reviewers), in the address's other spellings too
+        for (String spelling : new String[] {email, "Play.Review@example.org"}) {
+            var ticket = verify(spelling, "246 810");
+            assertThat(ticket).hasStatusOk();
+            assertThat(JsonPath.<String>read(TestAuth.body(ticket), "$.ticket")).startsWith("rt_");
+        }
+        // another address cannot use it
+        assertThat(verify("other-" + sfx + "@example.org", "246810")).hasStatus(403);
+        assertThat(mvc.patch().uri("/v1/admin/login-settings").header(HttpHeaders.AUTHORIZATION, TestAuth.adminBasic())
+                .contentType(MediaType.APPLICATION_JSON).content("{}")).hasStatus(400);
     }
 
     @Test

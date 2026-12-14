@@ -18,6 +18,9 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param wrongCodesPerDay     wrong codes per address within 24 h; then every code of the address is void
  * @param mailsPerAddressHour  e-mails per client address (IPv6 /64) within an hour; {@code mailsPerNetworkHour} per
  *                             IPv4 /24 or IPv6 /48
+ * @param reviewEmail          the Google Play reviewers' address ({@code AUTH_REVIEW_EMAIL}): no mail, no MX check,
+ *                             the code is {@code reviewCode} ({@code AUTH_REVIEW_CODE}, 6 digits) while the admin switch
+ *                             is on; both empty = no reviewer login
  */
 @ConfigurationProperties("recipedealer.auth")
 public record AuthProperties(String secret,
@@ -40,7 +43,25 @@ public record AuthProperties(String secret,
                              @DefaultValue("10") int mailsPerAddressHour,
                              @DefaultValue("30") int mailsPerNetworkHour,
                              @DefaultValue("100") int alarmMailsPerHour,
-                             @DefaultValue("200") int alarmWrongCodesPerHour) {
+                             @DefaultValue("200") int alarmWrongCodesPerHour,
+                             String reviewEmail,
+                             String reviewCode) {
+
+    public AuthProperties {
+        boolean email = reviewEmail != null && !reviewEmail.isBlank();
+        boolean code = reviewCode != null && !reviewCode.isBlank();
+        if (email != code) {
+            throw new IllegalStateException("AUTH_REVIEW_EMAIL and AUTH_REVIEW_CODE must be set together");
+        }
+        if (code && !reviewCode.strip().matches("\\d{6}")) {
+            throw new IllegalStateException("AUTH_REVIEW_CODE must be 6 digits");
+        }
+    }
+
+    /** Whether the reviewer address and code are configured (the admin switch decides whether they work). */
+    public boolean reviewConfigured() {
+        return reviewEmail != null && !reviewEmail.isBlank();
+    }
 
     public boolean googleEnabled() {
         return googleClientId != null && !googleClientId.isBlank();

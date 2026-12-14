@@ -40,6 +40,10 @@ recipedealer:
     google-client-id: ${GOOGLE_CLIENT_ID:}
     # Stage only: POST /v1/admin/test-tickets and no MX check / no mail for addresses @test.recipedealer.com.
     test-tickets: ${AUTH_TEST_TICKETS:false}
+    # Google Play reviewers (docs/play-store-app.md §5): this address logs in with this fixed 6-digit code, no mail,
+    # while the admin switch "Logowanie recenzentów Google" is on. Both empty: no reviewer login. Never in the repo.
+    review-email: ${AUTH_REVIEW_EMAIL:}
+    review-code: ${AUTH_REVIEW_CODE:}
   mail:
     # Scaleway Transactional Email over SMTP (587, STARTTLS); one key for production and stage. Empty host: mails are
     # only logged.

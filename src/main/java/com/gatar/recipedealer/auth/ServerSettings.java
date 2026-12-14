@@ -16,6 +16,12 @@ public class ServerSettings {
      */
     public static final String SOCIAL_VIDEO_MEDIA_DISABLED = "social_video_media_disabled";
 
+    /**
+     * "true": the Google Play reviewers' address logs in with its fixed code ({@code AUTH_REVIEW_EMAIL} /
+     * {@code AUTH_REVIEW_CODE}, docs/play-store-app.md §5). Off by default: the admin turns it on for a review.
+     */
+    public static final String REVIEW_LOGIN_ENABLED = "review_login_enabled";
+
     private final JdbcClient jdbc;
 
     public ServerSettings(JdbcClient jdbc) {
@@ -36,6 +42,14 @@ public class ServerSettings {
 
     public void setSocialVideoMediaDisabled(boolean disabled, String changedBy) {
         setFlag(SOCIAL_VIDEO_MEDIA_DISABLED, disabled, changedBy);
+    }
+
+    public boolean reviewLoginEnabled() {
+        return flag(REVIEW_LOGIN_ENABLED);
+    }
+
+    public void setReviewLoginEnabled(boolean enabled, String changedBy) {
+        setFlag(REVIEW_LOGIN_ENABLED, enabled, changedBy);
     }
 
     private boolean flag(String name) {

@@ -86,3 +86,8 @@ options. The rules hold the current state; read this only when the reason or the
   April 2027 and counts Block Store only for integrations live by 2026-09-30. The stage-4 restore secret (Block
   Store) was removed the same day (V31).
 - 2026-12-11 (stage 8, V32): household deletion with a 30-day restore.
+- 2026-12-13 (user, `../docs/play-store-app.md` §5): a fixed e-mail address and code for Google Play reviewers
+  instead of a ready household or a Gmail account (Google often stops a new device's Gmail login with 2-step
+  verification). One address only (Claude's proposal over "any address with the code": a smaller opening), the code
+  only in the server's environment and Play Console, off by default behind an admin switch; brute force is bounded
+  by the existing wrong-code limits (15 per address a day).

@@ -25,7 +25,7 @@ class TestTicketsSwitchTest {
     @Test
     void switchedOffTheEndpointIsNotThere() {
         var off = new AuthProperties("x".repeat(32), "https://recipedealer.com", null, "https://example.org", false,
-                "test.recipedealer.com", null, null, null, null, null, null, null, 5, 5, 10, 15, 10, 30, 100, 200);
+                "test.recipedealer.com", null, null, null, null, null, null, null, 5, 5, 10, 15, 10, 30, 100, 200, null, null);
         var controller = new AdminAuthController(off, null, null);
         assertThatThrownBy(() -> controller.testTicket(new AdminAuthController.TestTicketRequest(
                 "x@test.recipedealer.com"))).isInstanceOf(NotFoundException.class);

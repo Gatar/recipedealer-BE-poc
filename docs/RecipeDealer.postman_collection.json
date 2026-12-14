@@ -3193,6 +3193,39 @@
           }
         },
         {
+          "name": "Google Play reviewer login switch",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/login-settings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "login-settings"
+              ]
+            },
+            "description": "The Google Play reviewers' fixed code works while on (AUTH_REVIEW_EMAIL / AUTH_REVIEW_CODE).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reviewLoginEnabled\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
           "name": "Client settings",
           "request": {
             "method": "GET",

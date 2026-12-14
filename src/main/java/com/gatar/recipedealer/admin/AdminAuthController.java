@@ -57,18 +57,31 @@ public class AdminAuthController {
         return tickets.issue(VerifiedIdentity.email(address));
     }
 
-    /** {@code emailLoginDisabled}: the emergency switch (§4); new codes are refused with 503. */
-    public record LoginSettings(@NotNull Boolean emailLoginDisabled) {
+    /**
+     * {@code emailLoginDisabled}: the emergency switch (§4); new codes are refused with 503. {@code reviewLoginEnabled}:
+     * the Google Play reviewers' fixed code works; {@code reviewLoginConfigured} (read only): the address and code are
+     * set in the server's environment.
+     */
+    public record LoginSettings(Boolean emailLoginDisabled, Boolean reviewLoginEnabled, Boolean reviewLoginConfigured) {
     }
 
     @GetMapping("/login-settings")
     public LoginSettings loginSettings() {
-        return new LoginSettings(settings.emailLoginDisabled());
+        return new LoginSettings(settings.emailLoginDisabled(), settings.reviewLoginEnabled(), auth.reviewConfigured());
     }
 
+    /** Changes the switches present in the body; 400 when none is. */
     @PatchMapping("/login-settings")
-    public LoginSettings updateLoginSettings(@Valid @RequestBody LoginSettings request, Principal admin) {
-        settings.setEmailLoginDisabled(request.emailLoginDisabled(), admin.getName());
+    public LoginSettings updateLoginSettings(@RequestBody LoginSettings request, Principal admin) {
+        if (request.emailLoginDisabled() == null && request.reviewLoginEnabled() == null) {
+            throw ApiException.badRequest("emailLoginDisabled or reviewLoginEnabled is required");
+        }
+        if (request.emailLoginDisabled() != null) {
+            settings.setEmailLoginDisabled(request.emailLoginDisabled(), admin.getName());
+        }
+        if (request.reviewLoginEnabled() != null) {
+            settings.setReviewLoginEnabled(request.reviewLoginEnabled(), admin.getName());
+        }
         return loginSettings();
     }
 

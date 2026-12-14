@@ -52,6 +52,11 @@ The account endpoints of app 1.x (register, login, password, join, invitations, 
   are only logged.
 - Stage test path: `AUTH_TEST_TICKETS=true` (stage only) enables `POST /v1/admin/test-tickets` for
   `@test.recipedealer.com`; used by `StageRegressionTest` / the regression corpus.
+- Google Play reviewers (`../docs/play-store-app.md` §5): `AUTH_REVIEW_EMAIL` + `AUTH_REVIEW_CODE` (6 digits, only in
+  the server's environment and Play Console, both or neither, checked at startup). `EmailCodes.start` sends nothing for
+  that address (202, no MX check); `verify` accepts the fixed code only while the admin switch `server_setting`
+  `review_login_enabled` is on (`PATCH /v1/admin/login-settings` `reviewLoginEnabled`, dashboard "Logowanie"), off by
+  default; the usual wrong-code limits apply. The login is an ordinary e-mail login (founds / enters its household).
 - Sample pack (stage 6, V29): `recipe/SamplePack` loads `resources/samples/starter.json` (validated at startup) and
   `HouseholdService.found` copies it into every household founded by a login (USER revisions of the founder);
   `recipe.sample_pack` holds the pack name, the only way the server recognizes a sample (never by title / content).

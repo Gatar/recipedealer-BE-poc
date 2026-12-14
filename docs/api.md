@@ -280,6 +280,11 @@ Body `{"email": "ania@example.org", "code": "123456"}`.
 - **403** `invalid_code`: wrong, used, replaced or expired. Counts as a failed attempt.
 - **429** `too_many_requests`.
 
+The Google Play reviewers' address (server setting, given only in Play Console) has no mailed codes: `start` answers
+202 without a mail, and its fixed code works here while the admin switch `reviewLoginEnabled` is on (else 403
+`invalid_code`; the same wrong-code limits apply). Its login is an ordinary e-mail login: the first one founds a
+household, later ones enter it.
+
 ### POST /v1/auth/sessions
 
 A device for a login. Body `{"ticket": "rt_…", "personId": "…", "personName": "Ania", "householdName": "Dom",
@@ -1303,13 +1308,17 @@ The stage test path (only with `AUTH_TEST_TICKETS`, off in production). Body `{"
 
 ### GET /v1/admin/login-settings
 
-**200** `{"emailLoginDisabled": false}`.
+**200** `{"emailLoginDisabled": false, "reviewLoginEnabled": false, "reviewLoginConfigured": true}`.
+`reviewLoginConfigured`: the reviewers' address and code are set (`AUTH_REVIEW_EMAIL`, `AUTH_REVIEW_CODE`).
 
 ### PATCH /v1/admin/login-settings
 
-The emergency switch for e-mail codes (e.g. a flood of code mails). Body `{"emailLoginDisabled": true}`. While on,
-`POST /v1/auth/email/start` answers 503 `email_login_disabled`; Google and pairing codes keep working. **200** ·
-**400**.
+Body with one or both switches; a missing one stays. **200** · **400** (neither present).
+
+- `emailLoginDisabled`: the emergency switch for e-mail codes (e.g. a flood of code mails). While on,
+  `POST /v1/auth/email/start` answers 503 `email_login_disabled`; Google and pairing codes keep working.
+- `reviewLoginEnabled`: the Google Play reviewers' address logs in with its fixed code (see `POST
+  /v1/auth/email/verify`). Off by default.
 
 ### GET /v1/admin/client-settings
 

@@ -177,7 +177,9 @@ class HouseholdIsolationTest {
         mappings.getHandlerMethods().keySet().forEach(info -> info.getPatternValues().stream()
                 .filter(path -> path.startsWith("/v1/") && !path.startsWith("/v1/admin/") && !path.startsWith("/v1/auth/")
                         && !path.equals("/v1/health") && !path.equals("/v1/devices/rotate")
-                        && !path.equals("/v1/devices/disconnect") && !path.equals("/v1/client-config"))
+                        && !path.equals("/v1/devices/disconnect") && !path.equals("/v1/client-config")
+                        // open without a login, returns nothing, reads no household data (CrashReportTest)
+                        && !path.equals("/v1/diagnostics/crash-reports"))
                 .forEach(path -> info.getMethodsCondition().getMethods().forEach(method -> device.add(method + " " + path))));
         assertThat(device).as("device endpoints (left) vs. the cases of this test (right)").isEqualTo(new TreeSet<>(COVERED));
     }

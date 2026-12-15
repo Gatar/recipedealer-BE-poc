@@ -190,6 +190,7 @@ public class PurgeService {
                     "DELETE FROM login_identity WHERE household_id = :id",
                     "DELETE FROM household_deletion_link WHERE household_id = :id",
                     "DELETE FROM household_export WHERE household_id = :id",
+                    "DELETE FROM crash_report WHERE household_id = :id",
                     "UPDATE household SET owner_person_id = NULL WHERE id = :id",
                     "DELETE FROM device_token WHERE user_id IN (SELECT id FROM person WHERE household_id = :id)",
                     "DELETE FROM person WHERE household_id = :id",

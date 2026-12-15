@@ -22,6 +22,12 @@ public class ServerSettings {
      */
     public static final String REVIEW_LOGIN_ENABLED = "review_login_enabled";
 
+    /**
+     * "true": crash reports are not stored ({@code POST /v1/diagnostics/crash-reports} answers 202 and drops them) and
+     * the app stops sending them and asking for consent ({@code GET /v1/client-config} {@code crashReports}).
+     */
+    public static final String CRASH_REPORTS_DISABLED = "crash_reports_disabled";
+
     private final JdbcClient jdbc;
 
     public ServerSettings(JdbcClient jdbc) {
@@ -42,6 +48,14 @@ public class ServerSettings {
 
     public void setSocialVideoMediaDisabled(boolean disabled, String changedBy) {
         setFlag(SOCIAL_VIDEO_MEDIA_DISABLED, disabled, changedBy);
+    }
+
+    public boolean crashReportsDisabled() {
+        return flag(CRASH_REPORTS_DISABLED);
+    }
+
+    public void setCrashReportsDisabled(boolean disabled, String changedBy) {
+        setFlag(CRASH_REPORTS_DISABLED, disabled, changedBy);
     }
 
     public boolean reviewLoginEnabled() {

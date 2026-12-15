@@ -38,8 +38,12 @@ class ClientConfigTest {
                 .bodyJson().extractingPath("$.socialVideoMediaDisabled").isEqualTo(true);
         assertThat(mvc.get().uri("/v1/client-config")).hasStatusOk()
                 .bodyJson().extractingPath("$.socialVideoMedia").isEqualTo(false);
+        assertThat(mvc.get().uri("/v1/client-config")).hasStatusOk()
+                .bodyJson().extractingPath("$.crashReports").isEqualTo(true);
         assertThat(mvc.get().uri("/v1/admin/client-settings").header(HttpHeaders.AUTHORIZATION, TestAuth.adminBasic()))
                 .hasStatusOk().bodyJson().extractingPath("$.socialVideoMediaDisabled").isEqualTo(true);
+        assertThat(mvc.get().uri("/v1/admin/client-settings").header(HttpHeaders.AUTHORIZATION, TestAuth.adminBasic()))
+                .hasStatusOk().bodyJson().extractingPath("$.crashReportsDisabled").isEqualTo(false);
 
         assertThat(mvc.patch().uri("/v1/admin/client-settings").header(HttpHeaders.AUTHORIZATION, TestAuth.adminBasic())
                 .contentType(MediaType.APPLICATION_JSON).content("{}")).hasStatus(400);

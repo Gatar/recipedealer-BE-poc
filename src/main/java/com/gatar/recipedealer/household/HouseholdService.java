@@ -661,6 +661,7 @@ public class HouseholdService {
                             revoked_at = CASE WHEN :empty THEN coalesce(revoked_at, now()) ELSE revoked_at END
                         WHERE user_id IN (SELECT id FROM person WHERE household_id = :id)""")
                 .param("empty", now).param("id", householdId).update();
+        deleteCrashReports(householdId);
         jdbc.sql("UPDATE pairing_code SET revoked_at = now() WHERE household_id = :id AND used_at IS NULL AND revoked_at IS NULL")
                 .param("id", householdId).update();
         cancelTransfers(householdId);
@@ -691,6 +692,15 @@ public class HouseholdService {
                         UPDATE device_token SET revoked_at = coalesce(revoked_at, now()), owner_confirmed_until = NULL
                         WHERE user_id IN (SELECT id FROM person WHERE household_id = :id)""")
                 .param("id", householdId).update();
+        deleteCrashReports(householdId);
+    }
+
+    /**
+     * Crash reports of the household's devices go when the household is deleted, not at the purge: their source
+     * addresses and capture ids are source data (privacy policy §6, docs/crash-reporting.md §4).
+     */
+    private void deleteCrashReports(UUID householdId) {
+        jdbc.sql("DELETE FROM crash_report WHERE household_id = :id").param("id", householdId).update();
     }
 
     /** A deleted household that can be restored: its name, the end of the period and its own recipes. */

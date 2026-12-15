@@ -70,6 +70,12 @@ options. The rules hold the current state; read this only when the reason or the
 - 2026-12-11 (stage 8, V32): households are purged only after the restore period. Deviation from the plan's
   "treści przechwyceń at once" (told the user): the capture body of applied captures waits for the purge with its
   recipe (immutable rows).
+- 2026-12-15 (V35, plan `../docs/crash-reporting.md`): crash reports through our own endpoint, no third-party SDK
+  (Crashlytics, Sentry, ACRA, self-hosted GlitchTip rejected by the user: no new integration or processor). Reports
+  carry the source URL, capture / recipe ids and exception messages (user: they matter for debugging; the server
+  already holds them), not recipe text. Anonymous reports accepted (preview mode, first-run crashes) with a per
+  address and a global cap; not part of the household export (technical data; the admin looks them up per household
+  or device on request); deleted at once with the device, person or household, otherwise after 90 days.
 
 ## Accounts (`accounts-households.md`)
 - 2026-11-25 (stage 2.5): admin dashboard agreed. User: views of everything but edits only through specific

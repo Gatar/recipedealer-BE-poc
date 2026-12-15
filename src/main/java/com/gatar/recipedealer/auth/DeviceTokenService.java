@@ -129,6 +129,8 @@ public class DeviceTokenService {
                         UPDATE device_token SET revoked_at = coalesce(revoked_at, now()), device_name = NULL,
                                                 owner_confirmed_until = NULL
                         WHERE user_id = :id""").param("id", personId).update();
+        jdbc.sql("DELETE FROM crash_report WHERE device_id IN (SELECT id FROM device_token WHERE user_id = :id)")
+                .param("id", personId).update();
         jdbc.sql("DELETE FROM recipe_lock WHERE user_id = :id").param("id", personId).update();
         jdbc.sql("UPDATE pairing_code SET revoked_at = now() WHERE person_id = :id AND used_at IS NULL AND revoked_at IS NULL")
                 .param("id", personId).update();
@@ -202,9 +204,10 @@ public class DeviceTokenService {
                 .param("name", deviceName(deviceName)).param("id", deviceId).update() > 0;
     }
 
-    /** Revokes a device; returns false if it does not exist. Twice is a no-op. */
+    /** Revokes a device and deletes its crash reports; returns false if it does not exist. Twice is a no-op. */
     @Transactional
     public boolean revoke(UUID deviceId) {
+        jdbc.sql("DELETE FROM crash_report WHERE device_id = :id").param("id", deviceId).update();
         return jdbc.sql("""
                         UPDATE device_token SET revoked_at = coalesce(revoked_at, now()), owner_confirmed_until = NULL
                         WHERE id = :id""")

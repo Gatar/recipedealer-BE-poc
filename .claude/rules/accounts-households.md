@@ -99,9 +99,9 @@ The account endpoints of app 1.x (register, login, password, join, invitations, 
   UI) in the admin security chain; the browser's Basic login prompt, no login form. Views of everything but **edits
   only through specific actions** (no raw table editor): household name, limits and plans, person name and removal,
   device name and revocation, enrollment, creating and deleting households, re-read with AI, backups, API key check,
-  the e-mail login switch, the social video switch (`ServerSettings`, `server_setting`
-  `social_video_media_disabled`, `/v1/admin/client-settings`; the app reads it from the public `GET /v1/client-config`,
-  `ClientConfigController`). The admin assigns no logins or owners. Content edits (recipes, tags, captures) are
+  the e-mail login switch, the social video and crash report switches (`ServerSettings`, `server_setting`
+  `social_video_media_disabled` / `crash_reports_disabled`, `/v1/admin/client-settings`, partial updates; the app
+  reads them from the public `GET /v1/client-config`, `ClientConfigController`). The admin assigns no logins or owners. Content edits (recipes, tags, captures) are
   deliberately not in the dashboard.
 - A household the admin creates has no persons and no owner (owner actions 409 `owner_missing`); devices come from
   admin enrollments.

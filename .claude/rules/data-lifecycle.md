@@ -38,7 +38,24 @@ Dated history, measurements and rejected options: `docs/decisions.md` ("Data lif
   older than 1 h count as dead). A failed or cut-off write sets `failed_at` and does not count.
 - `GET /v1/admin/households/{id}/export`: no limit, `source = admin`, for requests by e-mail (README procedure: only
   to the owner's login address). Rows go with the household purge.
-- New personal data → add it to the export too (`export.json` lists everything the household has).
+- New personal data → add it to the export too (`export.json` lists everything the household has). Exception: crash
+  reports (technical data; on request the admin looks them up with `GET /v1/admin/crash-reports?householdId=`).
+
+## Crash reports
+- `diagnostics/CrashReportService` (V35 `crash_report`, plan `../docs/crash-reporting.md`): `POST
+  /v1/diagnostics/crash-reports`, open without a login (`permitAll`; a valid token ties the report to the device and
+  household, a missing or dead token makes it anonymous, never 401). Body read with a bound (320 KiB, 413
+  `crash_report_too_large`) before Jackson; fields checked, unknown `context` keys dropped, unknown `kind` = `other`.
+- Limits in memory (`SlidingWindows`, own instances, not `LoginRateLimiter`'s): 50 / device / 24 h, 20 anonymous /
+  address / h (429), 500 anonymous / 24 h in total (then 202 and dropped). Admin switch `server_setting`
+  `crash_reports_disabled` (`PATCH /v1/admin/client-settings` `crashReportsDisabled`; `GET /v1/client-config`
+  `crashReports`): 202, nothing stored.
+- `CrashFingerprint`: deepest cause + 5 frames without lines (crash), main thread frames (ANR), else kind + exit
+  description without numbers; admin groups per `build_type` + `version_code` + fingerprint (R8, debug keeps the
+  release's version code).
+- Deletion: devices and persons are only marked revoked, so `DeviceTokenService.revoke` / `deletePerson` delete
+  their reports explicitly; `HouseholdService.deleteHousehold` deletes the household's at once (source data), the
+  purge again; 90-day retention hourly (`scheduledCleanup`). Admin: `CrashReportAdminController`.
 
 ## Capture deletion
 `DELETE /v1/captures/{id}` (`CaptureDeletionService`) removes a capture that never became a recipe completely (rows,

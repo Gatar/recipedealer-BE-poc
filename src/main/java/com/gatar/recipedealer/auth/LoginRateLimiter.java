@@ -100,7 +100,7 @@ public class LoginRateLimiter {
     }
 
     /** The client address of the current request; IPv6 cut to its /64 network. Null outside a request. */
-    static String clientAddress() {
+    public static String clientAddress() {
         if (!(RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes)) {
             return null;
         }

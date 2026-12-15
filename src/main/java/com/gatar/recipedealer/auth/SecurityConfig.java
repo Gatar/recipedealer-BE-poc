@@ -99,7 +99,7 @@ public class SecurityConfig {
         return http
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/error", "/v1/auth/**", "/v1/devices/rotate", "/v1/devices/disconnect",
-                                "/v1/client-config")
+                                "/v1/client-config", "/v1/diagnostics/crash-reports")
                         .permitAll()
                         .anyRequest().authenticated())
                 .addFilterBefore(new BearerTokenFilter(tokens), UsernamePasswordAuthenticationFilter.class)

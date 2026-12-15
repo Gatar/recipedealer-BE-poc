@@ -1102,10 +1102,45 @@ cost, which count towards the household's monthly cost fuse (`llmBudgetUsd`) lik
 Switches the app reads before a capture. **No token needed** (the preview mode has none; a token sent along is
 ignored, also an invalid one).
 
-**200** `{"socialVideoMedia": true}`. `socialVideoMedia` false (admin switch `PATCH /v1/admin/client-settings`, for
-a Google Play objection): for social video links the app keeps only the post's caption and title and reads no
-audio, video or subtitles of the video (no `POST /v1/transcriptions`). An app that cannot reach this endpoint, or
-an older backend (404), keeps the last value it got, `true` when it never got one.
+**200** `{"socialVideoMedia": true, "crashReports": true}`. `socialVideoMedia` false (admin switch `PATCH
+/v1/admin/client-settings`, for a Google Play objection): for social video links the app keeps only the post's
+caption and title and reads no audio, video or subtitles of the video (no `POST /v1/transcriptions`).
+`crashReports` false (admin switch `crashReportsDisabled`; added 2026-12-15, missing in older backends = `true`):
+the app sends no crash reports and does not ask for consent. An app that cannot reach this endpoint, or an older
+backend (404), keeps the last value it got, `true` when it never got one.
+
+### POST /v1/diagnostics/crash-reports
+
+A crash report of the app, sent only with the user's consent (plan: `docs/crash-reporting.md` in the meta-repo).
+**No token needed**: with a valid device token the report belongs to that device and its household; without one
+(preview mode, before a login) or with an unknown, revoked or paused token it is stored anonymously, **never 401**.
+One report per request, JSON body of at most 320 KiB:
+
+```json
+{"kind": "crash", "occurredAt": "2026-12-15T10:15:30Z", "appVersion": "2.8.0", "versionCode": 58,
+ "buildType": "release", "androidSdk": 35, "deviceManufacturer": "Google", "deviceModel": "Pixel 9",
+ "appLanguage": "pl", "foreground": true, "thread": "main", "exceptionClass": "java.lang.IllegalStateException",
+ "stackTrace": "…", "anrTrace": null, "nativeTombstone": null, "exitDescription": null,
+ "context": {"screen": "recipe/{id}/edit?revision={revision}", "recipeId": "…",
+             "captures": [{"captureId": "…", "sourceType": "WEB", "sourceUrl": "https://…", "sourceMimeType": null,
+                           "sourceSize": null, "stage": "web"}]}}
+```
+
+- Required: `kind`, `occurredAt` (ISO 8601 instant), `appVersion`, `versionCode` (integer), `buildType`,
+  `androidSdk` (integer), `deviceManufacturer`, `deviceModel`. Everything else optional (`null` or omitted).
+- `kind`: `crash | anr | native_crash | low_memory`; an unknown value is stored as `other` (newer apps).
+- Limits in UTF-8 bytes: `stackTrace` 64 KiB, `anrTrace` and `nativeTombstone` (base64 of the Tombstone protobuf)
+  256 KiB, `exitDescription` 1 KiB, `context.captures` at most 3 entries, `sourceUrl` 2 KiB. Unknown `context`
+  keys are dropped.
+- **202** no body: stored, or dropped silently (admin switch `crashReportsDisabled` on; the shared limit of 500
+  anonymous reports within 24 h reached).
+- **400** `invalid_request`: not JSON, a required field missing, a wrong type or a field over its limit (the app
+  drops the report).
+- **413** `crash_report_too_large`: the body is over 320 KiB (checked before parsing; the app drops the report).
+- **429** `too_many_requests`: 50 reports per device within 24 h, or 20 anonymous reports per client address (IPv6:
+  per /64) within an hour (the app keeps the report for later).
+
+Kept 90 days; removing the device, its person or its household deletes them at once.
 
 ## Admin
 
@@ -1350,12 +1385,44 @@ Body with one or both switches; a missing one stays. **200** · **400** (neither
 
 ### GET /v1/admin/client-settings
 
-**200** `{"socialVideoMediaDisabled": false}`.
+**200** `{"socialVideoMediaDisabled": false, "crashReportsDisabled": false}`.
 
 ### PATCH /v1/admin/client-settings
 
-The switch for social video media in the app (`GET /v1/client-config` `socialVideoMedia` is its negation). Body
-`{"socialVideoMediaDisabled": true}`. Apps pick it up at their next social video capture. **200** · **400**.
+Switches for the app (`GET /v1/client-config` `socialVideoMedia` / `crashReports` are their negations). Changes the
+fields present in the body, e.g. `{"socialVideoMediaDisabled": true}` or `{"crashReportsDisabled": true}`.
+`socialVideoMediaDisabled`: apps pick it up at their next social video capture. `crashReportsDisabled`: crash
+reports are dropped (202) and apps stop sending them and asking for consent. **200** the settings · **400** when
+neither field is present.
+
+### GET /v1/admin/crash-reports/groups
+
+Crash reports grouped by `buildType`, `versionCode` and `fingerprint` (SHA-256 of the kind and the deepest cause's
+class and first 5 frames without lines; ANR: the main thread's frames; else the kind and the exit description).
+Query `since` (ISO instant, default 30 days ago), `buildType` (default `release`, `all` for every build), `limit`
+(default 200, at most 500).
+
+**200** `[{"buildType": "release", "versionCode": 58, "appVersion": "2.8.0", "fingerprint": "…", "kind": "crash",
+"exceptionClass": "…", "topFrame": "a.b.c", "reports": 3, "devices": 2, "firstReceivedAt": "…",
+"lastReceivedAt": "…"}]`, the most recent first.
+
+### GET /v1/admin/crash-reports
+
+The newest reports, filtered by any of `fingerprint`, `versionCode`, `householdId`, `deviceId` (requests for
+access); `limit` default 100, at most 500. **200** `[{"id", "receivedAt", "occurredAt", "kind", "appVersion",
+"versionCode", "buildType", "androidSdk", "deviceManufacturer", "deviceModel", "deviceId", "householdId",
+"exceptionClass", "topFrame", "fingerprint"}]` (`deviceId` / `householdId` `null` for anonymous reports).
+
+### GET /v1/admin/crash-reports/{id}
+
+**200** `{"summary": {…as in the list}, "appLanguage", "foreground", "thread", "stackTrace", "anrTrace",
+"nativeTombstone", "exitDescription", "context"}` · **404**. `context.captures[].sourceUrl` comes from an endpoint
+without login: show it as text.
+
+### DELETE /v1/admin/crash-reports
+
+Deletes the reports of a household (`?householdId=`) or a device (`?deviceId=`), exactly one of them (requests for
+deletion). **200** `{"deleted": 2}` · **400**.
 
 ### Admin dashboard
 

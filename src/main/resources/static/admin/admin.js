@@ -779,7 +779,8 @@ async function showCrash(id) {
                     el('td', {}, x.stage || '–'))))))] : null,
         d.stackTrace ? [el('h3', {}, 'Ślad stosu', copyButton(d.stackTrace)), el('pre', {}, d.stackTrace)] : null,
         d.anrTrace ? [el('h3', {}, 'Zrzut zawieszenia (ANR)', copyButton(d.anrTrace)), el('pre', {}, d.anrTrace)] : null,
-        d.nativeTombstone ? [el('h3', {}, 'Tombstone (base64, ' + bytes(d.nativeTombstone.length * 3 / 4) + ')',
+        d.nativeTombstone ? [el('h3', {}, 'Tombstone (' + (d.nativeTombstone.startsWith('H4sI') ? 'gzip + ' : '')
+            + 'base64, ' + bytes(d.nativeTombstone.length * 3 / 4) + ')',
             copyButton(d.nativeTombstone, 'Kopiuj base64')),
             el('p', {class: 'muted'}, 'Odczyt: retrace-crash.sh --tombstone <plik z base64>.')] : null));
     document.getElementById('crash-dialog').showModal();

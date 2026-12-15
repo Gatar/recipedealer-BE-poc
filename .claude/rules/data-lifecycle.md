@@ -44,8 +44,9 @@ Dated history, measurements and rejected options: `docs/decisions.md` ("Data lif
 ## Crash reports
 - `diagnostics/CrashReportService` (V35 `crash_report`, plan `../docs/crash-reporting.md`): `POST
   /v1/diagnostics/crash-reports`, open without a login (`permitAll`; a valid token ties the report to the device and
-  household, a missing or dead token makes it anonymous, never 401). Body read with a bound (320 KiB, 413
-  `crash_report_too_large`) before Jackson; fields checked, unknown `context` keys dropped, unknown `kind` = `other`.
+  household, a missing or dead token makes it anonymous, never 401). Body read with a bound (1.5 MiB, 413
+  `crash_report_too_large`) before Jackson; `nativeTombstone` up to 1 MiB of base64 (gzipped protobuf from app
+  2.8.2, raw before; stored as sent, decoded off the server by `retrace-crash.sh --tombstone`); fields checked, unknown `context` keys dropped, unknown `kind` = `other`.
 - Limits in memory (`SlidingWindows`, own instances, not `LoginRateLimiter`'s): 50 / device / 24 h, 20 anonymous /
   address / h (429), 500 anonymous / 24 h in total (then 202 and dropped). Admin switch `server_setting`
   `crash_reports_disabled` (`PATCH /v1/admin/client-settings` `crashReportsDisabled`; `GET /v1/client-config`

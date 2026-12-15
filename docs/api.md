@@ -1114,7 +1114,7 @@ backend (404), keeps the last value it got, `true` when it never got one.
 A crash report of the app, sent only with the user's consent (plan: `docs/crash-reporting.md` in the meta-repo).
 **No token needed**: with a valid device token the report belongs to that device and its household; without one
 (preview mode, before a login) or with an unknown, revoked or paused token it is stored anonymously, **never 401**.
-One report per request, JSON body of at most 320 KiB:
+One report per request, JSON body of at most 1.5 MiB:
 
 ```json
 {"kind": "crash", "occurredAt": "2026-12-15T10:15:30Z", "appVersion": "2.8.0", "versionCode": 58,
@@ -1129,14 +1129,15 @@ One report per request, JSON body of at most 320 KiB:
 - Required: `kind`, `occurredAt` (ISO 8601 instant), `appVersion`, `versionCode` (integer), `buildType`,
   `androidSdk` (integer), `deviceManufacturer`, `deviceModel`. Everything else optional (`null` or omitted).
 - `kind`: `crash | anr | native_crash | low_memory`; an unknown value is stored as `other` (newer apps).
-- Limits in UTF-8 bytes: `stackTrace` 64 KiB, `anrTrace` and `nativeTombstone` (base64 of the Tombstone protobuf)
-  256 KiB, `exitDescription` 1 KiB, `context.captures` at most 3 entries, `sourceUrl` 2 KiB. Unknown `context`
-  keys are dropped.
+- `nativeTombstone`: base64 of the Tombstone protobuf (Android 12+); from app 2.8.2 the protobuf is gzipped first
+  (base64 starting with `H4sI`), older apps send it raw. The server stores it as sent.
+- Limits in UTF-8 bytes: `stackTrace` 64 KiB, `anrTrace` 256 KiB, `nativeTombstone` 1 MiB, `exitDescription`
+  1 KiB, `context.captures` at most 3 entries, `sourceUrl` 2 KiB. Unknown `context` keys are dropped.
 - **202** no body: stored, or dropped silently (admin switch `crashReportsDisabled` on; the shared limit of 500
   anonymous reports within 24 h reached).
 - **400** `invalid_request`: not JSON, a required field missing, a wrong type or a field over its limit (the app
   drops the report).
-- **413** `crash_report_too_large`: the body is over 320 KiB (checked before parsing; the app drops the report).
+- **413** `crash_report_too_large`: the body is over 1.5 MiB (checked before parsing; the app drops the report).
 - **429** `too_many_requests`: 50 reports per device within 24 h, or 20 anonymous reports per client address (IPv6:
   per /64) within an hour (the app keeps the report for later).
 

@@ -148,6 +148,19 @@ class CrashReportTest {
     }
 
     @Test
+    void aTombstoneOfUpToOneMebibyteIsStored() {
+        String model = "tomb-" + UUID.randomUUID();
+        String tombstone = "H4sI" + "A".repeat(CrashReportService.MAX_TOMBSTONE_CHARS - 4);
+        assertThat(post(report(model).replace("\"thread\": \"main\"", "\"nativeTombstone\": \"" + tombstone + "\""),
+                null, "198.51.100.9")).hasStatus(202);
+        assertThat(jdbc.sql("SELECT length(native_tombstone) FROM crash_report WHERE device_model = :m")
+                .param("m", model).query(Integer.class).single()).isEqualTo(CrashReportService.MAX_TOMBSTONE_CHARS);
+
+        assertThat(post(report("tomb-over").replace("\"thread\": \"main\"",
+                "\"nativeTombstone\": \"" + tombstone + "A\""), null, "198.51.100.9")).hasStatus(400);
+    }
+
+    @Test
     void limitsPerAddressPerDeviceAndForAllAnonymousReports() {
         String perAddress = "addr-" + UUID.randomUUID();
         for (int i = 0; i < CrashReportService.MAX_PER_ADDRESS; i++) {

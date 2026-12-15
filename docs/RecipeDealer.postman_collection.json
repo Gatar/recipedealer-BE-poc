@@ -2290,7 +2290,7 @@
                 "crash-reports"
               ]
             },
-            "description": "Token optional (with a valid token the report belongs to the device; without or with a dead one it is anonymous, never 401). 202 · 400 invalid_request · 413 crash_report_too_large (over 320 KiB) · 429 too_many_requests.",
+            "description": "Token optional (with a valid token the report belongs to the device; without or with a dead one it is anonymous, never 401). 202 · 400 invalid_request · 413 crash_report_too_large (over 1.5 MiB) · 429 too_many_requests.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"kind\": \"crash\",\n  \"occurredAt\": \"2026-12-15T10:15:30Z\",\n  \"appVersion\": \"2.8.0\",\n  \"versionCode\": 58,\n  \"buildType\": \"debug\",\n  \"androidSdk\": 35,\n  \"deviceManufacturer\": \"Google\",\n  \"deviceModel\": \"Postman\",\n  \"thread\": \"main\",\n  \"exceptionClass\": \"java.lang.IllegalStateException\",\n  \"stackTrace\": \"java.lang.IllegalStateException: test\\n\\tat a.b.c(SourceFile:1)\",\n  \"context\": {\n    \"screen\": \"recipes\",\n    \"captures\": [\n      {\n        \"captureId\": \"00000000-0000-0000-0000-000000000000\",\n        \"sourceType\": \"WEB\",\n        \"sourceUrl\": \"https://example.com/recipe\",\n        \"stage\": \"web\"\n      }\n    ]\n  }\n}",

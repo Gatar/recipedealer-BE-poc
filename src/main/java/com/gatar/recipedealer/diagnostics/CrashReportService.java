@@ -43,7 +43,9 @@ public class CrashReportService {
     private static final Logger log = LoggerFactory.getLogger(CrashReportService.class);
 
     /** The whole request body; checked before parsing. */
-    public static final int MAX_BODY_BYTES = 320 * 1024;
+    public static final int MAX_BODY_BYTES = 1536 * 1024;
+    /** Base64 of the (gzipped from app 2.8.2) Tombstone protobuf; a phone's raw tombstone is often over 400 KB. */
+    public static final int MAX_TOMBSTONE_CHARS = 1024 * 1024;
     static final int RETENTION_DAYS = 90;
     static final int MAX_PER_DEVICE = 50;
     static final int MAX_PER_ADDRESS = 20;
@@ -129,7 +131,7 @@ public class CrashReportService {
                 required(root, "deviceModel", 100), optional(root, "appLanguage", 35), optionalBoolean(root, "foreground"),
                 optional(root, "thread", 200), optional(root, "exceptionClass", 300),
                 optional(root, "stackTrace", 64 * 1024), optional(root, "anrTrace", 256 * 1024),
-                optional(root, "nativeTombstone", 256 * 1024), optional(root, "exitDescription", 1024),
+                optional(root, "nativeTombstone", MAX_TOMBSTONE_CHARS), optional(root, "exitDescription", 1024),
                 context(root.get("context")));
     }
 

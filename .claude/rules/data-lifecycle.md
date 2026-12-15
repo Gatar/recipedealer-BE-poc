@@ -56,6 +56,11 @@ Dated history, measurements and rejected options: `docs/decisions.md` ("Data lif
 - Deletion: devices and persons are only marked revoked, so `DeviceTokenService.revoke` / `deletePerson` delete
   their reports explicitly; `HouseholdService.deleteHousehold` deletes the household's at once (source data), the
   purge again; 90-day retention hourly (`scheduledCleanup`). Admin: `CrashReportAdminController`.
+- Dashboard tab "Awarie" (`static/admin`): groups (period, build type), the reports of a group, of a household or of
+  a device (lookup and deletion on request: never a whole group), report detail with copy buttons for the trace
+  (retraced off the server: `RecipeDealerAndroid/scripts/retrace-crash.sh`). `context.captures[].sourceUrl` is shown
+  as plain text, never a link (it comes from an unauthenticated endpoint); "Pokaż przepis" only when the recipe
+  belongs to the reporting device's household. The switch sits in "Przegląd".
 
 ## Capture deletion
 `DELETE /v1/captures/{id}` (`CaptureDeletionService`) removes a capture that never became a recipe completely (rows,

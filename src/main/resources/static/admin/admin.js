@@ -405,7 +405,9 @@ async function loadOverview() {
     document.getElementById('review-login-switch').disabled = !login.reviewLoginConfigured && !login.reviewLoginEnabled;
     document.getElementById('review-login-status').textContent = login.reviewLoginConfigured
         ? '' : 'Adres i kod recenzentów nie są ustawione na serwerze (AUTH_REVIEW_EMAIL, AUTH_REVIEW_CODE).';
-    document.getElementById('social-media-switch').checked = (await api('/client-settings')).socialVideoMediaDisabled;
+    const client = await api('/client-settings');
+    document.getElementById('social-media-switch').checked = client.socialVideoMediaDisabled;
+    document.getElementById('crash-reports-switch').checked = client.crashReportsDisabled;
     const openAlarms = await loadAlarms();
     const card = (label, value, sub) => el('div', {class: 'card'},
         el('div', {class: 'label'}, label), el('div', {class: 'value'}, value), sub ? el('div', {class: 'sub'}, sub) : null);
@@ -658,6 +660,142 @@ async function loadBackups() {
         }), 'Brak kopii.');
 }
 
+// --- crash reports (docs/crash-reporting.md in the meta-repo) ---
+
+const CRASH_KINDS = {crash: 'awaria', anr: 'zawieszenie (ANR)', native_crash: 'awaria natywna',
+    low_memory: 'brak pamięci', other: 'inne'};
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// the list below the groups: a group (fingerprint + version), a household or a device
+let crashSelection = null;
+
+const crashKind = kind => el('span', {class: 'badge' + (kind === 'crash' || kind === 'native_crash' ? ' bad'
+    : kind === 'anr' ? ' warn' : '')}, CRASH_KINDS[kind] || kind);
+const crashVersion = r => r.appVersion + ' (' + r.versionCode + ')' + (r.buildType === 'release' ? '' : ' · ' + r.buildType);
+const crashWhat = r => [r.exceptionClass ? el('div', {}, r.exceptionClass) : null,
+    r.topFrame ? el('code', {class: 'frame muted'}, r.topFrame) : null];
+
+async function loadCrashes() {
+    const household = document.querySelector('.household-filter[data-for=crashes]').value;
+    const device = document.getElementById('crashes-device').value.trim();
+    if (device && UUID_PATTERN.test(device)) crashSelection = {deviceId: device};
+    else if (household) crashSelection = {householdId: household};
+    else if (crashSelection && !crashSelection.fingerprint) crashSelection = null;
+
+    const days = Number(document.getElementById('crashes-days').value);
+    const since = new Date(Date.now() - days * 86400000).toISOString();
+    const build = document.getElementById('crashes-build').value;
+    const groups = await api('/crash-reports/groups?since=' + encodeURIComponent(since) + '&buildType=' + build);
+    table('crashes-groups', ['Ostatnio', 'Rodzaj', 'Wyjątek / pierwsza ramka', 'Wersja', ['Raporty', 'num'],
+        ['Urządzenia', 'num'], 'Pierwszy raz'], groups.map(g => el('tr', {class: 'clickable', onclick: () => {
+            crashSelection = {fingerprint: g.fingerprint, versionCode: g.versionCode,
+                title: (CRASH_KINDS[g.kind] || g.kind) + ' · ' + (g.exceptionClass || g.topFrame || short(g.fingerprint))
+                    + ' · ' + crashVersion(g)};
+            loadCrashReports().then(() => document.getElementById('crashes-reports-panel')
+                .scrollIntoView({behavior: 'smooth', block: 'start'}));
+        }},
+        el('td', {class: 'nowrap'}, date(g.lastReceivedAt)), el('td', {}, crashKind(g.kind)),
+        el('td', {class: 'wrap'}, crashWhat(g)), el('td', {class: 'nowrap'}, crashVersion(g)),
+        el('td', {class: 'num'}, g.reports), el('td', {class: 'num'}, g.devices),
+        el('td', {class: 'nowrap'}, date(g.firstReceivedAt)))),
+        'Brak awarii w tym okresie.');
+    await loadCrashReports();
+}
+
+async function loadCrashReports() {
+    const panel = document.getElementById('crashes-reports-panel');
+    if (!crashSelection) {
+        panel.classList.add('hidden');
+        return;
+    }
+    const s = crashSelection;
+    const query = s.fingerprint ? 'fingerprint=' + s.fingerprint + '&versionCode=' + s.versionCode
+        : s.householdId ? 'householdId=' + s.householdId : 'deviceId=' + s.deviceId;
+    const reports = await api('/crash-reports?limit=500&' + query);
+    document.getElementById('crashes-reports-title').textContent = s.fingerprint ? s.title
+        : s.householdId ? 'Raporty domu ' + householdName(s.householdId) + ' (wszystkie wersje)'
+        : 'Raporty urządzenia ' + short(s.deviceId) + ' (wszystkie wersje)';
+    // deletion on request: only for one household or one device, never a whole group
+    const remove = document.getElementById('crashes-delete');
+    remove.classList.toggle('hidden', !!s.fingerprint || reports.length === 0);
+    table('crashes-reports', ['Otrzymany', 'Rodzaj', 'Wyjątek / pierwsza ramka', 'Wersja', 'Android', 'Urządzenie', 'Dom'],
+        reports.map(r => el('tr', {class: 'clickable', onclick: () => showCrash(r.id)},
+            el('td', {class: 'nowrap'}, date(r.receivedAt)), el('td', {}, crashKind(r.kind)),
+            el('td', {class: 'wrap'}, crashWhat(r)), el('td', {class: 'nowrap'}, crashVersion(r)),
+            el('td', {class: 'nowrap'}, 'API ' + r.androidSdk),
+            el('td', {class: 'nowrap'}, r.deviceManufacturer + ' ' + r.deviceModel
+                + (r.deviceId ? ' · ' + short(r.deviceId) : '')),
+            el('td', {class: 'nowrap'}, r.householdId ? householdName(r.householdId) : el('span', {class: 'muted'}, 'bez logowania')))),
+        'Brak raportów.');
+    panel.classList.remove('hidden');
+}
+
+function copyButton(text, label = 'Kopiuj') {
+    return el('button', {class: 'secondary', onclick: async () => {
+        await run(() => navigator.clipboard.writeText(text), 'Skopiowano.');
+    }}, label);
+}
+
+async function showCrash(id) {
+    const d = await run(() => api('/crash-reports/' + id));
+    const r = d.summary;
+    const c = d.context || {};
+    const recipeLink = c.recipeId && UUID_PATTERN.test(c.recipeId) && r.householdId
+        ? el('button', {class: 'secondary', onclick: async () => {
+            // only a recipe of the reporting device's household: the id came from the phone
+            const detail = await run(() => api('/recipes/' + c.recipeId));
+            if (detail.recipe.householdId !== r.householdId) {
+                toast('Przepis należy do innego domu niż urządzenie z raportu.', true);
+                return;
+            }
+            showRecipe(c.recipeId);
+        }}, 'Pokaż przepis') : null;
+    const item = (label, value) => value === null || value === undefined || value === '' ? null
+        : [el('dt', {}, label), el('dd', {}, value)];
+    document.getElementById('crash-title').textContent = (CRASH_KINDS[r.kind] || r.kind)
+        + (r.exceptionClass ? ' · ' + r.exceptionClass : '');
+    document.getElementById('crash-body').replaceChildren(el('div', {},
+        el('dl', {},
+            item('Wystąpił', date(r.occurredAt) + ' (otrzymany ' + date(r.receivedAt) + ')'),
+            item('Wersja', crashVersion(r)),
+            item('Urządzenie', r.deviceManufacturer + ' ' + r.deviceModel + ', Android API ' + r.androidSdk
+                + (d.appLanguage ? ', język ' + d.appLanguage : '')),
+            item('Konto', r.householdId ? householdName(r.householdId) + ' · urządzenie ' + r.deviceId : 'bez logowania'),
+            item('Na ekranie', d.foreground === null ? null : d.foreground ? 'tak' : 'nie'),
+            item('Wątek', d.thread),
+            item('Opis zamknięcia', d.exitDescription),
+            item('Ekran', c.screen),
+            item('Przepis', c.recipeId ? [c.recipeId, ' ', recipeLink] : null),
+            item('Grupa', r.fingerprint),
+            item('Id raportu', r.id)),
+        c.captures && c.captures.length ? [el('h3', {}, 'Przechwycenia w toku'),
+            el('div', {class: 'table-wrap'}, el('table', {}, el('thead', {}, el('tr', {},
+                ['Zrzut', 'Źródło', 'Adres', 'Plik', 'Etap'].map(h => el('th', {}, h)))),
+                el('tbody', {}, c.captures.map(x => el('tr', {},
+                    el('td', {class: 'nowrap'}, x.captureId || '–'), el('td', {}, x.sourceType || '–'),
+                    // plain text: never a link, it came from an unauthenticated endpoint
+                    el('td', {class: 'wrap'}, x.sourceUrl || '–'),
+                    el('td', {class: 'nowrap'}, [x.sourceMimeType, x.sourceSize ? bytes(x.sourceSize) : null]
+                        .filter(Boolean).join(', ') || '–'),
+                    el('td', {}, x.stage || '–'))))))] : null,
+        d.stackTrace ? [el('h3', {}, 'Ślad stosu', copyButton(d.stackTrace)), el('pre', {}, d.stackTrace)] : null,
+        d.anrTrace ? [el('h3', {}, 'Zrzut zawieszenia (ANR)', copyButton(d.anrTrace)), el('pre', {}, d.anrTrace)] : null,
+        d.nativeTombstone ? [el('h3', {}, 'Tombstone (base64, ' + bytes(d.nativeTombstone.length * 3 / 4) + ')',
+            copyButton(d.nativeTombstone, 'Kopiuj base64')),
+            el('p', {class: 'muted'}, 'Odczyt: retrace-crash.sh --tombstone <plik z base64>.')] : null));
+    document.getElementById('crash-dialog').showModal();
+}
+
+async function deleteCrashReports() {
+    const s = crashSelection;
+    if (!s || s.fingerprint) return;
+    const who = s.householdId ? 'domu ' + householdName(s.householdId) : 'urządzenia ' + s.deviceId;
+    if (!confirm('Usunąć wszystkie raporty o awariach ' + who + '? Tego nie da się cofnąć.')) return;
+    const result = await run(() => api('/crash-reports?' + (s.householdId ? 'householdId=' + s.householdId
+        : 'deviceId=' + s.deviceId), {method: 'DELETE'}));
+    toast('Usunięto raportów: ' + result.deleted + '.');
+    await refresh('crashes');
+}
+
 // --- tabs ---
 
 const loaders = {
@@ -670,6 +808,7 @@ const loaders = {
     captures: loadCaptures,
     costs: loadCosts,
     dishes: loadDishes,
+    crashes: loadCrashes,
     backups: loadBackups,
 };
 
@@ -730,6 +869,27 @@ document.getElementById('social-media-switch').addEventListener('change', async 
         disabled ? 'Dźwięk i napisy filmów wyłączone.' : 'Dźwięk i napisy filmów włączone.');
     await refresh('overview');
 });
+document.getElementById('crash-reports-switch').addEventListener('change', async e => {
+    const disabled = e.target.checked;
+    await run(() => api('/client-settings', {method: 'PATCH', body: {crashReportsDisabled: disabled}}),
+        disabled ? 'Raporty o awariach wyłączone.' : 'Raporty o awariach włączone.');
+    await refresh('overview');
+});
+document.getElementById('crashes-days').addEventListener('change', () => refresh('crashes'));
+document.getElementById('crashes-build').addEventListener('change', () => refresh('crashes'));
+document.getElementById('crashes-device').addEventListener('change', () => {
+    crashSelection = null;
+    refresh('crashes');
+});
+document.querySelector('.household-filter[data-for=crashes]').addEventListener('change', () => { crashSelection = null; });
+document.getElementById('crashes-reports-close').addEventListener('click', () => {
+    crashSelection = null;
+    document.querySelector('.household-filter[data-for=crashes]').value = '';
+    document.getElementById('crashes-device').value = '';
+    document.getElementById('crashes-reports-panel').classList.add('hidden');
+});
+document.getElementById('crashes-delete').addEventListener('click', deleteCrashReports);
+document.querySelector('#crash-dialog [data-close]').addEventListener('click', () => document.getElementById('crash-dialog').close());
 document.getElementById('devices-revoked').addEventListener('change', () => refresh('devices'));
 document.getElementById('recipes-deleted').addEventListener('change', () => refresh('recipes'));
 let searchTimer;

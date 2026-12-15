@@ -20,6 +20,7 @@
         <button data-tab="captures">Zrzuty</button>
         <button data-tab="costs">Koszty AI</button>
         <button data-tab="dishes">Obrazki dań</button>
+        <button data-tab="crashes">Awarie</button>
         <button data-tab="backups">Kopie zapasowe</button>
     </nav>
 </header>
@@ -54,6 +55,13 @@
                 filmów (Instagram, Facebook, TikTok, YouTube) i zapisują sam opis posta. Działa w każdej wersji
                 aplikacji, która czyta ten przełącznik (przy następnym udostępnieniu).</p>
             <label class="check"><input type="checkbox" id="social-media-switch"> dźwięk i napisy filmów wyłączone</label>
+        </div>
+        <div class="panel">
+            <h2>Raporty o awariach</h2>
+            <p class="muted">Wyłącznik na wypadek zalewu raportów: serwer przyjmuje je bez zapisu, a aplikacje przestają je
+                wysyłać i nie pytają o zgodę (od wersji, która czyta ten przełącznik). Raporty czekają wtedy na telefonach
+                najwyżej 7 dni.</p>
+            <label class="check"><input type="checkbox" id="crash-reports-switch"> raporty o awariach wyłączone</label>
         </div>
         <div class="panel">
             <h2>Zrzuty według stanu</h2>
@@ -177,6 +185,39 @@
         <div id="dishes-grid" class="dish-grid"></div>
     </section>
 
+    <section id="crashes" class="tab hidden">
+        <div class="filters">
+            <label>Okres <select id="crashes-days">
+                <option value="1">24 godziny</option>
+                <option value="7">7 dni</option>
+                <option value="30" selected>30 dni</option>
+                <option value="90">90 dni</option>
+            </select></label>
+            <label>Wersje <select id="crashes-build">
+                <option value="release" selected>wydania</option>
+                <option value="debug">debug</option>
+                <option value="all">wszystkie</option>
+            </select></label>
+            <label>Dom <select class="household-filter" data-for="crashes"></select></label>
+            <label>Urządzenie (id) <input type="search" id="crashes-device" placeholder="uuid urządzenia" size="38"></label>
+        </div>
+        <p class="muted">Raporty z aplikacji za zgodą użytkownika, przechowywane 90 dni. Grupa = ta sama awaria w jednej
+            wersji. Ślady z wydań są zaciemnione: skopiuj ślad i odczytaj go skryptem
+            <code>RecipeDealerAndroid/scripts/retrace-crash.sh</code>. Adresy źródeł pochodzą z endpointu bez logowania:
+            są tylko tekstem.</p>
+        <div id="crashes-groups-wrap" class="table-wrap"><table id="crashes-groups"></table></div>
+        <div id="crashes-reports-panel" class="panel hidden">
+            <div class="dialog-head inline">
+                <h2 id="crashes-reports-title"></h2>
+                <span class="actions">
+                    <button id="crashes-delete" class="danger hidden">Usuń te raporty</button>
+                    <button id="crashes-reports-close" class="secondary">Zamknij</button>
+                </span>
+            </div>
+            <div class="table-wrap"><table id="crashes-reports"></table></div>
+        </div>
+    </section>
+
     <section id="backups" class="tab hidden">
         <div class="panel">
             <form id="backup-form" class="inline-form">
@@ -195,6 +236,14 @@
         <button class="close" data-close>Zamknij</button>
     </div>
     <div id="recipe-body"></div>
+</dialog>
+
+<dialog id="crash-dialog">
+    <div class="dialog-head">
+        <h2 id="crash-title"></h2>
+        <button class="close" data-close>Zamknij</button>
+    </div>
+    <div id="crash-body"></div>
 </dialog>
 
 <dialog id="limits-dialog">

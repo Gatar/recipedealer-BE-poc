@@ -54,12 +54,15 @@ public final class CrashFingerprint {
     private record Section(String exceptionClass, List<String> frames) {
     }
 
-    /** The last "Caused by:" section of a printed stack trace, else the first exception. */
+    /**
+     * The last top-level "Caused by:" section of a printed stack trace, else the first exception. Indented
+     * "Caused by:" lines belong to a "Suppressed:" block and are not the main chain.
+     */
     static Section deepestCause(String stackTrace) {
         String[] lines = stackTrace.split("\\R");
         int start = 0;
         for (int i = 0; i < lines.length; i++) {
-            if (lines[i].strip().startsWith("Caused by:")) {
+            if (lines[i].startsWith("Caused by:")) {
                 start = i;
             }
         }

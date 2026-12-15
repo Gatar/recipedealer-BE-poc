@@ -30,6 +30,21 @@ class CrashFingerprintTest {
     }
 
     @Test
+    void aCauseInsideASuppressedBlockIsNotTheDeepestCause() {
+        String withSuppressed = TRACE.replace("\t... 12 more\n", """
+                \t... 12 more
+                \tSuppressed: java.lang.Exception: from a coroutine
+                \t\tat x.y.z(SourceFile:1)
+                \tCaused by: java.io.IOException: inner
+                \t\tat x.y.w(SourceFile:2)
+                """);
+        var result = CrashFingerprint.of("crash", null, withSuppressed, null, null);
+        assertThat(result.exceptionClass()).isEqualTo("java.lang.IllegalStateException");
+        assertThat(result.topFrame()).isEqualTo("a.b.c");
+        assertThat(result.fingerprint()).isEqualTo(CrashFingerprint.of("crash", null, TRACE, null, null).fingerprint());
+    }
+
+    @Test
     void anAnrIsGroupedByTheMainThread() {
         String anr = """
                 "Signal Catcher" daemon prio=10 tid=6 Runnable

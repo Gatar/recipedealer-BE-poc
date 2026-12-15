@@ -50,7 +50,7 @@ Dated history, measurements and rejected options: `docs/decisions.md` ("Data lif
   address / h (429), 500 anonymous / 24 h in total (then 202 and dropped). Admin switch `server_setting`
   `crash_reports_disabled` (`PATCH /v1/admin/client-settings` `crashReportsDisabled`; `GET /v1/client-config`
   `crashReports`): 202, nothing stored.
-- `CrashFingerprint`: deepest cause + 5 frames without lines (crash), main thread frames (ANR), else kind + exit
+- `CrashFingerprint`: deepest top-level cause (indented `Caused by:` lines belong to `Suppressed:` blocks) + 5 frames without lines (crash), main thread frames (ANR), else kind + exit
   description without numbers; admin groups per `build_type` + `version_code` + fingerprint (R8, debug keeps the
   release's version code).
 - Deletion: devices and persons are only marked revoked, so `DeviceTokenService.revoke` / `deletePerson` delete

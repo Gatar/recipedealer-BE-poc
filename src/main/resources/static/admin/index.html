@@ -205,6 +205,29 @@
             wersji. Ślady z wydań są zaciemnione: skopiuj ślad i odczytaj go skryptem
             <code>RecipeDealerAndroid/scripts/retrace-crash.sh</code>. Adresy źródeł pochodzą z endpointu bez logowania:
             są tylko tekstem.</p>
+        <details class="panel legend">
+            <summary>Rodzaje awarii</summary>
+            <dl>
+                <dt><span class="badge bad">awaria</span></dt>
+                <dd>Nieobsłużony wyjątek w kodzie Javy / Kotlina; aplikacja się zamknęła. Raport zapisuje sama aplikacja
+                    w chwili awarii: pełny ślad stosu z przyczynami („Caused by”) i wyjątkami „Suppressed”.</dd>
+                <dt><span class="badge warn">zawieszenie (ANR)</span></dt>
+                <dd>Wątek główny nie odpowiadał (zwykle 5 s na dotyk), Android pokazał „Aplikacja nie odpowiada”, a
+                    użytkownik ją zamknął. Raport powstaje przy następnym uruchomieniu ze zrzutu systemu: stosy
+                    wszystkich wątków, przyczyna zwykle w wątku <code>"main"</code>.</dd>
+                <dt><span class="badge bad">awaria natywna</span></dt>
+                <dd>Awaria w kodzie C/C++ (biblioteki: WebView, OCR, obrazy) albo sygnał jak SIGSEGV. Raport przy
+                    następnym uruchomieniu; od Androida 12 z tombstone (base64, odczyt
+                    <code>retrace-crash.sh --tombstone</code>), na Androidzie 11 tylko opis.</dd>
+                <dt><span class="badge">brak pamięci</span></dt>
+                <dd>System zamknął aplikację z braku pamięci, gdy była na ekranie (w tle to normalne i nie jest
+                    zgłaszane). Bez śladu stosu; nigdy nie otwiera okna zgody.</dd>
+                <dt><span class="badge">inne</span></dt>
+                <dd>Rodzaj, którego ten serwer nie zna (nowsza aplikacja).</dd>
+            </dl>
+            <p class="muted">Przy zawieszeniach i awariach natywnych „Wystąpił” to chwila zamknięcia procesu, a kontekst
+                (ekran, przechwycenie i jego etap) pochodzi z krótkiego podsumowania stanu, bez adresu źródła.</p>
+        </details>
         <div id="crashes-groups-wrap" class="table-wrap"><table id="crashes-groups"></table></div>
         <div id="crashes-reports-panel" class="panel hidden">
             <div class="dialog-head inline">

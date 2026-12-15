@@ -140,6 +140,8 @@ recipedealer:
     max-usd-per-month: 20.00
     namings-per-household-month: 200
     new-keys-per-household-month: 30
+    # Where reports of a sketch from the app are mailed (DishImageReports).
+    report-mail-to: ${DISH_IMAGE_REPORT_MAIL_TO:contact@recipedealer.com}
   deadman:
     api-key:
       # e.g. a healthchecks.io check URL, pinged after each successful API key check; empty disables the check.

@@ -26,7 +26,9 @@ async function api(path, options = {}) {
         } catch (e) { /* no JSON body */ }
         throw new Error(message);
     }
-    return response.status === 204 ? null : response.json();
+    // 202 / 204 and other answers may come without a body
+    const text = await response.text();
+    return text ? JSON.parse(text) : null;
 }
 
 function el(tag, attrs = {}, ...children) {
@@ -618,25 +620,41 @@ async function loadDishes() {
     const resume = document.getElementById('dishes-resume');
     resume.classList.toggle('hidden', !s.pausedAt);
     resume.title = s.pauseReason || '';
+    if (data.reportedKeys > 0) {
+        document.getElementById('dishes-state').prepend(card('Zgłoszone', data.reportedKeys));
+    }
+    const key = d => encodeURIComponent(d.dishKey);
     document.getElementById('dishes-grid').replaceChildren(...(data.images.length === 0 ? [el('p', {class: 'empty'}, 'Brak obrazków.')]
-        : data.images.map(d => el('figure', {class: 'dish ' + d.status},
-            d.blobSha256 ? el('img', {src: API + '/blobs/' + d.blobSha256, alt: d.dishKey, title: d.description || '', loading: 'lazy'})
-                : el('div', {class: 'dish-empty'}, d.status),
-            el('figcaption', {},
-                el('strong', {}, d.dishKey),
-                el('div', {class: 'muted'}, d.status + ' · ' + d.source + ' · przepisy: ' + d.recipes + ' · ' + usd(d.costUsd, 3)),
-                d.error ? el('div', {class: 'muted wrap'}, d.error) : null,
-                el('div', {class: 'actions'},
-                    el('button', {class: 'secondary', onclick: async () => {
-                        await run(() => api('/dish-images/' + encodeURIComponent(d.dishKey) + '/regenerate', {method: 'POST', body: {}}),
-                            'Zlecono nowy obrazek.');
-                        await refresh('dishes');
-                    }}, d.status === 'blocked' ? 'Odblokuj' : 'Nowy obrazek'),
-                    d.status === 'blocked' ? null : el('button', {class: 'danger', onclick: async () => {
-                        if (!confirm('Zablokować „' + d.dishKey + '”? Obrazek zniknie ze wszystkich przepisów.')) return;
-                        await run(() => api('/dish-images/' + encodeURIComponent(d.dishKey) + '/block', {method: 'POST'}), 'Zablokowano.');
-                        await refresh('dishes');
-                    }}, 'Zablokuj')))))));
+        : data.images.map(d => {
+            const reports = d.reports || [];
+            return el('figure', {class: 'dish ' + d.status + (reports.length ? ' reported' : '')},
+                d.blobSha256 ? el('img', {src: API + '/blobs/' + d.blobSha256, alt: d.dishKey, title: d.description || '', loading: 'lazy'})
+                    : el('div', {class: 'dish-empty'}, d.status),
+                el('figcaption', {},
+                    el('strong', {}, d.dishKey),
+                    el('div', {class: 'muted'}, d.status + ' · ' + d.source + ' · przepisy: ' + d.recipes + ' · ' + usd(d.costUsd, 3)),
+                    d.error ? el('div', {class: 'muted wrap'}, d.error) : null,
+                    reports.length ? el('ul', {class: 'dish-reports'}, reports.map(r => el('li', {},
+                        el('div', {class: 'comment'}, r.comment ? '„' + r.comment + '”' : '(bez komentarza)'),
+                        el('div', {class: 'muted'}, date(r.createdAt) + ' · ' + (r.householdName || '–')
+                            + (r.recipeTitle ? ' · ' + r.recipeTitle : '')
+                            + (r.currentImage ? '' : ' · dotyczy poprzedniego obrazka'))))) : null,
+                    el('div', {class: 'actions'},
+                        reports.length ? el('button', {onclick: async () => {
+                            await run(() => api('/dish-images/' + key(d) + '/resolve-reports', {method: 'POST'}), 'Rozpatrzono.');
+                            await refresh('dishes');
+                        }}, 'Rozpatrzono') : null,
+                        el('button', {class: 'secondary', onclick: async () => {
+                            await run(() => api('/dish-images/' + key(d) + '/regenerate', {method: 'POST', body: {}}),
+                                'Zlecono nowy obrazek.');
+                            await refresh('dishes');
+                        }}, d.status === 'blocked' ? 'Odblokuj' : 'Nowy obrazek'),
+                        d.status === 'blocked' ? null : el('button', {class: 'danger', onclick: async () => {
+                            if (!confirm('Zablokować „' + d.dishKey + '”? Obrazek zniknie ze wszystkich przepisów.')) return;
+                            await run(() => api('/dish-images/' + key(d) + '/block', {method: 'POST'}), 'Zablokowano.');
+                            await refresh('dishes');
+                        }}, 'Zablokuj'))));
+        })));
 }
 
 // --- backups ---

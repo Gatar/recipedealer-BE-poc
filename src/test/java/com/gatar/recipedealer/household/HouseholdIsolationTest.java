@@ -76,6 +76,8 @@ class HouseholdIsolationTest {
             "PATCH /v1/tags/categories/{category}/tags/{tag}",
             "DELETE /v1/tags/categories/{category}/tags/{tag}",
             "PUT /v1/recipes/{recipeId}/tags",
+            // DishImageTest.reportsAreLimitedAndScopedToTheHousehold: another household's recipe is 404
+            "POST /v1/recipes/{recipeId}/dish-image/report",
             "POST /v1/blobs",
             "GET /v1/blobs/{sha256}",
             // TranscriptionTest: takes no ids, records the usage for the caller's household only

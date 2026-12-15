@@ -31,7 +31,8 @@ public record DishImageProperties(
         @DefaultValue("2.00") BigDecimal maxUsdPerDay,
         @DefaultValue("20.00") BigDecimal maxUsdPerMonth,
         @DefaultValue("200") int namingsPerHouseholdMonth,
-        @DefaultValue("30") int newKeysPerHouseholdMonth) {
+        @DefaultValue("30") int newKeysPerHouseholdMonth,
+        @DefaultValue("contact@recipedealer.com") String reportMailTo) {
 
     /** Naming and generation run only with the switch on and a FLUX key (names without images make no sense). */
     public boolean active() {

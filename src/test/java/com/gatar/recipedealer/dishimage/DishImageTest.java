@@ -347,6 +347,83 @@ class DishImageTest {
         assertThat(JsonPath.<Boolean>read(list, "$.state.active")).isTrue();
     }
 
+    @Autowired
+    com.gatar.recipedealer.TestMail mail;
+
+    private MvcTestResult report(String token, UUID recipeId, String body) {
+        var request = mvc.post().uri("/v1/recipes/{id}/dish-image/report", recipeId)
+                .header(HttpHeaders.AUTHORIZATION, TestAuth.bearer(token));
+        return (body == null ? request : request.contentType(MediaType.APPLICATION_JSON).content(body)).exchange();
+    }
+
+    @Test
+    void aReportedSketchIsMailedListedFirstAndResolvedByTheAdmin() {
+        String key = "reported " + word();
+        UUID recipeId = recipe(token, "Zgłoszone " + word(), null);
+        claude.willAnswer(HAIKU, named(key), described("A plate of dumplings with fried onion on a wooden table"));
+        service.drain();
+        String sketch = imageOf(key);
+        assertThat(thumbnail(recipeId)).isEqualTo(sketch).isNotNull();
+        int mails = mail.to("contact@recipedealer.com").size();
+
+        assertThat(report(token, recipeId, "{\"comment\": \"  To nie są pierogi  \"}")).hasStatus(202);
+        var sent = mail.await("contact@recipedealer.com", mails + 1);
+        assertThat(sent.subject()).contains(key);
+        assertThat(sent.text()).contains("To nie są pierogi");
+        // the same device again: nothing new, no second mail
+        assertThat(report(token, recipeId, null)).hasStatus(202);
+        assertThat(jdbc.sql("SELECT count(*) FROM dish_image_report WHERE dish_key = :key").param("key", key)
+                .query(Long.class).single()).isEqualTo(1);
+        // the image itself is untouched
+        assertThat(thumbnail(recipeId)).isEqualTo(sketch);
+
+        String list = TestAuth.body(admin("GET", "/v1/admin/dish-images"));
+        assertThat(JsonPath.<String>read(list, "$.images[0].dishKey")).isEqualTo(key);
+        assertThat(JsonPath.<String>read(list, "$.images[0].reports[0].comment")).isEqualTo("To nie są pierogi");
+        assertThat(JsonPath.<Boolean>read(list, "$.images[0].reports[0].currentImage")).isTrue();
+        assertThat(JsonPath.<Integer>read(list, "$.reportedKeys")).isGreaterThanOrEqualTo(1);
+        assertThat(JsonPath.<List<String>>read(TestAuth.body(admin("GET", "/v1/admin/dish-images?status=reported")),
+                "$.images[*].dishKey")).contains(key).doesNotContain("apple pie");
+
+        assertThat(admin("POST", "/v1/admin/dish-images/{key}/resolve-reports", key)).hasStatus(204);
+        assertThat(admin("POST", "/v1/admin/dish-images/{key}/resolve-reports", key)).hasStatus(404);
+        assertThat(JsonPath.<List<String>>read(TestAuth.body(admin("GET", "/v1/admin/dish-images?status=reported")),
+                "$.images[*].dishKey")).doesNotContain(key);
+        // resolved: the device may report the sketch again
+        assertThat(report(token, recipeId, null)).hasStatus(202);
+        // blocking resolves the open reports
+        assertThat(admin("POST", "/v1/admin/dish-images/{key}/block", key)).hasStatus(204);
+        assertThat(jdbc.sql("SELECT count(*) FROM dish_image_report WHERE dish_key = :key AND resolved_at IS NULL")
+                .param("key", key).query(Long.class).single()).isZero();
+        // no sketch any more
+        assertThat(report(token, recipeId, null)).hasStatus(409);
+        assertThat(TestAuth.body(report(token, recipeId, null))).contains("no_dish_image");
+    }
+
+    @Test
+    void reportsAreLimitedAndScopedToTheHousehold() {
+        String key = "limited " + word();
+        UUID recipeId = recipe(token, "Limit " + word(), null);
+        claude.willAnswer(HAIKU, named(key), described("A bowl of tomato soup with cream and basil leaves"));
+        service.drain();
+
+        String other = JsonPath.read(TestAuth.found(mvc, TestAuth.testEmail("report-" + word()), "Other"), "$.token");
+        assertThat(report(other, recipeId, null)).hasStatus(404);
+        assertThat(report(token, recipeId, "{\"comment\": \"" + "x".repeat(501) + "\"}")).hasStatus(400);
+        UUID photo = recipe(token, "Ze zdjęciem " + word(), "https://www.example.com/photo-" + word() + ".jpg");
+        assertThat(report(token, photo, null)).hasStatus(409);
+
+        assertThat(report(token, recipeId, null)).hasStatus(202);
+        // four more reports of this device today (resolved), then the open one resolved: the fifth is the limit
+        jdbc.sql("""
+                INSERT INTO dish_image_report (id, dish_key, household_id, device_id, created_at, resolved_at)
+                SELECT gen_random_uuid(), dish_key, household_id, device_id, now(), now()
+                FROM dish_image_report, generate_series(1, 4) WHERE dish_key = :key""").param("key", key).update();
+        jdbc.sql("UPDATE dish_image_report SET resolved_at = now() WHERE dish_key = :key").param("key", key).update();
+        assertThat(report(token, recipeId, null)).hasStatus(429);
+        assertThat(TestAuth.body(report(token, recipeId, null))).contains("too_many_reports");
+    }
+
     @Test
     void sampleRecipesGetTheirFixedKeyWithoutClaude() {
         UUID recipeId = recipe(token, "Szybka szarlotka", null);

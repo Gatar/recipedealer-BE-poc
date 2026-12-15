@@ -518,7 +518,7 @@ public class DishImageService {
 
     public record DishImageView(String dishKey, String status, String source, String description, String blobSha256,
                                 int recipes, int attempts, String error, Instant createdAt, Instant readyAt,
-                                BigDecimal costUsd) {
+                                BigDecimal costUsd, List<DishImageReports.OpenReport> reports) {
     }
 
     public State state() {
@@ -531,21 +531,31 @@ public class DishImageService {
                 properties.maxUsdPerDay(), properties.maxUsdPerMonth(), statuses);
     }
 
-    public List<DishImageView> list(String status, int limit) {
-        return jdbc.sql("""
+    /**
+     * Images by status ({@code reported}: keys with open reports), keys with open reports first in the order of their
+     * newest report, then newest images.
+     */
+    public List<DishImageView> list(String status, int limit, Map<String, List<DishImageReports.OpenReport>> open) {
+        List<String> reported = List.copyOf(open.keySet());
+        boolean onlyReported = "reported".equals(status);
+        List<DishImageView> images = jdbc.sql("""
                         SELECT di.*, (SELECT count(*) FROM recipe_dish rd JOIN recipe r ON r.id = rd.recipe_id
                                       WHERE rd.dish_key = di.dish_key AND r.deleted_at IS NULL AND r.merged_into IS NULL) AS recipes,
                                (SELECT sum(c.cost_usd) FROM dish_image_cost c WHERE c.dish_key = di.dish_key) AS cost_usd
                         FROM dish_image di
-                        WHERE CAST(:status AS text) IS NULL OR di.status = :status
-                        ORDER BY di.created_at DESC, di.dish_key
+                        WHERE (CAST(:status AS text) IS NULL OR di.status = :status)
+                          AND (NOT :onlyReported OR di.dish_key = ANY (:reported))
+                        ORDER BY array_position(:reported, di.dish_key) NULLS LAST, di.created_at DESC, di.dish_key
                         LIMIT :limit""")
-                .param("status", status).param("limit", limit)
+                .param("status", onlyReported ? null : status).param("onlyReported", onlyReported)
+                .param("reported", reported.toArray(String[]::new)).param("limit", limit)
                 .query((rs, n) -> new DishImageView(rs.getString("dish_key"), rs.getString("status"),
                         rs.getString("source"), rs.getString("description"), rs.getString("blob_sha256"),
                         rs.getInt("recipes"), rs.getInt("attempts"), rs.getString("error"),
-                        Jdbc.instant(rs, "created_at"), Jdbc.instant(rs, "ready_at"), rs.getBigDecimal("cost_usd")))
+                        Jdbc.instant(rs, "created_at"), Jdbc.instant(rs, "ready_at"), rs.getBigDecimal("cost_usd"),
+                        open.getOrDefault(rs.getString("dish_key"), List.of())))
                 .list();
+        return images;
     }
 
     /**

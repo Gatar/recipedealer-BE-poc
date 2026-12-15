@@ -1038,6 +1038,20 @@ Body `{"tags": ["meal:dinner", …]}` replaces the recipe's tags.
 - **404**.
 - **410** `recipe_gone`.
 
+### POST /v1/recipes/{recipeId}/dish-image/report
+
+Reports the AI sketch the recipe shows now (`thumbnailKind` `generated`): "Report illustration" in the app (Google
+Play's policy for AI-generated content). Body optional: `{"comment": "…"}` (at most 500 characters; blank = none).
+The report changes nothing by itself: the server stores it, mails the admin (at most 20 mails a day) and lists it
+first in the dashboard until the admin resolves it, regenerates or blocks the key. Added 2026-12-15: an older backend
+answers 404 without the `not_found` code.
+
+- **202** also when the device already has an open report of that sketch (nothing new is stored).
+- **400** `invalid_request` comment too long.
+- **404** `not_found` recipe of another household, deleted or merged.
+- **409** `no_dish_image` the recipe does not show a sketch (a photo, or no thumbnail).
+- **429** `too_many_reports` more than 5 reports of the device or 20 of the household within 24 h.
+
 ## Blobs and health
 
 ### POST /v1/blobs
@@ -1460,15 +1474,21 @@ Default dish images (sketches shared by all households, one per dish key). Query
   "state": {"enabled": true, "active": true, "pausedAt": null, "pauseReason": null,
             "spend": {"today": 0.031, "month": 0.412}, "maxUsdPerDay": 2.00, "maxUsdPerMonth": 20.00,
             "statuses": {"ready": 30, "pending": 1}},
+  "reportedKeys": 1,
   "images": [{"dishKey": "pierogi ruskie", "status": "ready", "source": "catalog | generated",
               "description": "…", "blobSha256": "<sha256> | null", "recipes": 3, "attempts": 0, "error": null,
-              "createdAt": "…", "readyAt": "…", "costUsd": 0.015}]
+              "createdAt": "…", "readyAt": "…", "costUsd": 0.015,
+              "reports": [{"id": "<uuid>", "comment": "… | null", "householdName": "…",
+                           "recipeTitle": "… | null", "createdAt": "…", "currentImage": true}]}]
 }
 ```
 
 `active`: switched on and a FLUX key is set; `pausedAt`: generation stopped after the provider refused the account
 (no credits, bad key) until `POST /v1/admin/dish-images/resume`; `spend`: naming, descriptions and images (Polish day
-and month) against the global fuse; `recipes`: live recipes with that key; newest first.
+and month) against the global fuse; `recipes`: live recipes with that key. `status` also takes `reported` (keys with
+open reports). Order: keys with open reports first (newest report first), then newest images. `reports`: the key's
+open reports from the app (`POST /v1/recipes/{recipeId}/dish-image/report`), newest first; `currentImage` false =
+reported before the key got a new image; `reportedKeys`: keys with open reports.
 
 ### POST /v1/admin/dish-images/{dishKey}/regenerate
 
@@ -1478,8 +1498,13 @@ key.
 
 ### POST /v1/admin/dish-images/{dishKey}/block
 
-The key's image disappears from every recipe at once and is never generated again (until regenerated). **204**;
-**404** unknown key.
+The key's image disappears from every recipe at once and is never generated again (until regenerated); the key's open
+reports are resolved. **204**; **404** unknown key.
+
+### POST /v1/admin/dish-images/{dishKey}/resolve-reports
+
+Marks the key's open reports resolved ("Rozpatrzono"); the image stays. Resolved reports are deleted after 90 days.
+**204**; **404** no open reports of the key.
 
 ### POST /v1/admin/dish-images/resume
 

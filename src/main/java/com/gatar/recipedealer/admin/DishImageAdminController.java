@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.gatar.recipedealer.dishimage.DishImageReports;
 import com.gatar.recipedealer.dishimage.DishImageService;
 import com.gatar.recipedealer.web.NotFoundException;
 
@@ -23,19 +24,36 @@ public class DishImageAdminController {
     private static final int MAX_LIMIT = 500;
 
     private final DishImageService service;
+    private final DishImageReports reports;
 
-    public DishImageAdminController(DishImageService service) {
+    public DishImageAdminController(DishImageService service, DishImageReports reports) {
         this.service = service;
+        this.reports = reports;
     }
 
-    public record DishImages(DishImageService.State state, List<DishImageService.DishImageView> images) {
+    /** {@code reportedKeys}: keys with open reports. */
+    public record DishImages(DishImageService.State state, int reportedKeys, List<DishImageService.DishImageView> images) {
     }
 
-    /** {@code status}: {@code pending | ready | failed | blocked}, all when omitted. */
+    /**
+     * {@code status}: {@code pending | ready | failed | blocked}, or {@code reported} (keys with open reports), all when
+     * omitted. Keys with open reports come first (newest report first), with those reports.
+     */
     @GetMapping("/dish-images")
     public DishImages list(@RequestParam(required = false) String status,
                            @RequestParam(defaultValue = "200") int limit) {
-        return new DishImages(service.state(), service.list(status, Math.clamp(limit, 1, MAX_LIMIT)));
+        var open = reports.open();
+        return new DishImages(service.state(), open.size(),
+                service.list(status, Math.clamp(limit, 1, MAX_LIMIT), open));
+    }
+
+    /** Marks the key's open reports resolved; the image stays as it is. */
+    @PostMapping("/dish-images/{dishKey}/resolve-reports")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void resolveReports(@PathVariable String dishKey) {
+        if (reports.resolve(dishKey) == 0) {
+            throw new NotFoundException("no open reports of " + dishKey);
+        }
     }
 
     /** {@code newDescription}: also write the description again (default false). */
@@ -56,6 +74,7 @@ public class DishImageAdminController {
         if (!service.block(dishKey)) {
             throw new NotFoundException("dish image " + dishKey + " not found");
         }
+        reports.resolve(dishKey);
     }
 
     @PostMapping("/dish-images/resume")

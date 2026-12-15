@@ -5,6 +5,7 @@ paths:
   - "src/main/java/com/gatar/recipedealer/admin/DishImageAdminController.java"
   - "src/main/resources/dish-catalog/**"
   - "src/main/resources/db/migration/V33__dish_images.sql"
+  - "src/main/resources/db/migration/V36__dish_image_report.sql"
 ---
 
 # Default dish images
@@ -35,7 +36,16 @@ Plan and reasons: `../docs/dish-images.md` (meta-repo); prompt tests and the cat
   `POST /v1/admin/dish-images/resume`; transient / rejected → backoff 1, 4, 16, 64 × `retry-base`, 5 attempts;
   moderated → failed. Claude unavailable → nothing recorded, tried next round.
 - Admin: regenerate (new seed, old image shown until the new one is ready, old blob to the janitor; also unblocks),
-  block (blob gone from every recipe at once). Dashboard tab "Obrazki dań".
+  block (blob gone from every recipe at once; resolves the key's reports). Dashboard tab "Obrazki dań": reported keys
+  first, red frame, the comments, "Rozpatrzono" (`POST …/resolve-reports`). `admin.js` `api()` accepts empty bodies
+  of any status (regenerate answers 202 without one; it used to throw in `response.json()`).
+- Reports (`DishImageReports`, V36 `dish_image_report`; Google Play's AI content policy): `POST
+  /v1/recipes/{recipeId}/dish-image/report` reports the sketch the recipe shows now (409 `no_dish_image` otherwise),
+  optional comment ≤ 500. Never changes the image. One open report per device and key (again: 202, nothing new);
+  5 per device and 20 per household within 24 h (429 `too_many_reports`), counted in the DB under the household
+  row lock. Mail to `report-mail-to` (`DISH_IMAGE_REPORT_MAIL_TO`, default `contact@recipedealer.com`) after commit,
+  at most 20 within 24 h. Household purge deletes them, recipe purge clears `recipe_id`, resolved ones go after 90 days
+  (hourly). Not in the household export (like crash reports).
 - Starter catalog `resources/dish-catalog/` (26 WebP + `catalog.json`, same model and prompt `s1`):
   `DishCatalogImporter` at startup makes missing / pending / failed keys ready (cost 0); ready and blocked keys are
   left alone. The app bundles the 4 sample sketches byte-identical (`assets/samples/images/`, `SampleRecipesTest`).

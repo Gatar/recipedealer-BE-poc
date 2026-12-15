@@ -1835,6 +1835,41 @@
           }
         },
         {
+          "name": "Report dish image",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/recipes/{{recipeId}}/dish-image/report",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "recipes",
+                "{{recipeId}}",
+                "dish-image",
+                "report"
+              ]
+            },
+            "description": "Reports the AI sketch the recipe shows now. 202; 409 no_dish_image; 429 too_many_reports.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"comment\": \"Not what this dish looks like\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
           "name": "Extraction stats",
           "request": {
             "method": "GET",
@@ -3069,6 +3104,28 @@
                 "block"
               ]
             }
+          },
+          "description": "Removes the image from every recipe (204)."
+        },
+        {
+          "name": "Resolve dish image reports",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/dish-images/{{dishKey}}/resolve-reports",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "dish-images",
+                "{{dishKey}}",
+                "resolve-reports"
+              ]
+            },
+            "description": "Marks the key's open reports resolved. 204; 404 no open reports."
           },
           "description": "Removes the image from every recipe (204)."
         },

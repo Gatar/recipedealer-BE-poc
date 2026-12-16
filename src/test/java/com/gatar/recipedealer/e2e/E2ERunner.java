@@ -56,6 +56,10 @@ public final class E2ERunner {
     static final String HOUSEHOLD_PREFIX = "e2e ";
     private static final Path FIXTURE = Path.of("regression/cases/web-jsonld-szarlotka/capture.json");
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    /** Titles far apart, so parallel captures do not find each other as similar recipes. */
+    private static final List<String> DISHES = List.of("Bigos myśliwski", "Pierogi ruskie", "Gulasz węgierski",
+            "Sernik krakowski", "Rosół z kury", "Kotlet schabowy", "Placki ziemniaczane", "Barszcz czerwony",
+            "Gołąbki w sosie", "Kopytka z masłem");
 
     /**
      * Run options. {@code processJobs} runs queued jobs where the server has no worker, {@code decideNew} decides NEW
@@ -793,8 +797,7 @@ public final class E2ERunner {
             for (int i = 0; i < 10; i++) {
                 UUID id = UUID.randomUUID();
                 ids.add(id);
-                ObjectNode body = capture(id, "https://example.org/e2e/parallel/" + run + "/" + i,
-                        "Placek równoległy " + i + " " + run);
+                ObjectNode body = capture(id, "https://example.org/e2e/parallel/" + run + "/" + i, DISHES.get(i));
                 Callable<Resp> call = () -> upload(b1, body);
                 uploads.add(pool.submit(call));
             }
@@ -912,7 +915,9 @@ public final class E2ERunner {
                 }
                 continue;
             }
-            boolean moving = status.equals("accepted") || status.equals("processing");
+            // the server moves waiting captures on by itself too (a lifted limit, AI allowed again): only "done"
+            // is final; anything else is polled until the timeout
+            boolean moving = !status.equals("done");
             if (!moving || Instant.now().isAfter(deadline)) {
                 throw new AssertionError("capture " + id + ": expected " + expected + ", got " + status + " "
                         + view.path("reason").asString("") + (moving ? " after " + options.captureTimeout : "")

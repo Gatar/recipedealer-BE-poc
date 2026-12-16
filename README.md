@@ -151,6 +151,25 @@ keeps it for analysis (the next run deletes it). Locally (outside the Claude Cod
 server): `REGRESSION_URL=https://stage.recipedealer.com REGRESSION_ADMIN_USER=… REGRESSION_ADMIN_PASSWORD=…
 ./mvnw test -Dtest=StageRegressionTest`, optionally `REGRESSION_CASES=id1,id2`.
 
+### API end-to-end checks on stage
+
+`E2ERunner` (`src/test/java/com/gatar/recipedealer/e2e/`) runs black-box API checks over real HTTP: logins and
+sessions, household isolation, captures and decisions, sync, edits with locks and ETags, tags, blobs, rights,
+deletion and restore, export, limits, crash reports, admin, error format. Check ids follow the release test plan
+(meta-repo `docs/release-tests.md` §5). It creates its own households (`e2e …`, test tickets) and purges them; it never
+sends wrong admin credentials. Two entry points:
+
+- `StageE2ETest`: opt-in with `E2E_URL`, CI job `e2e` after the stage deploy, next to the regression (the promotion
+  does not wait for it). Secrets: `STAGE_ADMIN_USERNAME` / `_PASSWORD`, optional `STAGE_REVIEW_EMAIL` / `_CODE`
+  (reviewers' login check, skipped without them). Fails on P0 / P1 checks; the report is in the job summary and the
+  `e2e-report` artifact (`report.md`, `results.json`). Locally (outside the sandbox): `E2E_URL=https://stage.recipedealer.com
+  E2E_ADMIN_USER=… E2E_ADMIN_PASSWORD=… ./mvnw test -Dtest=StageE2ETest`.
+- `E2ESelfTest`: the same checks against the local Testcontainers app in every build (P0 / P1 must pass; it drains
+  the job queue and decides NEW itself, because integration tests switch the worker and auto-NEW off).
+
+Three households per run: stage allows 10 new ones per hour, so avoid more than two pushes an hour while people test
+on stage.
+
 ### First deployment
 
 1. **Server directories and secrets** (as root on the server):

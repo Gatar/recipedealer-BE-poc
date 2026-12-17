@@ -108,3 +108,6 @@ options. The rules hold the current state; read this only when the reason or the
   by the existing wrong-code limits (15 per address a day).
 - 2026-12-17 (release tests 2026-12-16, D3-6): promoting the backup login swaps the roles instead of retiring the
   old primary (user's choice over a switch in the confirmation dialog); the owner removes it by hand if wanted.
+- 2026-12-17 (user): minimum age stays 16 (terms §5, privacy §9), but a younger person can be a Member with a
+  parent's or guardian's consent (household apps have children in the household); only someone aged 16+ can own or
+  be handed the household. No age check in code: the clause is the rule.

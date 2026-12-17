@@ -334,6 +334,39 @@ class HouseholdRightsTest {
     }
 
     @Test
+    void promotingTheBackupSwapsTheRolesAndCanBeUndone() {
+        String a = "glowny-" + sfx + "@example.org";
+        String founded = TestAuth.body(TestAuth.session(mvc, """
+                {"ticket": "%s", "personName": "Ola", "deviceName": "Pixel"}""".formatted(codeTicket(a))));
+        String owner = TestAuth.read(founded, "$.token");
+        String b = "zapasowy-" + sfx + "@example.org";
+        assertThat(send(HttpMethod.POST, "/v1/household/logins", owner,
+                "{\"ticket\": \"%s\", \"role\": \"backup\"}".formatted(codeTicket(b)))).hasStatusOk();
+        String backupId = TestAuth.<List<String>>read(TestAuth.body(send(HttpMethod.GET, "/v1/household/logins", owner,
+                null)), "$[?(@.role == 'backup')].loginId").getFirst();
+
+        assertThat(confirm(owner, codeTicket(a))).hasStatusOk();
+        var promoted = send(HttpMethod.POST, "/v1/household/logins/" + backupId + "/promote", owner, null);
+        assertThat(promoted).hasStatusOk();
+        String logins = TestAuth.body(promoted);
+        assertThat(TestAuth.<List<String>>read(logins, "$[?(@.role == 'primary')].email")).containsExactly(b);
+        assertThat(TestAuth.<List<String>>read(logins, "$[?(@.role == 'backup')].email")).containsExactly(a);
+
+        String token = null;
+        for (var m : mail.to(a)) {
+            if (m.text().contains("/revert#")) {
+                token = m.text().replaceAll("(?s).*?/revert#([A-Za-z0-9_-]+).*", "$1");
+            }
+        }
+        assertThat(token).isNotNull();
+        assertThat(mvc.post().uri("/v1/auth/identity-change/revert").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"token\": \"%s\"}".formatted(token))).hasStatus(204);
+        logins = TestAuth.body(send(HttpMethod.GET, "/v1/household/logins", owner, null));
+        assertThat(TestAuth.<List<String>>read(logins, "$[?(@.role == 'primary')].email")).containsExactly(a);
+        assertThat(TestAuth.<List<String>>read(logins, "$[?(@.role == 'backup')].email")).containsExactly(b);
+    }
+
+    @Test
     void theHandoverTakesTwoStepsAndCanBeUndone() {
         String a = "przekaz-" + sfx + "@example.org";
         String founded = TestAuth.body(TestAuth.session(mvc, """

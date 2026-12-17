@@ -66,6 +66,26 @@ public final class RecipeContent {
         return copy;
     }
 
+    /** {@code recipe} without its http(s) photos ({@code blob:} refs stay); the same object when it has none. */
+    public static ObjectNode withoutWebImages(ObjectNode recipe) {
+        if (!(recipe.get("images") instanceof ArrayNode images)) {
+            return recipe;
+        }
+        ArrayNode kept = JsonNodeFactory.instance.arrayNode();
+        images.forEach(image -> {
+            String url = image.isString() ? image.asString().strip() : "";
+            if (!url.regionMatches(true, 0, "https://", 0, 8) && !url.regionMatches(true, 0, "http://", 0, 7)) {
+                kept.add(image);
+            }
+        });
+        if (kept.size() == images.size()) {
+            return recipe;
+        }
+        ObjectNode copy = recipe.deepCopy();
+        copy.set("images", kept);
+        return copy;
+    }
+
     public static List<String> ingredientLines(JsonNode recipe) {
         return lines(recipe, "ingredientGroups");
     }

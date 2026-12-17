@@ -84,6 +84,19 @@ class RecipeReadSyncSearchTest {
         assertThat(mvc.get().uri("/v1/recipes/{id}", recipeId).header(HttpHeaders.AUTHORIZATION, TestAuth.bearer(token))
                 .header(HttpHeaders.IF_NONE_MATCH, "\"" + head + "\"")).hasStatus(304);
         assertThat(get("/v1/recipes/{id}", UUID.randomUUID())).hasStatus(404);
+        var malformed = get("/v1/recipes/not-a-uuid");
+        assertThat(malformed).hasStatus(400).bodyJson().extractingPath("$.error").isEqualTo("invalid_request");
+        assertThat(malformed).bodyJson().extractingPath("$.details[0]").asString().contains("UUID");
+    }
+
+    @Test
+    void anAiChatsPagePhotoIsDroppedSoTheRecipeGetsASketch() {
+        ObjectNode capture = TestCaptures.webCapture(UUID.randomUUID(), "https://claude.ai/share/" + suffix, "Placki " + suffix);
+        capture.withObject("recipe").putArray("images").add("https://claude.ai/images/claude_ogimage.png");
+        UUID recipeId = TestCaptures.newRecipe(mvc, token, worker, capture);
+
+        String body = TestAuth.body(get("/v1/recipes/{id}", recipeId));
+        assertThat(JsonPath.<List<String>>read(body, "$.recipe.images")).isEmpty();
     }
 
     @Test

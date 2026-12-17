@@ -58,6 +58,8 @@ Dated history, comparisons and rejected options: `docs/decisions.md` ("LLM").
   not_food`) and `link`; `ClaudeExtractor` records them in the run's `validation_errors` (`no_recipe:<reason>`,
   `no_recipe_link:<url>`, a link equal to the source address dropped) and `CaptureView` shows the newest one
   (`noRecipeReason`, `noRecipeLink`) for `AWAITING_EXTRACTION`.
+- An AI chat's page images (logos, preview cards: `ogimg.chatgpt.com`, `claude_ogimage.png`, Gemini's) are dropped
+  from every candidate (`RecipeContent.withoutWebImages`, `blob:` refs kept), so the recipe gets a dish sketch.
 - A next prompt is tried as `RecipePrompt.DRAFT` in comparison steps (e.g. `haiku:p8`) before it replaces the current
   one; the regression cases run the draft automatically while `RecipePrompt.DRAFT` exists.
 - `POST /v1/captures/{captureId}/llm-extraction`: a device tries a failed reading again (only `needs_attention` with

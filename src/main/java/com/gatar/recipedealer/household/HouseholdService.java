@@ -454,7 +454,10 @@ public class HouseholdService {
         return identities.views(caller.householdId());
     }
 
-    /** The backup address becomes the primary login; the previous primary is retired. */
+    /**
+     * The backup address becomes the primary login. The previous primary becomes the backup when it is an e-mail
+     * address (the roles swap); a Google login cannot be a backup and is retired.
+     */
     @Transactional
     public List<LoginIdentities.LoginView> promoteLogin(DevicePrincipal caller, UUID loginId) {
         identities.lock();
@@ -467,9 +470,18 @@ public class HouseholdService {
         changes.record(caller, IdentityChanges.PRIMARY_CHANGED,
                 "adres zapasowy " + login.email() + " został głównym sposobem logowania właściciela");
         Instant until = Instant.now().plus(auth.revertWindow());
+        // one live login per role (unique index, checked per row): take the backup out of the index while swapping
+        jdbc.sql("UPDATE login_identity SET retired_at = now() WHERE id = :id").param("id", loginId).update();
         identities.live(caller.householdId()).stream().filter(l -> LoginIdentities.PRIMARY.equals(l.role()))
-                .forEach(l -> identities.retire(l.id(), until));
-        jdbc.sql("UPDATE login_identity SET role = 'primary' WHERE id = :id").param("id", loginId).update();
+                .forEach(l -> {
+                    if (l.kind().equals("email")) {
+                        jdbc.sql("UPDATE login_identity SET role = 'backup' WHERE id = :id").param("id", l.id()).update();
+                    } else {
+                        identities.retire(l.id(), until);
+                    }
+                });
+        jdbc.sql("UPDATE login_identity SET role = 'primary', retired_at = NULL, retired_until = NULL WHERE id = :id")
+                .param("id", loginId).update();
         return identities.views(caller.householdId());
     }
 

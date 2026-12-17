@@ -38,6 +38,9 @@ options. The rules hold the current state; read this only when the reason or the
   client, IPv4 / IPv6, with PO tokens. Rejected: a single IP gets blocked by Meta / TikTok at volume, phones spread
   the requests over home IPs. The privacy policy names what is read (caption, what is said in the video) and Mistral,
   without the mechanism.
+- 2026-12-17 (release tests, D3-7 / D4-5): AI chats' page images are logos, never the dish: dropped on the server and
+  the phone, so such recipes get a sketch. The sketch delay went from 15 to 5 minutes (testers took a 7-minute wait
+  for a missing sketch).
 
 ## Tags and translation (`tags-translation.md`)
 - 2026-10-25: tags agreed (two levels, catalog order = user's order).
@@ -103,3 +106,5 @@ options. The rules hold the current state; read this only when the reason or the
   verification). One address only (Claude's proposal over "any address with the code": a smaller opening), the code
   only in the server's environment and Play Console, off by default behind an admin switch; brute force is bounded
   by the existing wrong-code limits (15 per address a day).
+- 2026-12-17 (release tests 2026-12-16, D3-6): promoting the backup login swaps the roles instead of retiring the
+  old primary (user's choice over a switch in the confirmation dialog); the owner removes it by hand if wanted.

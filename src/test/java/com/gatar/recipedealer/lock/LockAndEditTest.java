@@ -101,11 +101,20 @@ class LockAndEditTest {
         assertThat(conflict).hasStatus(409);
         assertThat(JsonPath.<String>read(TestAuth.body(conflict), "$.lockedBy")).isEqualTo("Ania (Pixel)");
         assertThat(JsonPath.<String>read(TestAuth.body(conflict), "$.expiresAt")).isNotBlank();
-        // The lock belongs to the editing session, not to the user.
-        assertThat(acquire(ania)).hasStatus(409);
-
         var recipe = mvc.get().uri("/v1/recipes/{id}", recipeId).header(HttpHeaders.AUTHORIZATION, TestAuth.bearer(tablet)).exchange();
         assertThat(JsonPath.<String>read(TestAuth.body(recipe), "$.lock.lockedBy")).isEqualTo("Ania (Pixel)");
+    }
+
+    @Test
+    void theSameDeviceTakesItsOwnLeaseOver() {
+        // the app was killed in the editor: its next editor must not wait 5 minutes for its own lease
+        String old = lockId(acquire(ania));
+        String again = lockId(acquire(ania));
+
+        assertThat(again).isNotEqualTo(old);
+        assertThat(heartbeat(ania, old)).hasStatus(409);
+        assertThat(heartbeat(ania, again)).hasStatusOk();
+        assertThat(acquire(tablet)).hasStatus(409);
     }
 
     @Test

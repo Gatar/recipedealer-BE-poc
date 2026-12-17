@@ -23,6 +23,8 @@ The account endpoints of app 1.x (register, login, password, join, invitations, 
   person with `former_owner` claims it), `device_token` (+ `device_model`,
   `owner_confirmed_until`; names not unique; the stage-4 `restore_secret_hash` was dropped in V31). Persons have no login; only the owner has `login_identity` rows
   (kind `google | email`, role `primary | backup`; backup is e-mail only; `retired_at` / `retired_until`).
+  Promoting the backup swaps the roles: an e-mail primary becomes the backup, a Google primary is retired (backup is
+  e-mail only); an identity change, undone through the mailed revert link.
 - Login flow: Google (`GoogleSignIn`, server-signed nonce, single use in `google_nonce_used`) or e-mail code
   (`EmailCodes`: 6 digits, 15 min, 5 attempts, at most 2 valid, MX check via `DomainCheck`, limits per address /
   network / day in memory `SlidingWindows`, emergency switch `server_setting` `email_login_disabled`) → `Tickets`

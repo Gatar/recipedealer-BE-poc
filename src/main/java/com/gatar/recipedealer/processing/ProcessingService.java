@@ -14,6 +14,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.gatar.recipedealer.capture.CaptureStatus;
 import com.gatar.recipedealer.household.LlmBudget;
 import com.gatar.recipedealer.llm.LlmException;
+import com.gatar.recipedealer.llm.LlmInputBuilder;
 import com.gatar.recipedealer.llm.LlmPricing;
 import com.gatar.recipedealer.llm.LlmUsage;
 import com.gatar.recipedealer.plan.AiLedger;
@@ -307,11 +308,17 @@ public class ProcessingService {
         // Identity keys describe the whole capture, so they only identify a recipe if there is exactly one.
         List<RecipeKey> keys = extracted.size() == 1 ? RecipeKey.fromCapture(capture.body()) : List.of();
         List<StoredCandidate> candidates = new ArrayList<>();
+        boolean chat = LlmInputBuilder.aiChat(capture);
         for (int i = 0; i < extracted.size(); i++) {
             RecipeCandidate guarded = ProvenanceGuard.apply(capture, extracted.get(i));
             // LLM answers have no photos: the page photo the phone found stays (a single recipe only)
             ObjectNode recipe = extracted.size() == 1
                     ? (ObjectNode) RecipeContent.keepingImagesOf(guarded.recipe(), capture.recipe()) : guarded.recipe();
+            if (chat) {
+                // a chat page's og:image is the site's logo or a preview card, never the dish: the recipe gets the
+                // default dish sketch instead (photos the user added, blob: refs, stay)
+                recipe = RecipeContent.withoutWebImages(recipe);
+            }
             candidates.add(new StoredCandidate(i, capture.schemaVersion(), recipe,
                     RecipeContent.contentHash(recipe), guarded.provenance(),
                     ReviewPolicy.needsReview(recipe, guarded.provenance()), keys));

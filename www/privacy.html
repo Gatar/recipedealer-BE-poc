@@ -10,7 +10,7 @@
 <header><a class="home" href="/">RecipeDealer</a></header>
 <main>
     <h1>Polityka prywatności</h1>
-    <p class="meta">Obowiązuje od 15 grudnia 2026 r.</p>
+    <p class="meta">Obowiązuje od 15 grudnia 2026 r. · <a href="#en" lang="en">English version</a></p>
 
     <p>RecipeDealer to aplikacja na Androida z serwerem, która zbiera przepisy z udostępnionych stron, tekstów,
         zdjęć, plików PDF i Word oraz podyktowanych przepisów w jedną wspólną książkę przepisów domu (kilku osób i urządzeń). Ta polityka opisuje, jakie
@@ -200,6 +200,213 @@
     <h2>10. Zmiany polityki</h2>
     <p>O zmianach tej polityki informujemy na tej stronie, zmieniając datę na jej początku. Istotne zmiany opiszemy
         też w aplikacji.</p>
+
+    <section id="en" lang="en">
+        <h1>Privacy policy</h1>
+        <p class="meta">Effective 15 December 2026 · English translation; the Polish version above is binding.</p>
+
+        <p>RecipeDealer is an Android app with a server that collects recipes from shared web pages, texts, photos, PDF
+            and Word files and dictated recipes into one shared recipe book for a household (several people and
+            devices). This policy describes what data the RecipeDealer app and server process, why, who receives them
+            and how to delete them.</p>
+
+        <h2>1. Controller and contact</h2>
+        <p>The controller is the creator of the RecipeDealer app (a private individual). For anything about personal
+            data, including deletion requests, write to
+            <a href="mailto:privacy@recipedealer.com">privacy@recipedealer.com</a>.</p>
+
+        <h2>2. What data we process</h2>
+        <h3>The household owner's login</h3>
+        <p>Only the household owner logs in: with a Google account or with an e-mail address and a one-time code.
+            There are no passwords.</p>
+        <ul>
+            <li>with Google: the Google account ID, the e-mail address and whether Google verified it (from the Google
+                sign-in token; we get no access to any other data of the Google account),</li>
+            <li>the e-mail address of the main login and, optionally, a backup address; we send them only login codes
+                and notices about changes in the household (e.g. a new address, a handover, deleting the household),
+                never advertising,</li>
+            <li>codes sent by e-mail (valid 15 minutes) and one-time login tickets (15 minutes) – only as hashes,</li>
+            <li>the previous address after it was changed – for 7 days, so that the “Not me” link in the e-mail can undo
+                the change.</li>
+        </ul>
+        <h3>Household and people</h3>
+        <ul>
+            <li>the household's name, the names of the people in it (members give no e-mail address) and who the owner
+                is,</li>
+            <li>joining codes (valid 48 hours, single use, stored as hashes),</li>
+            <li>the household's limits and the monthly cost of using AI models (to account for the limit),</li>
+            <li><strong>free AI trace</strong>: a hash (HMAC with the server's secret key, without the address) of the
+                owner's Google account or e-mail address with the number of free AI recipes used, so that deleting and
+                founding a household again does not give another allowance.</li>
+        </ul>
+        <h3>Devices</h3>
+        <ul>
+            <li>the device's name and model (the name can be changed),</li>
+            <li>the access token – stored on the server only as a hash – and the date it was last used,</li>
+            <li>the public key of the restore key (to move the app to a new phone without logging in): the private key
+                stays on the phone, and Android moves it to the new phone when you transfer your data or from the
+                end-to-end encrypted Google backup (the backup is kept by your Google account; we cannot see it).</li>
+        </ul>
+        <h3>Content you add</h3>
+        <ul>
+            <li>what you share with the app: links to web pages, texts, photos, screenshots, PDF and Word files,</li>
+            <li>a recipe dictated in the app (“Dictate a recipe”): the recording of your voice is used only to turn speech
+                into text (section 5) and is not stored; we store the recognised text the recipe is made from,</li>
+            <li>the text recognised from them on the phone and the recipes made from them (title, ingredients, steps,
+                notes, dish photo, tags),</li>
+            <li>the recipe's history: who added or changed the recipe, from which device and when,</li>
+            <li>reports of AI illustrations (“Report illustration” on a recipe): which illustration and which recipe,
+                from which device and household, when, and your comment if you add one. The report is e-mailed to
+                us.</li>
+        </ul>
+        <h3>Technical data</h3>
+        <ul>
+            <li>server logs: IP address, time, the address called, the app or browser identifier and the response
+                code.</li>
+            <li><strong>crash reports</strong> – only if you agree to them (in Settings or when asked after a crash): the
+                kind of crash, its time, the app version, the Android version, the phone's manufacturer and model, the
+                app's language, the error description and the place in the code where it happened (with the error
+                messages), the screen you were on, and – if the crash happened while adding or viewing a recipe – the
+                kind and address of its source and the ID of the recipe or share. A report contains no recipe content.
+                A report sent from a logged-in device is linked to that device and household; one sent before logging
+                in is linked to no one.</li>
+        </ul>
+        <p>We do not collect location, contacts or advertising identifiers. The app shows no ads and contains no
+            analytics or tracking tools.</p>
+
+        <h2>3. What happens on the phone</h2>
+        <ul>
+            <li>The phone opens the pages of shared links itself, in an invisible browser window; the page then sees the
+                phone's IP address, as when opened in a browser.</li>
+            <li>For a link to a video (Instagram, Facebook, TikTok, YouTube) the app reads the post's description and
+                what is said in the video, from its subtitles or by turning speech into text (section 5).</li>
+            <li>With “Dictate a recipe” the phone records with the microphone (only when you tell it to, after you allow
+                microphone access) and sends the recording to our server to be turned into text; after sending, the
+                recording is deleted from the phone. The phone reads the text of Word files (.docx) itself.</li>
+            <li>The text in photos and PDF files is recognised on the phone by Google's ML Kit library. The photos and the
+                recognised text are not sent to Google; ML Kit may send Google general data about the library's
+                operation and performance.</li>
+            <li>The login data (token) and the copy of the recipes for working offline are kept in the app's storage on
+                the phone and disappear when the app is uninstalled.</li>
+            <li>After a crash the app saves a report about it on the phone. It sends it to our server only with your
+                consent; an unsent report is deleted after 7 days, and after a refusal at once, and no further ones are
+                saved.</li>
+        </ul>
+
+        <h2>4. Purposes and legal bases</h2>
+        <ul>
+            <li>Logging in, running the household, saving, reading, tagging and translating recipes and syncing them
+                between devices – the service you use (Art. 6(1)(b) GDPR).</li>
+            <li>Security, protection against abuse (including the free AI trace and the limits on sending codes), fixing
+                errors and backups – our legitimate interest (Art. 6(1)(f) GDPR).</li>
+            <li>Crash reports – your consent (Art. 6(1)(a) GDPR). You can withdraw it at any time with the switch in the
+                app's Settings; this does not affect the lawfulness of earlier reports.</li>
+        </ul>
+
+        <h2>5. Who receives the data</h2>
+        <ul>
+            <li><strong>Household members</strong> – everyone in your household sees the household's recipes, the people
+                and their devices and the owner's login addresses. Other households do not see your data.</li>
+            <li><strong>Google</strong> (Google Ireland Limited) – when you log in with a Google account, the app gets a
+                sign-in token from Google, which the server checks; Google then knows you are logging in to
+                RecipeDealer.</li>
+            <li><strong>Scaleway SAS</strong> (France) – sends the e-mails with login codes and notices; it receives the
+                recipient's address and the e-mail's content.</li>
+            <li><strong>Hetzner Online GmbH</strong> (Germany) – the server and all data are in Hetzner's data centre in
+                Falkenstein, Germany.</li>
+            <li><strong>Anthropic</strong> (USA, the Claude model) – the content of the shared material (page address,
+                text, photos, PDF files) is sent to Anthropic to read the recipe from it, cut out the dish photo, choose
+                tags, name the dish (for a recipe without a photo: the title, a few ingredients and the first step) and,
+                if you turn this option on, translate the recipe. We pass on only the recipe content, without account
+                name, e-mail address or device data. Anthropic processes the data outside the European Economic Area
+                under its terms for API services (with contractual clauses approved by the European Commission) and does
+                not use them to train models.</li>
+            <li><strong>Mistral AI</strong> (France, the Voxtral model) – the recording of a recipe dictated in the app
+                and the sound of a shared video are sent to Mistral AI to turn speech into text. We pass on only the
+                recording, without account name, e-mail address or device data. Our server stores neither the
+                recording nor the text (the text goes into the recipe like a post's description), only the recording's
+                length and cost, to account for the household's limit.</li>
+            <li><strong>Black Forest Labs GmbH</strong> (Germany, the FLUX model) – draws the default dish pictures for
+                recipes without a photo. It receives only the dish's general English name (e.g. “pierogi ruskie”) and a
+                short description of how it looks, written from the name alone; it receives no content, title or photos
+                of your recipes and no account data. Requests go to servers in the European Union. One dish picture
+                serves every recipe of that dish in all households and is marked in the app as an AI illustration.</li>
+            <li><strong>Recipe websites</strong> – the server downloads the recipe's photo from the page the link came
+                from; that page sees the server's address, not yours.</li>
+            <li><strong>Cloudflare</strong> handles only the domain's addresses (DNS); the app's traffic does not pass
+                through Cloudflare.</li>
+        </ul>
+        <p>We do not sell data and do not share it with anyone else unless the law requires it.</p>
+
+        <h2>6. How long we keep data</h2>
+        <ul>
+            <li>Household and people data and recipes – until you delete them.</li>
+            <li>E-mail codes, login tickets and used joining codes – deleted after they expire (joining codes and the
+                record of changes to the owner's login after 30 days).</li>
+            <li><strong>Free AI trace</strong> – 24 months after its last use, also after the household is deleted.</li>
+            <li>The server deletes a <strong>deleted recipe</strong> for good within a few minutes: the content, the
+                history, the photos and the files it was made from. Only its ID and the time of deletion stay, so that the
+                household's other devices delete it too.</li>
+            <li>A photo replaced by another is deleted at once; a photo sent from the phone but not saved in any recipe –
+                after 7 days.</li>
+            <li><strong>Files a recipe was made from</strong> (PDFs, photos, screenshots shared with the app): the server
+                deletes them 7 days after you save the recipe; the recipe and its photo stay. They disappear from the
+                backups after another 7 days, i.e. at most 14 days after the recipe was saved. Files of shares waiting
+                for your decision or that could not be read stay until you save or delete them.</li>
+            <li><strong>A person removed from the household</strong> (“Remove me from the household” or removal by the
+                owner): the name, devices and joining code are deleted at once. The recipes the person added stay in the
+                household as shared ones, without the name (shown as “deleted account”).</li>
+            <li><strong>A deleted household</strong> (in the app or with a link from the page
+                <a href="/delete">recipedealer.com/delete</a>): we delete at once the originals sent from the phone
+                (photos, PDF files, screenshots; a photo that is a recipe's thumbnail stays as the recipe's photo) and
+                the shares that did not become a recipe, and the household's devices stop working. Within 30 days the
+                owner can restore the household. After 30 days the server permanently deletes all of the household's
+                data – recipes, photos, files, tags, people and the owner's login addresses (only the free AI trace
+                stays); they disappear from the backups at most 7 days later (up to 37 days in total). A household
+                without recipes is deleted for good at once; at the owner's request we also delete a household for good
+                before the 30 days are over.</li>
+            <li>The link to delete a household from the website is valid for an hour; the server keeps only its hash and
+                deletes it a day after it expires.</li>
+            <li>Database backups are made every night and kept for 7 days, then overwritten; deleted data therefore
+                disappears from the backups after at most 7 days.</li>
+            <li>Server logs have a limited size and are overwritten automatically by newer entries.</li>
+            <li><strong>Crash reports</strong> – 90 days after they arrive. A device's reports are deleted at once when the
+                device is disconnected, the person is removed from the household or the household is deleted.</li>
+            <li><strong>Reports of AI illustrations</strong> – 90 days after they were handled; with the household when it
+                is deleted for good.</li>
+        </ul>
+        <p>How to remove yourself from a household, a household or a recipe:
+            <a href="/delete-account.html">Deleting the account and data</a>.</p>
+
+        <h2>7. Your rights</h2>
+        <p>You have the right to access your data, to rectify, erase and port it, to restrict its processing and to
+            object to processing based on legitimate interest. You can exercise most of them yourself in the app
+            (export of the household's data to a ZIP file with JSON and photos – once per 30 days per household, another
+            one on request by e-mail; changing the login address; editing and deleting recipes; removing yourself from
+            the household or deleting the household); for anything else write to
+            <a href="mailto:privacy@recipedealer.com">privacy@recipedealer.com</a>. On request by e-mail we also hand
+            over or delete the crash reports sent from your household's devices; reports sent before logging in cannot
+            be linked to anyone, so we cannot find them (they disappear after 90 days). We reply within 30 days. You can
+            also lodge a complaint with the President of the Personal Data Protection Office in Poland
+            (<a href="https://uodo.gov.pl">uodo.gov.pl</a>).</p>
+
+        <h2>8. Security</h2>
+        <ul>
+            <li>The app connects to the server only over an encrypted HTTPS connection.</li>
+            <li>Device tokens, codes and tickets are stored on the server only as hashes; the restore key only in its
+                public part, and it opens one transfer.</li>
+            <li>Each household has access only to its own data; a disconnected device loses access at once.</li>
+            <li>Changing the login address, handing over and deleting the household require a fresh login of the owner;
+                the previous address receives an e-mail with a “Not me” link that undoes the change for 7 days.</li>
+        </ul>
+
+        <h2>9. Children</h2>
+        <p>RecipeDealer is not meant for children under 16, and we do not knowingly collect their data.</p>
+
+        <h2>10. Changes to this policy</h2>
+        <p>We announce changes to this policy on this page by changing the date at its top. We will also describe
+            significant changes in the app.</p>
+    </section>
 </main>
 <footer>
     <a href="/">Strona główna</a>

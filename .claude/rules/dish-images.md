@@ -23,7 +23,7 @@ Plan and reasons: `../docs/dish-images.md` (meta-repo); prompt tests and the cat
   2. naming (`DishPrompts` `n2`, Haiku effort low): title, ≤ 8 ingredients, first step → generic English `dishKey`;
      the system prompt lists the existing keys (ready / pending) so the same dish reuses its key. Candidates: live
      recipe of a live household, no `images[0]`, thumbnail none or a sketch, title ≠ `recipe_dish.title`, head older
-     than `delay` (15 min), < 3 failed namings of that title, none in the last hour. Server normalizes the key
+     than `delay` (5 min), < 3 failed namings of that title, none in the last hour. Server normalizes the key
      (ASCII letters, 2–60 chars, ≤ 6 words) and never trusts it further;
   3. a key nobody has → `dish_image` pending (new-key limit per household and month); description (`d2`) from the
      key alone, then FLUX (`HttpBflClient`, EU endpoint, `x-key` only to https `*.bfl.ai`, the signed result URL

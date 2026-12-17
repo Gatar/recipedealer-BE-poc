@@ -52,6 +52,10 @@ public class LockService {
         }
     }
 
+    /**
+     * A new lease, unless another device holds an active one. The same device takes its own lease over (a new lock id):
+     * an app killed in the editor never released it and would otherwise lock itself out for 5 minutes.
+     */
     @Transactional
     public Lease acquire(UUID recipeId, DevicePrincipal device) {
         var head = recipes.lockHead(recipeId).orElseThrow(() -> new NotFoundException("recipe " + recipeId + " not found"));
@@ -64,7 +68,7 @@ public class LockService {
                         ON CONFLICT (recipe_id) DO UPDATE
                             SET lock_id = EXCLUDED.lock_id, user_id = EXCLUDED.user_id, device_id = EXCLUDED.device_id,
                                 acquired_at = EXCLUDED.acquired_at, expires_at = EXCLUDED.expires_at
-                            WHERE recipe_lock.expires_at < now()
+                            WHERE recipe_lock.expires_at < now() OR recipe_lock.device_id = EXCLUDED.device_id
                         RETURNING lock_id, expires_at""")
                 .param("recipeId", recipeId)
                 .param("lockId", Ids.newId())

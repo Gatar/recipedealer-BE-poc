@@ -131,8 +131,9 @@ recipedealer:
     usd-per-credit: 0.01
     naming-model: claude-haiku-5-5
     naming-effort: low
-    # A recipe is named only this long after its last change (PDF photo search and dish cut-outs come first).
-    delay: 15m
+    # A recipe is named only this long after its last change (PDF photo search, web photo download and dish
+    # cut-outs come first, each within about a minute; 15 min made testers think no sketch comes).
+    delay: 5m
     naming-batch: 20
     image-batch: 10
     # Global fuse over naming, descriptions and images (USD, Polish day / month), and limits per household and month.

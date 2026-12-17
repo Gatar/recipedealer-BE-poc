@@ -149,6 +149,11 @@ public class LlmInputBuilder {
             "g.co", "claude.ai", "perplexity.ai", "copilot.microsoft.com", "grok.com", "chat.deepseek.com",
             "chat.mistral.ai");
 
+    /** A shared AI-chat conversation (ChatGPT, Gemini, Claude, …). */
+    public static boolean aiChat(Capture capture) {
+        return "AI chat".equals(sourceKind(capture));
+    }
+
     /** The kind the prompt's source rules name, from the source type and the address's host. */
     static String sourceKind(Capture capture) {
         JsonNode source = capture.body().path("source");

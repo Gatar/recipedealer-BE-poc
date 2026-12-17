@@ -152,6 +152,9 @@ public class IdentityChanges {
                         UPDATE login_identity SET retired_at = now(), retired_until = now()
                         WHERE household_id = :household AND retired_at IS NULL AND id NOT IN """ + snapshot)
                 .param("household", change.householdId()).param("change", change.id()).update();
+        // the snapshot's rows leave the one-live-login-per-role index first, so restoring swapped roles cannot collide
+        jdbc.sql("UPDATE login_identity SET retired_at = now() WHERE retired_at IS NULL AND id IN " + snapshot)
+                .param("change", change.id()).update();
         jdbc.sql("""
                         UPDATE login_identity i SET retired_at = NULL, retired_until = NULL, role = s.role
                         FROM identity_change c, jsonb_to_recordset(c.before->'identities') AS s(id uuid, role text)

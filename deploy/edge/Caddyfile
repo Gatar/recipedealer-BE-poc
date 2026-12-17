@@ -15,8 +15,6 @@
 
 api.recipedealer.com {
 	encode zstd gzip
-	# The same HSTS as the backend sends on api. and stage. (Spring Security's default); static pages need it here.
-	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
 	import backend prod-app
 	log
 }
@@ -28,6 +26,8 @@ api.recipedealer.com {
 # /delete ("Usuń dom" from the website, posting to /v1/auth/deletion/*; the token stays in the fragment and the body).
 recipedealer.com {
 	encode zstd gzip
+	# The same HSTS as the backend sends on api. and stage. (Spring Security's default); static pages need it here.
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
 	@backend path /admin /admin/* /v1/admin/* /j /revert /delete /pages/* /v1/auth/identity-change/* /v1/auth/deletion/*
 	handle @backend {
 		import backend prod-app

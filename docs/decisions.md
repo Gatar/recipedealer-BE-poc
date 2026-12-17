@@ -55,6 +55,12 @@ options. The rules hold the current state; read this only when the reason or the
   (re-encode).
 - 2026-10-26: backups agreed. Later option, not decided: off-site copies (restic to a Hetzner Storage Box / Object
   Storage).
+- 2026-12-17 (user): server upkeep automated (README "Server updates and hardening"). The server had run 56 days
+  on an old kernel: security updates installed, but nothing rebooted. Now nightly upgrades incl. Docker CE and an
+  automatic 04:00 UTC reboot when needed, accepting a minute of downtime at night over unpatched kernels. Left to the
+  user: Livepatch / Ubuntu Pro (needs the user's token). Rejected: restricting SSH by IP (GitHub Actions deploys from changing
+  addresses). fail2ban kept gentle (user: must not lock themself out; works over Play 5G with a shared CGNAT IP, so
+  no `ignoreip`): 10 failures / 10 min, ban 10 min up to 1 h instead of 5 / 1 h up to a week.
 - 2026-10-27: web photos agreed.
 - 2026-10-28 (user): capture deletion, e.g. an invoice shared by mistake. PDF photos built the same day.
 - 2026-11-27: permanent deletion agreed (user: deleted means gone for good). A manual dump before the switch is in

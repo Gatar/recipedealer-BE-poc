@@ -337,6 +337,34 @@ curl -u admin:'…' -H 'Content-Type: application/json' -X POST https://<server>
   -d '{"reason": "AWAITING_EXTRACTION"}'
 ```
 
+### Server updates and hardening
+
+Set up by hand on the server (not part of the promotion); redo it after rebuilding the server.
+
+- **Automatic updates** (`unattended-upgrades`): Ubuntu security and `-updates`, plus Docker CE
+  (`/etc/apt/apt.conf.d/52recipedealer-unattended`). Timers moved to the night with drop-ins in
+  `/etc/systemd/system/apt-daily{,-upgrade}.timer.d/override.conf`: lists at 02:15, upgrade at 03:00 (both UTC, ±15
+  min, after the 01:30 dump). A Docker upgrade restarts all containers for a few seconds. When an upgrade needs it
+  (kernel, libc), the server reboots at 04:00 UTC; containers come back by their `unless-stopped` policy. Log:
+  `/var/log/unattended-upgrades/unattended-upgrades.log`; a dry run: `unattended-upgrade --dry-run -d`.
+- **SSH**: keys only, root with a key only (Ubuntu defaults), plus `X11Forwarding no`, `MaxAuthTries 3`,
+  `LoginGraceTime 30` in `/etc/ssh/sshd_config.d/10-recipedealer.conf` (check with `sshd -t` before
+  `systemctl reload ssh`).
+- **fail2ban**, SSH jail only (`/etc/fail2ban/jail.local`), deliberately gentle: 10 failures in 10 min → ban for
+  10 min, growing up to 1 h. Password login is off, so it mostly cuts log noise, and the admin works from mobile
+  internet (CGNAT: a shared, changing IP, so no `ignoreip`). Only rejected keys count (`Connection closed by
+  authenticating user … [preauth]`, too many auth failures), not timeouts or dropped connections. Bans survive a
+  reboot (fail2ban's database); root has no password, so the Hetzner console is no way around a ban unless one is set.
+  `journalmatch = _SYSTEMD_UNIT=ssh.service` is needed: OpenSSH 9.8+ logs failures from `sshd-session`, and the stock
+  filter matches `_COMM=sshd` only, so it never bans. Status: `fail2ban-client status sshd`; unban:
+  `fail2ban-client set sshd unbanip <ip>`.
+- **Firewall**: `ufw` is off; the Hetzner Cloud Firewall (Hetzner console, not visible from the server) should allow
+  only 22/tcp, 80/tcp, 443/tcp and 443/udp. Postgres and the app publish no ports.
+- **Pinned images** are not updated by apt: `postgres:18.6` in `compose.yaml` and `caddy:2.11.7` in
+  `deploy/edge/compose.yaml` (and the `caddy hash-password` command above). Bump them now and then by a commit → stage
+  → promotion. A Postgres minor version is a drop-in; a major version needs a dump and restore. The app's base image
+  (`eclipse-temurin`) is pulled again by each build.
+
 ### Operations
 
 - Logs: `docker compose logs -f app` (in `/srv/recipedealer/app`).

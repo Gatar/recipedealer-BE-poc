@@ -52,8 +52,9 @@ class EnrollmentAndTokenAuthTest {
         byte[] storedHash = jdbc.sql("SELECT token_hash FROM device_token WHERE id = :id").param("id", deviceId)
                 .query(byte[].class).single();
         assertThat(storedHash).isEqualTo(Hashing.sha256(token));
-        assertThat(jdbc.sql("SELECT count(*) FROM device_token WHERE encode(token_hash, 'escape') LIKE '%rd_%'")
-                .query(Long.class).single()).isZero();
+        // the plain token appears nowhere in the device's row (a LIKE '%rd_%' over every hash matched random bytes)
+        assertThat(jdbc.sql("SELECT count(*) FROM device_token d WHERE id = :id AND position(:token IN row_to_json(d)::text) > 0")
+                .param("id", deviceId).param("token", token).query(Long.class).single()).isZero();
     }
 
     @Test

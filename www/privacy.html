@@ -78,8 +78,8 @@
     <ul>
         <li>Strony z udostępnionych linków telefon otwiera sam, w niewidocznym oknie przeglądarki; strona widzi wtedy
             adres IP telefonu, tak jak przy zwykłym otwarciu w przeglądarce.</li>
-        <li>Przy linku do filmu (Instagram, Facebook, TikTok, YouTube) aplikacja odczytuje opis posta oraz to, co mówi
-            się w filmie, z jego napisów albo przez zamianę mowy na tekst (punkt 5).</li>
+        <li>Przy linku do posta lub filmu z serwisu społecznościowego aplikacja odczytuje treść, którą udostępnia
+            strona (np. opis posta), żeby odtworzyć z niej przepis.</li>
         <li>Przy „Podyktuj przepis” telefon nagrywa mikrofonem (tylko na Twoje polecenie, po zgodzie na dostęp do
             mikrofonu) i wysyła nagranie na nasz serwer do zamiany na tekst; po wysłaniu nagranie jest usuwane z telefonu.
             Tekst z plików Word (.docx) telefon odczytuje sam.</li>
@@ -118,9 +118,9 @@
             adresu e-mail czy danych urządzenia. Anthropic przetwarza dane poza Europejskim Obszarem Gospodarczym na
             podstawie swoich warunków dla usług API (z klauzulami umownymi zatwierdzonymi przez Komisję Europejską)
             i nie wykorzystuje ich do trenowania modeli.</li>
-        <li><strong>Mistral AI</strong> (Francja, model Voxtral) – nagranie przepisu podyktowanego w aplikacji oraz
-            dźwięk udostępnionego filmu są wysyłane do Mistral AI, aby zamienić mowę na tekst. Przekazujemy tylko nagranie, bez nazwy konta, adresu e-mail czy danych urządzenia. Nasz serwer
-            nie przechowuje ani nagrania, ani tekstu (tekst trafia do przepisu tak jak opis posta), tylko czas
+        <li><strong>Mistral AI</strong> (Francja, model Voxtral) – zamienia mowę na tekst, np. w przepisie
+            podyktowanym w aplikacji. Przekazujemy tylko nagranie, bez nazwy konta, adresu e-mail czy danych
+            urządzenia. Nasz serwer nie przechowuje nagrania, a tekst trafia do przepisu; zapisujemy tylko czas
             nagrania i koszt, do rozliczenia limitu domu.</li>
         <li><strong>Black Forest Labs GmbH</strong> (Niemcy, model FLUX) – rysuje domyślne obrazki dań dla przepisów
             bez zdjęcia. Otrzymuje wyłącznie ogólną angielską nazwę dania (np. „pierogi ruskie”) i krótki opis jego
@@ -278,8 +278,8 @@
         <ul>
             <li>The phone opens the pages of shared links itself, in an invisible browser window; the page then sees the
                 phone's IP address, as when opened in a browser.</li>
-            <li>For a link to a video (Instagram, Facebook, TikTok, YouTube) the app reads the post's description and
-                what is said in the video, from its subtitles or by turning speech into text (section 5).</li>
+            <li>For a link to a post or video on a social network the app reads the content the page makes available
+                (e.g. the post's description) to rebuild the recipe from it.</li>
             <li>With “Dictate a recipe” the phone records with the microphone (only when you tell it to, after you allow
                 microphone access) and sends the recording to our server to be turned into text; after sending, the
                 recording is deleted from the phone. The phone reads the text of Word files (.docx) itself.</li>
@@ -321,11 +321,10 @@
                 name, e-mail address or device data. Anthropic processes the data outside the European Economic Area
                 under its terms for API services (with contractual clauses approved by the European Commission) and does
                 not use them to train models.</li>
-            <li><strong>Mistral AI</strong> (France, the Voxtral model) – the recording of a recipe dictated in the app
-                and the sound of a shared video are sent to Mistral AI to turn speech into text. We pass on only the
-                recording, without account name, e-mail address or device data. Our server stores neither the
-                recording nor the text (the text goes into the recipe like a post's description), only the recording's
-                length and cost, to account for the household's limit.</li>
+            <li><strong>Mistral AI</strong> (France, the Voxtral model) – turns speech into text, e.g. for a recipe
+                dictated in the app. We pass on only the recording, without account name, e-mail address or device
+                data. Our server does not store the recording, and the text goes into the recipe; we keep only the
+                recording's length and cost, to account for the household's limit.</li>
             <li><strong>Black Forest Labs GmbH</strong> (Germany, the FLUX model) – draws the default dish pictures for
                 recipes without a photo. It receives only the dish's general English name (e.g. “pierogi ruskie”) and a
                 short description of how it looks, written from the name alone; it receives no content, title or photos

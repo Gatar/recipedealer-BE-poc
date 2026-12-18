@@ -88,26 +88,31 @@ public class AdminAuthController {
      * {@code socialVideoMediaDisabled}: the switch for a Google Play objection; the app (from {@code GET
      * /v1/client-config}) then keeps only a social post's caption and reads no audio or subtitles of the video.
      * {@code crashReportsDisabled}: crash reports are dropped and the app stops sending them and asking for consent.
+     * {@code feedbackEnabled}: the app offers "Send feedback" and {@code POST /v1/feedback} accepts it.
      */
-    public record ClientSettings(Boolean socialVideoMediaDisabled, Boolean crashReportsDisabled) {
+    public record ClientSettings(Boolean socialVideoMediaDisabled, Boolean crashReportsDisabled, Boolean feedbackEnabled) {
     }
 
     @GetMapping("/client-settings")
     public ClientSettings clientSettings() {
-        return new ClientSettings(settings.socialVideoMediaDisabled(), settings.crashReportsDisabled());
+        return new ClientSettings(settings.socialVideoMediaDisabled(), settings.crashReportsDisabled(), settings.feedbackEnabled());
     }
 
     /** Changes the switches present in the body; 400 when none is. */
     @PatchMapping("/client-settings")
     public ClientSettings updateClientSettings(@RequestBody ClientSettings request, Principal admin) {
-        if (request.socialVideoMediaDisabled() == null && request.crashReportsDisabled() == null) {
-            throw ApiException.badRequest("socialVideoMediaDisabled or crashReportsDisabled is required");
+        if (request.socialVideoMediaDisabled() == null && request.crashReportsDisabled() == null
+                && request.feedbackEnabled() == null) {
+            throw ApiException.badRequest("socialVideoMediaDisabled, crashReportsDisabled or feedbackEnabled is required");
         }
         if (request.socialVideoMediaDisabled() != null) {
             settings.setSocialVideoMediaDisabled(request.socialVideoMediaDisabled(), admin.getName());
         }
         if (request.crashReportsDisabled() != null) {
             settings.setCrashReportsDisabled(request.crashReportsDisabled(), admin.getName());
+        }
+        if (request.feedbackEnabled() != null) {
+            settings.setFeedbackEnabled(request.feedbackEnabled(), admin.getName());
         }
         return clientSettings();
     }

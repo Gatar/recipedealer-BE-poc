@@ -2298,7 +2298,7 @@
                 "client-config"
               ]
             },
-            "description": "No token. 200 {socialVideoMedia, crashReports}: socialVideoMedia false = the app keeps only a social post's caption (no audio, video or subtitles); crashReports false = no crash reports, no consent question."
+            "description": "No token. 200 {socialVideoMedia, crashReports, feedback}: socialVideoMedia false = the app keeps only a social post's caption (no audio, video or subtitles); crashReports false = no crash reports, no consent question; feedback true = the app offers \"Send feedback\"."
           }
         },
         {
@@ -2329,6 +2329,38 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"kind\": \"crash\",\n  \"occurredAt\": \"2026-12-15T10:15:30Z\",\n  \"appVersion\": \"2.8.0\",\n  \"versionCode\": 58,\n  \"buildType\": \"debug\",\n  \"androidSdk\": 35,\n  \"deviceManufacturer\": \"Google\",\n  \"deviceModel\": \"Postman\",\n  \"thread\": \"main\",\n  \"exceptionClass\": \"java.lang.IllegalStateException\",\n  \"stackTrace\": \"java.lang.IllegalStateException: test\\n\\tat a.b.c(SourceFile:1)\",\n  \"context\": {\n    \"screen\": \"recipes\",\n    \"captures\": [\n      {\n        \"captureId\": \"00000000-0000-0000-0000-000000000000\",\n        \"sourceType\": \"WEB\",\n        \"sourceUrl\": \"https://example.com/recipe\",\n        \"stage\": \"web\"\n      }\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Send feedback",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/feedback",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "feedback"
+              ]
+            },
+            "description": "Text only (spoken feedback is transcribed on the phone first via POST /v1/transcriptions). 201 {feedbackId} · 400 invalid_request · 403 feedback_disabled · 429 feedback_limit_reached (20 per device / 24 h).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"Postman test feedback\",\n  \"source\": \"text\",\n  \"appVersion\": \"2.9.0\",\n  \"versionCode\": 23,\n  \"buildType\": \"debug\",\n  \"language\": \"en\",\n  \"origin\": \"settings\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3376,7 +3408,7 @@
                 "client-settings"
               ]
             },
-            "description": "200 {socialVideoMediaDisabled, crashReportsDisabled}."
+            "description": "200 {socialVideoMediaDisabled, crashReportsDisabled, feedbackEnabled}."
           }
         },
         {
@@ -3437,6 +3469,39 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"crashReportsDisabled\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Feedback switch",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/client-settings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "client-settings"
+              ]
+            },
+            "description": "true: apps show \"Send feedback\" and POST /v1/feedback accepts it; false: 403 feedback_disabled.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"feedbackEnabled\": true\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3539,6 +3604,130 @@
               ]
             },
             "description": "Exactly one of householdId / deviceId. 200 {deleted} · 400."
+          }
+        },
+        {
+          "name": "Feedback",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/feedback?status=new",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "feedback"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "new"
+                }
+              ]
+            },
+            "description": "Newest first; filters status (new | read | done), householdId; limit."
+          }
+        },
+        {
+          "name": "Feedback counts",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/feedback/counts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "feedback",
+                "counts"
+              ]
+            },
+            "description": "200 {newCount, total}."
+          }
+        },
+        {
+          "name": "Update feedback",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/feedback/{{feedbackId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "feedback",
+                "{{feedbackId}}"
+              ]
+            },
+            "description": "status and / or adminNote (\"\" clears it). 200 the feedback · 400 · 404.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"done\",\n  \"adminNote\": \"fixed in 2.9.1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Delete feedback",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/feedback/{{feedbackId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "feedback",
+                "{{feedbackId}}"
+              ]
+            },
+            "description": "200 {deleted: 1} · 404."
+          }
+        },
+        {
+          "name": "Delete feedback of a household",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/admin/feedback?householdId={{householdId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "feedback"
+              ],
+              "query": [
+                {
+                  "key": "householdId",
+                  "value": "{{householdId}}"
+                }
+              ]
+            },
+            "description": "householdId required. 200 {deleted} · 400."
           }
         },
         {
@@ -4052,6 +4241,10 @@
     {
       "key": "dishKey",
       "value": "pierogi ruskie"
+    },
+    {
+      "key": "feedbackId",
+      "value": ""
     }
   ]
 }

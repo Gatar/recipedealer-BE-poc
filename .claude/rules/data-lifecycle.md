@@ -7,6 +7,8 @@ paths:
   - "src/main/java/com/gatar/recipedealer/pdfimage/**"
   - "src/main/java/com/gatar/recipedealer/backup/**"
   - "src/main/java/com/gatar/recipedealer/export/**"
+  - "src/main/java/com/gatar/recipedealer/feedback/**"
+  - "src/main/java/com/gatar/recipedealer/admin/FeedbackAdminController.java"
   - "src/main/java/com/gatar/recipedealer/common/Images.java"
   - "src/main/java/com/gatar/recipedealer/capture/CaptureDeletionService.java"
   - "src/main/java/com/gatar/recipedealer/auth/DeviceTokenService.java"
@@ -38,8 +40,23 @@ Dated history, measurements and rejected options: `docs/decisions.md` ("Data lif
   older than 1 h count as dead). A failed or cut-off write sets `failed_at` and does not count.
 - `GET /v1/admin/households/{id}/export`: no limit, `source = admin`, for requests by e-mail (README procedure: only
   to the owner's login address). Rows go with the household purge.
-- New personal data → add it to the export too (`export.json` lists everything the household has). Exception: crash
-  reports (technical data; on request the admin looks them up with `GET /v1/admin/crash-reports?householdId=`).
+- New personal data → add it to the export too (`export.json` lists everything the household has; feedback is in it,
+  without the admin's status and note). Exception: crash reports (technical data; on request the admin looks them up
+  with `GET /v1/admin/crash-reports?householdId=`).
+
+## Feedback
+- `feedback/FeedbackService` (V37 `feedback`, plan `../docs/feedback.md`): `POST /v1/feedback`, any device, **text
+  only** (spoken feedback is transcribed on the phone through `POST /v1/transcriptions` and corrected by the user;
+  nothing here touches audio). Household, person and device come from the token, never from the body. 1–4000 chars,
+  20 / device / 24 h in memory (429 `feedback_limit_reached`).
+- Admin switch `server_setting` `feedback_enabled`, **off by default** (positive, unlike the crash / social video
+  switches): `PATCH /v1/admin/client-settings` `feedbackEnabled`, `GET /v1/client-config` `feedback`; off = 403
+  `feedback_disabled`. Meant for test phases only.
+- Deletion: `deletePerson` deletes the person's feedback, household deletion (`deleteCrashReportsAndFeedback`) the
+  household's at once (a restored household comes back without it), the purge again; revoking a device keeps it
+  (`device_id ON DELETE SET NULL`). 180-day retention hourly (`scheduledCleanup`).
+- Admin: `FeedbackAdminController` (list per status / household, counts, status + note, delete one or a household's);
+  dashboard tab "Opinie" with a new-count badge, text always inserted as text.
 
 ## Crash reports
 - `diagnostics/CrashReportService` (V35 `crash_report`, plan `../docs/crash-reporting.md`): `POST

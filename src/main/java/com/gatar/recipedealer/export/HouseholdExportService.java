@@ -76,7 +76,8 @@ public class HouseholdExportService {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record ExportFile(int exportVersion, Instant exportedAt, HouseholdPart household,
                              List<LoginIdentities.LoginView> logins, List<PersonPart> persons, List<DevicePart> devices,
-                             List<RecipePart> recipes, List<CapturePart> captures, List<ExportPart> exports) {
+                             List<RecipePart> recipes, List<CapturePart> captures, List<ExportPart> exports,
+                             List<FeedbackPart> feedback) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -111,6 +112,11 @@ public class HouseholdExportService {
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record ExportPart(Instant startedAt, Instant completedAt, String source, UUID deviceId) {
+    }
+
+    /** Feedback the household's persons sent from the app (docs/feedback.md), without the admin's status or note. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record FeedbackPart(Instant createdAt, UUID personId, UUID deviceId, String source, String text) {
     }
 
     private record Photo(String sha256, String path) {
@@ -319,9 +325,18 @@ public class HouseholdExportService {
                         rs.getString("source"), Jdbc.uuid(rs, "device_id")))
                 .list();
 
+        List<FeedbackPart> feedback = jdbc.sql("""
+                        SELECT created_at, person_id, device_id, source, text FROM feedback
+                        WHERE household_id = :household
+                        ORDER BY created_at, id""")
+                .param("household", householdId)
+                .query((rs, n) -> new FeedbackPart(Jdbc.instant(rs, "created_at"), Jdbc.uuid(rs, "person_id"),
+                        Jdbc.uuid(rs, "device_id"), rs.getString("source"), rs.getString("text")))
+                .list();
+
         Instant now = jdbc.sql("SELECT now() AS now").query((rs, n) -> Jdbc.instant(rs, "now")).single();
         return new Snapshot(new ExportFile(EXPORT_VERSION, now, household, identities.views(householdId), persons,
-                devices, recipes, captures, exports), List.copyOf(photos.values()));
+                devices, recipes, captures, exports, feedback), List.copyOf(photos.values()));
     }
 
     private JsonNode tree(ResultSet rs, String column) throws SQLException {

@@ -85,6 +85,14 @@ options. The rules hold the current state; read this only when the reason or the
   already holds them), not recipe text. Anonymous reports accepted (preview mode, first-run crashes) with a per
   address and a global cap; not part of the household export (technical data; the admin looks them up per household
   or device on request); deleted at once with the device, person or household, otherwise after 90 days.
+- 2026-12-18 (V37, user, plan `../docs/feedback.md`): feedback from the app, typed or spoken. Voice goes through the
+  existing `POST /v1/transcriptions` and the user corrects the text before sending (a separate voice endpoint that
+  transcribes and stores at once was rejected: no preview, a second audio path). Not anonymous (user: with many
+  testers the admin must know whom to ask). Deleted with the person or the household at once, kept 180 days, part of
+  the household export, transcription cost counts towards the household's fuse, no e-mail notification (the admin
+  reads the dashboard). Built before the first Play Store closed test (user: testers try the app within hours and
+  forget feedback later). `file-size-threshold` for in-memory multipart rejected by Claude: global for photo / PDF
+  uploads with a 1 GB heap and `ExitOnOutOfMemoryError`; the temp file lives only for the request.
 
 ## Accounts (`accounts-households.md`)
 - 2026-11-25 (stage 2.5): admin dashboard agreed. User: views of everything but edits only through specific

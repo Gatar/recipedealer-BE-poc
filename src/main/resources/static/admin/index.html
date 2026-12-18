@@ -21,6 +21,7 @@
         <button data-tab="costs">Koszty AI</button>
         <button data-tab="dishes">Obrazki dań</button>
         <button data-tab="crashes">Awarie</button>
+        <button data-tab="feedback">Opinie <span id="feedback-new" class="badge hidden"></span></button>
         <button data-tab="backups">Kopie zapasowe</button>
     </nav>
 </header>
@@ -62,6 +63,12 @@
                 wysyłać i nie pytają o zgodę (od wersji, która czyta ten przełącznik). Raporty czekają wtedy na telefonach
                 najwyżej 7 dni.</p>
             <label class="check"><input type="checkbox" id="crash-reports-switch"> raporty o awariach wyłączone</label>
+        </div>
+        <div class="panel">
+            <h2>Opinie z aplikacji</h2>
+            <p class="muted">Pozycja „Wyślij opinię” w aplikacji (Ustawienia → Ogólne i menu ⋮). Na czas testów: przed
+                publicznym startem wyłączyć. Wyłączone: aplikacje chowają przycisk, a serwer odrzuca opinie (403).</p>
+            <label class="check"><input type="checkbox" id="feedback-switch"> opinie włączone</label>
         </div>
         <div class="panel">
             <h2>Zrzuty według stanu</h2>
@@ -240,6 +247,22 @@
             </div>
             <div class="table-wrap"><table id="crashes-reports"></table></div>
         </div>
+    </section>
+
+    <section id="feedback" class="tab hidden">
+        <div class="filters">
+            <label>Status <select id="feedback-status">
+                <option value="new" selected>nowe</option>
+                <option value="read">przeczytane</option>
+                <option value="done">załatwione</option>
+                <option value="">wszystkie</option>
+            </select></label>
+            <label>Dom <select class="household-filter" data-for="feedback"></select></label>
+            <button id="feedback-delete-household" class="danger hidden">Usuń opinie tego domu</button>
+        </div>
+        <p class="muted">Opinie wpisane albo nagrane w aplikacji; nagranie zamienia na tekst Mistral, serwer nie zapisuje
+            dźwięku. Przechowywane 180 dni; usunięcie osoby lub domu usuwa jej opinie.</p>
+        <div id="feedback-list"></div>
     </section>
 
     <section id="backups" class="tab hidden">

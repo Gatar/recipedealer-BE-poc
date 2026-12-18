@@ -131,6 +131,7 @@ public class DeviceTokenService {
                         WHERE user_id = :id""").param("id", personId).update();
         jdbc.sql("DELETE FROM crash_report WHERE device_id IN (SELECT id FROM device_token WHERE user_id = :id)")
                 .param("id", personId).update();
+        jdbc.sql("DELETE FROM feedback WHERE person_id = :id").param("id", personId).update();
         jdbc.sql("DELETE FROM recipe_lock WHERE user_id = :id").param("id", personId).update();
         jdbc.sql("UPDATE pairing_code SET revoked_at = now() WHERE person_id = :id AND used_at IS NULL AND revoked_at IS NULL")
                 .param("id", personId).update();

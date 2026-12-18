@@ -410,6 +410,8 @@ async function loadOverview() {
     const client = await api('/client-settings');
     document.getElementById('social-media-switch').checked = client.socialVideoMediaDisabled;
     document.getElementById('crash-reports-switch').checked = client.crashReportsDisabled;
+    document.getElementById('feedback-switch').checked = client.feedbackEnabled === true;
+    loadFeedbackCount().catch(() => {});
     const openAlarms = await loadAlarms();
     const card = (label, value, sub) => el('div', {class: 'card'},
         el('div', {class: 'label'}, label), el('div', {class: 'value'}, value), sub ? el('div', {class: 'sub'}, sub) : null);
@@ -815,6 +817,68 @@ async function deleteCrashReports() {
     await refresh('crashes');
 }
 
+// --- feedback (docs/feedback.md in the meta-repo): text from users, always inserted as text, never as HTML ---
+
+const FEEDBACK_STATUS = {new: 'nowa', read: 'przeczytana', done: 'załatwiona'};
+
+async function loadFeedbackCount() {
+    const counts = await api('/feedback/counts');
+    const badge = document.getElementById('feedback-new');
+    badge.textContent = counts.newCount;
+    badge.classList.toggle('hidden', !counts.newCount);
+}
+
+async function loadFeedback() {
+    const status = document.getElementById('feedback-status').value;
+    const household = document.querySelector('.household-filter[data-for=feedback]').value;
+    const query = new URLSearchParams({limit: 500});
+    if (status) query.set('status', status);
+    if (household) query.set('householdId', household);
+    const items = await api('/feedback?' + query);
+    document.getElementById('feedback-delete-household').classList.toggle('hidden', !household);
+    const list = document.getElementById('feedback-list');
+    if (items.length === 0) {
+        list.replaceChildren(el('p', {class: 'muted'}, 'Brak opinii.'));
+    } else {
+        list.replaceChildren(...items.map(feedbackItem));
+    }
+    await loadFeedbackCount();
+}
+
+function feedbackItem(f) {
+    const note = el('textarea', {placeholder: 'Notatka (widzi tylko admin)', rows: 1}, f.adminNote || '');
+    const update = (body, message) => run(() => api('/feedback/' + f.id, {method: 'PATCH', body}), message)
+        .then(() => refresh('feedback'));
+    const source = f.source === 'voice'
+        ? el('span', {class: 'badge', title: 'Nagrana i zamieniona na tekst'},
+            '🎤 głos' + (f.audioSeconds !== null ? ' · ' + Math.round(f.audioSeconds) + ' s' : ''))
+        : el('span', {class: 'badge'}, '⌨ tekst');
+    const version = f.appVersion ? f.appVersion + (f.versionCode !== null ? ' (' + f.versionCode + ')' : '')
+        + (f.buildType && f.buildType !== 'release' ? ' · ' + f.buildType : '') : null;
+    return el('div', {class: 'panel feedback-item'},
+        el('div', {class: 'meta'},
+            el('strong', {}, date(f.createdAt)), source,
+            el('span', {class: 'badge' + (f.status === 'new' ? ' warn' : '')}, FEEDBACK_STATUS[f.status] || f.status),
+            el('span', {}, (f.householdName || short(f.householdId)) + ' · ' + (f.personName || DELETED_ACCOUNT)
+                + (f.deviceName ? ' · ' + f.deviceName : '')),
+            version ? el('span', {}, 'wersja ' + version) : null,
+            f.language ? el('span', {}, 'język ' + f.language) : null,
+            f.origin ? el('span', {}, f.origin === 'menu' ? 'z menu' : 'z ustawień') : null),
+        el('div', {class: 'text'}, f.text),
+        note,
+        el('div', {class: 'actions'},
+            f.status !== 'read' ? el('button', {class: 'secondary', onclick: () => update({status: 'read'}, 'Oznaczono jako przeczytaną.')}, 'Przeczytana') : null,
+            f.status !== 'done' ? el('button', {onclick: () => update({status: 'done'}, 'Oznaczono jako załatwioną.')}, 'Załatwiona') : null,
+            f.status !== 'new' ? el('button', {class: 'secondary', onclick: () => update({status: 'new'}, 'Oznaczono jako nową.')}, 'Jako nowa') : null,
+            el('button', {class: 'secondary', onclick: () => update({adminNote: note.value}, 'Notatka zapisana.')}, 'Zapisz notatkę'),
+            copyButton(f.text, 'Kopiuj tekst'),
+            el('button', {class: 'danger', onclick: async () => {
+                if (!confirm('Usunąć tę opinię na stałe?')) return;
+                await run(() => api('/feedback/' + f.id, {method: 'DELETE'}), 'Opinia usunięta.');
+                await refresh('feedback');
+            }}, 'Usuń')));
+}
+
 // --- tabs ---
 
 const loaders = {
@@ -828,6 +892,7 @@ const loaders = {
     costs: loadCosts,
     dishes: loadDishes,
     crashes: loadCrashes,
+    feedback: loadFeedback,
     backups: loadBackups,
 };
 
@@ -893,6 +958,20 @@ document.getElementById('crash-reports-switch').addEventListener('change', async
     await run(() => api('/client-settings', {method: 'PATCH', body: {crashReportsDisabled: disabled}}),
         disabled ? 'Raporty o awariach wyłączone.' : 'Raporty o awariach włączone.');
     await refresh('overview');
+});
+document.getElementById('feedback-switch').addEventListener('change', async e => {
+    const enabled = e.target.checked;
+    await run(() => api('/client-settings', {method: 'PATCH', body: {feedbackEnabled: enabled}}),
+        enabled ? 'Opinie z aplikacji włączone.' : 'Opinie z aplikacji wyłączone.');
+    await refresh('overview');
+});
+document.getElementById('feedback-status').addEventListener('change', () => refresh('feedback'));
+document.getElementById('feedback-delete-household').addEventListener('click', async () => {
+    const household = document.querySelector('.household-filter[data-for=feedback]').value;
+    if (!household || !confirm('Usunąć wszystkie opinie domu „' + householdName(household) + '” na stałe?')) return;
+    const result = await run(() => api('/feedback?householdId=' + household, {method: 'DELETE'}));
+    toast('Usunięto opinie: ' + result.deleted + '.');
+    await refresh('feedback');
 });
 document.getElementById('crashes-days').addEventListener('change', () => refresh('crashes'));
 document.getElementById('crashes-build').addEventListener('change', () => refresh('crashes'));

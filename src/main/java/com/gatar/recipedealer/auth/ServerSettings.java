@@ -28,6 +28,12 @@ public class ServerSettings {
      */
     public static final String CRASH_REPORTS_DISABLED = "crash_reports_disabled";
 
+    /**
+     * "true": the app shows "Send feedback" and {@code POST /v1/feedback} accepts it ({@code GET /v1/client-config}
+     * {@code feedback}). Off by default: for test phases (docs/feedback.md).
+     */
+    public static final String FEEDBACK_ENABLED = "feedback_enabled";
+
     private final JdbcClient jdbc;
 
     public ServerSettings(JdbcClient jdbc) {
@@ -56,6 +62,14 @@ public class ServerSettings {
 
     public void setCrashReportsDisabled(boolean disabled, String changedBy) {
         setFlag(CRASH_REPORTS_DISABLED, disabled, changedBy);
+    }
+
+    public boolean feedbackEnabled() {
+        return flag(FEEDBACK_ENABLED);
+    }
+
+    public void setFeedbackEnabled(boolean enabled, String changedBy) {
+        setFlag(FEEDBACK_ENABLED, enabled, changedBy);
     }
 
     public boolean reviewLoginEnabled() {

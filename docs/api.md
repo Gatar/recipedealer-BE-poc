@@ -682,7 +682,9 @@ that time only on request by e-mail (the admin's export below). An export that f
     `parentId`, `head`, `origin`, `personId`, `personName`, `deviceId`, `captureId`, `createdAt`, `recipe`),
     `captures` (`captureId`, `receivedAt`, `personId`, `deviceId`, `sourceType`, `sourceUrl`, `share` (the capture's
     `share` object), `status`), `exports` (completed earlier exports: `startedAt`, `completedAt`, `source` `app |
-    admin`, `deviceId`). Missing values are omitted.
+    admin`, `deviceId`), `feedback` (feedback the household's persons sent from the app, oldest first: `createdAt`,
+    `personId`, `deviceId`, `source` `text | voice`, `text`; added 2026-12-18, without the admin's status and note).
+    Missing values are omitted.
   - `photos/<sha256>.webp` (older uploads `.jpg`): the uploaded photos the live recipes' heads show. Older revisions
     may name a `blob:` photo that no longer exists (only current photos are kept).
 - **409** `export_running`: another export of the household is being written.
@@ -1124,12 +1126,14 @@ cost, which count towards the household's monthly cost fuse (`llmBudgetUsd`) lik
 Switches the app reads before a capture. **No token needed** (the preview mode has none; a token sent along is
 ignored, also an invalid one).
 
-**200** `{"socialVideoMedia": true, "crashReports": true}`. `socialVideoMedia` false (admin switch `PATCH
+**200** `{"socialVideoMedia": true, "crashReports": true, "feedback": false}`. `socialVideoMedia` false (admin switch `PATCH
 /v1/admin/client-settings`, for a Google Play objection): for social video links the app keeps only the post's
 caption and title and reads no audio, video or subtitles of the video (no `POST /v1/transcriptions`).
 `crashReports` false (admin switch `crashReportsDisabled`; added 2026-12-15, missing in older backends = `true`):
 the app sends no crash reports and does not ask for consent. An app that cannot reach this endpoint, or an older
-backend (404), keeps the last value it got, `true` when it never got one.
+backend (404), keeps the last value it got, `true` when it never got one. `feedback` true (admin switch
+`feedbackEnabled`, off by default; added 2026-12-18): the app offers "Send feedback" (`POST /v1/feedback`); missing
+in older backends = `false`, and an app that never got a value keeps the button hidden.
 
 ### POST /v1/diagnostics/crash-reports
 
@@ -1164,6 +1168,30 @@ One report per request, JSON body of at most 1.5 MiB:
   per /64) within an hour (the app keeps the report for later).
 
 Kept 90 days; removing the device, its person or its household deletes them at once.
+
+### POST /v1/feedback
+
+Feedback from the app (plan: `docs/feedback.md` in the meta-repo), typed or spoken. Spoken feedback is turned into
+text on the phone first (`POST /v1/transcriptions`, the user can correct it); this endpoint takes **text only**,
+never audio. Any device of a household; the feedback belongs to the token's household, person and device (ids in
+the body are ignored). JSON body:
+
+```json
+{"text": "…", "source": "voice", "audioSeconds": 41.2, "appVersion": "2.9.0", "versionCode": 23,
+ "buildType": "release", "language": "pl", "origin": "menu"}
+```
+
+- `text` required, stripped, 1 to 4000 characters. Everything else optional: `source` `text | voice` (default
+  `text`), `audioSeconds` (the recording's length, kept only for `voice`), `appVersion`, `versionCode`, `buildType`,
+  `language` (the app's language), `origin` `settings | menu` (where it was opened).
+- **201** `{"feedbackId": "…"}`.
+- **400** `invalid_request`: empty or too long `text`, an unknown `source` / `origin`, a negative `audioSeconds`.
+- **403** `feedback_disabled`: the admin switch `feedbackEnabled` is off (the app hides the button once it reads
+  `GET /v1/client-config`).
+- **429** `feedback_limit_reached`: 20 per device within 24 h.
+
+Kept 180 days; deleting the person or the household deletes it at once (revoking a device does not). Read by the
+admin in the dashboard (`GET /v1/admin/feedback`).
 
 ## Admin
 
@@ -1408,15 +1436,16 @@ Body with one or both switches; a missing one stays. **200** · **400** (neither
 
 ### GET /v1/admin/client-settings
 
-**200** `{"socialVideoMediaDisabled": false, "crashReportsDisabled": false}`.
+**200** `{"socialVideoMediaDisabled": false, "crashReportsDisabled": false, "feedbackEnabled": false}`.
 
 ### PATCH /v1/admin/client-settings
 
-Switches for the app (`GET /v1/client-config` `socialVideoMedia` / `crashReports` are their negations). Changes the
-fields present in the body, e.g. `{"socialVideoMediaDisabled": true}` or `{"crashReportsDisabled": true}`.
-`socialVideoMediaDisabled`: apps pick it up at their next social video capture. `crashReportsDisabled`: crash
-reports are dropped (202) and apps stop sending them and asking for consent. **200** the settings · **400** when
-neither field is present.
+Switches for the app (`GET /v1/client-config` `socialVideoMedia` / `crashReports` are their negations, `feedback`
+equals `feedbackEnabled`). Changes the fields present in the body, e.g. `{"socialVideoMediaDisabled": true}` or
+`{"feedbackEnabled": true}`. `socialVideoMediaDisabled`: apps pick it up at their next social video capture.
+`crashReportsDisabled`: crash reports are dropped (202) and apps stop sending them and asking for consent.
+`feedbackEnabled`: apps show "Send feedback" and `POST /v1/feedback` accepts it (off: 403 `feedback_disabled`).
+**200** the settings · **400** when no field is present.
 
 ### GET /v1/admin/crash-reports/groups
 
@@ -1446,6 +1475,31 @@ without login: show it as text.
 
 Deletes the reports of a household (`?householdId=`) or a device (`?deviceId=`), exactly one of them (requests for
 deletion). **200** `{"deleted": 2}` · **400**.
+
+### GET /v1/admin/feedback
+
+Feedback from the app, newest first. Query `status` (`new | read | done`, default all), `householdId`, `limit`
+(default 200, at most 500). **200** `[{"id", "createdAt", "householdId", "householdName", "personId", "personName",
+"deviceId", "deviceName", "source", "text", "audioSeconds", "appVersion", "versionCode", "buildType", "language",
+"origin", "status", "adminNote"}]` (`deviceName` null for a disconnected device, optional fields null when the app
+did not send them) · **400** an unknown `status`. `text` comes from users: show it as text.
+
+### GET /v1/admin/feedback/counts
+
+**200** `{"newCount": 3, "total": 12}`.
+
+### PATCH /v1/admin/feedback/{id}
+
+Changes `status` (`new | read | done`) and / or `adminNote` (at most 4000 characters, `""` clears it).
+**200** the feedback as in the list · **400** neither field, an unknown status · **404**.
+
+### DELETE /v1/admin/feedback/{id}
+
+**200** `{"deleted": 1}` · **404**.
+
+### DELETE /v1/admin/feedback
+
+All feedback of a household (`?householdId=`, required; requests for deletion). **200** `{"deleted": 2}` · **400**.
 
 ### Admin dashboard
 

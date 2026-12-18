@@ -109,7 +109,10 @@ class HouseholdIsolationTest {
             "POST /v1/household/claim-owner",
             // HouseholdExportTest: takes no ids, exports the caller's household only (another household's recipe
             // never appears)
-            "POST /v1/household/export");
+            "POST /v1/household/export",
+            // FeedbackTest.feedbackIsStoredForTheHouseholdOfTheTokenOnly: takes no ids (ids in the body are ignored),
+            // stores for the caller's household and person, returns only the new id
+            "POST /v1/feedback");
 
     @Autowired
     MockMvcTester mvc;

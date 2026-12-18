@@ -99,6 +99,10 @@ button:disabled { opacity: .45; cursor: default; }
 .badge { display: inline-block; padding: 1px 7px; border-radius: 10px; font-size: 12px; background: var(--accent-soft); white-space: nowrap; }
 .badge.warn { background: var(--warn-soft); }
 .badge.bad { background: var(--danger-soft); color: var(--danger); }
+.feedback-item .meta { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; color: var(--muted); font-size: 13px; }
+.feedback-item .text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 10px 0; font-size: 15px; }
+.feedback-item textarea { width: 100%; box-sizing: border-box; min-height: 2.4em; font: inherit; }
+.feedback-item .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 
 .thumb { width: 44px; height: 44px; object-fit: cover; border-radius: 4px; background: var(--line); display: block; }
 

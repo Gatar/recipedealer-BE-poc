@@ -223,7 +223,8 @@ public final class E2ERunner {
 
     private String clientConfigAndHealth() throws Exception {
         JsonNode config = ok(send("GET", "/v1/client-config", null, null, null), 200).json();
-        expect(config.path("socialVideoMedia").isBoolean() && config.path("crashReports").isBoolean(),
+        expect(config.path("socialVideoMedia").isBoolean() && config.path("crashReports").isBoolean()
+                        && config.path("feedback").isBoolean(),
                 "client-config booleans: " + config);
         ok(send("GET", "/v1/client-config", "Bearer rd_invalid", null, null), 200);
         Resp health = send("GET", "/v1/health", null, null, null);

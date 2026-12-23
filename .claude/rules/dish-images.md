@@ -19,7 +19,9 @@ Plan and reasons: `../docs/dish-images.md` (meta-repo); prompt tests and the cat
   (`photo | generated`, `RecipeRepository.THUMBNAIL_KIND`); the app draws the "✦ AI" chip.
 - `DishImageService.drain` (`DishImagePoller`, every minute with the job worker, switch `DISH_IMAGES_ENABLED`, off by
   default; naming / generation also need `BFL_API_KEY`):
-  1. sample recipes whose title is still the pack's → the catalog's fixed key (`DishCatalog.samples`, no Claude);
+  1. sample recipes whose title is still the pack's → the catalog's fixed key (`DishCatalog.samples`, no Claude).
+     A new household gets them already in the founding transaction (`assignSamplesOf`): the app syncs right after the
+     login and then hourly, so sketches set by the next round were missing on a new phone (2026-12-23);
   2. naming (`DishPrompts` `n2`, Haiku effort low): title, ≤ 8 ingredients, first step → generic English `dishKey`;
      the system prompt lists the existing keys (ready / pending) so the same dish reuses its key. Candidates: live
      recipe of a live household, no `images[0]`, thumbnail none or a sketch, title ≠ `recipe_dish.title`, head older

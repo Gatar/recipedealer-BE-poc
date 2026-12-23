@@ -25,6 +25,7 @@ import com.gatar.recipedealer.auth.VerifiedIdentity;
 import com.gatar.recipedealer.common.Hashing;
 import com.gatar.recipedealer.common.Ids;
 import com.gatar.recipedealer.common.Jdbc;
+import com.gatar.recipedealer.dishimage.DishImageService;
 import com.gatar.recipedealer.plan.AiLedger;
 import com.gatar.recipedealer.purge.HouseholdSources;
 import com.gatar.recipedealer.plan.FreeAiTrace;
@@ -65,6 +66,7 @@ public class HouseholdService {
     private final FreeAiTrace trace;
     private final DeviceSlots slots;
     private final SamplePack samples;
+    private final DishImageService dishImages;
     private final HouseholdSources sources;
     private static final java.time.format.DateTimeFormatter DATE = java.time.format.DateTimeFormatter
             .ofPattern("d.MM.yyyy").withZone(java.time.ZoneId.of("Europe/Warsaw"));
@@ -74,7 +76,8 @@ public class HouseholdService {
     public HouseholdService(JdbcClient jdbc, DeviceTokenService tokens, Tickets tickets, LoginIdentities identities,
                             OwnerGuard guard, IdentityChanges changes, AuthProperties auth,
                             HouseholdProperties properties, Limits limits, AiLedger ledger, FreeAiTrace trace,
-                            DeviceSlots slots, SamplePack samples, HouseholdSources sources) {
+                            DeviceSlots slots, SamplePack samples, DishImageService dishImages,
+                            HouseholdSources sources) {
         this.jdbc = jdbc;
         this.tokens = tokens;
         this.tickets = tickets;
@@ -88,6 +91,7 @@ public class HouseholdService {
         this.trace = trace;
         this.slots = slots;
         this.samples = samples;
+        this.dishImages = dishImages;
         this.sources = sources;
         this.creations = Bucket.builder()
                 .addLimit(limit -> limit.capacity(properties.maxNewPerHour())
@@ -243,7 +247,7 @@ public class HouseholdService {
 
     /**
      * A new household founded by a verified login (§2): named "Dom" unless given, its first person (the one logging in)
-     * is the owner and the login its primary; it gets the sample pack ({@link SamplePack}). The caller holds
+     * is the owner and the login its primary; it gets the sample pack ({@link SamplePack}) with its sketches. The caller holds
      * {@link LoginIdentities#lock} and checked that the login opens no household. Starts with the template for new households and the free AI its logins used before.
      */
     @Transactional
@@ -269,6 +273,7 @@ public class HouseholdService {
                 .param("person", personId).param("id", householdId).update();
         identities.add(householdId, personId, LoginIdentities.PRIMARY, identity);
         samples.copyInto(householdId, personId);
+        dishImages.assignSamplesOf(householdId);
         return personId;
     }
 

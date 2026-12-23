@@ -18,6 +18,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.gatar.recipedealer.blob.BlobJanitor;
@@ -111,11 +113,29 @@ public class DishImageService {
 
     /** Sample recipes whose head title is still the pack's title get the pack's key; returns how many changed. */
     int assignSamples() {
+        return assignSamples(null);
+    }
+
+    /**
+     * The sketches of a new household's samples, in the founding transaction: the app syncs right after the login and
+     * then hourly, so a sketch set by the next round would stay invisible until then.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void assignSamplesOf(UUID householdId) {
+        if (properties.enabled()) {
+            assignSamples(householdId);
+        }
+    }
+
+    /** {@code householdId} null: every household. */
+    private int assignSamples(UUID householdId) {
         List<Object[]> rows = jdbc.sql("""
                         SELECT r.id, r.sample_pack, r.title FROM recipe r
                         LEFT JOIN recipe_dish rd ON rd.recipe_id = r.id
                         WHERE r.sample_pack IS NOT NULL AND r.deleted_at IS NULL AND r.merged_into IS NULL
-                          AND r.title IS NOT NULL AND (rd.recipe_id IS NULL OR rd.title IS DISTINCT FROM r.title)""")
+                          AND r.title IS NOT NULL AND (rd.recipe_id IS NULL OR rd.title IS DISTINCT FROM r.title)
+                          AND (CAST(:household AS uuid) IS NULL OR r.household_id = :household)""")
+                .param("household", householdId, java.sql.Types.OTHER)
                 .query((rs, n) -> new Object[] {Jdbc.uuid(rs, "id"), rs.getString("sample_pack"), rs.getString("title")})
                 .list();
         List<UUID> changed = new ArrayList<>();

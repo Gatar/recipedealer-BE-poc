@@ -299,7 +299,8 @@ A device for a login. Body `{"ticket": "rt_…", "personId": "…", "personName"
   is its owner and the login its primary login. At most 20 households on the server and 10 new ones per hour.
   Free AI recipes the login already used in an earlier household count against the new one (`usage.aiCarried`).
   The new household gets the recipes of the current sample pack (`sample: true` in RecipeView and the sync feed;
-  ordinary, editable recipes of the founding person, outside the recipe limit also after an edit).
+  ordinary, editable recipes of the founding person, outside the recipe limit also after an edit),
+  with their dish sketches when default dish images are on: the first sync already has `thumbnailBlob`.
 
 `deviceName` 1–100 characters, `deviceModel` optional (at most 100).
 

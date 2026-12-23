@@ -435,6 +435,23 @@ class DishImageTest {
         assertThat(thumbnail(recipeId)).isEqualTo(imageOf("apple pie")).isNotNull();
     }
 
+    /** The app syncs right after the login: the first feed already has the sketches, before any round ran. */
+    @Test
+    void aNewHouseholdsFirstSyncHasTheSampleSketches() {
+        String session = TestAuth.found(mvc, TestAuth.testEmail("sketches-" + UUID.randomUUID()), "Ania");
+
+        String feed = TestAuth.body(mvc.get().uri("/v1/recipes").header(HttpHeaders.AUTHORIZATION,
+                TestAuth.bearer(JsonPath.read(session, "$.token"))).exchange());
+
+        List<String> recipes = JsonPath.read(feed, "$.items[*].recipeId");
+        List<String> blobs = JsonPath.read(feed, "$.items[*].thumbnailBlob");
+        List<String> kinds = JsonPath.read(feed, "$.items[*].thumbnailKind");
+        assertThat(recipes).isNotEmpty();
+        assertThat(blobs).hasSameSizeAs(recipes).doesNotContainNull();
+        assertThat(kinds).hasSameSizeAs(recipes).containsOnly("generated");
+        assertThat(claude.requests).isEmpty();
+    }
+
     @Test
     void catalogImportIsIdempotentAndLeavesReadyKeysAlone() {
         assertThat(importer.importCatalog()).isZero();

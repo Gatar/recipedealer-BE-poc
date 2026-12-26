@@ -81,10 +81,12 @@ recipedealer:
       - name: haiku
         model: claude-haiku-5-5
         effort: medium
+        # Haiku misreads handwriting (about 75 % of the facts right, Sonnet 5.6 99 %): Sonnet reads those recipes.
+        handwriting: false
       - name: sonnet
-        model: claude-sonnet-5-5
+        model: claude-sonnet-5-6
         effort: medium
-    # USD per million tokens, from https://platform.claude.com/docs/en/about-claude/pricing (2026-10-28).
+    # USD per million tokens, from https://platform.claude.com/docs/en/about-claude/pricing (2026-10-28; Sonnet 5.6 2026-12-26).
     # cache-write: 5-minute cache writes (the only TTL used).
     pricing:
       claude-haiku-5-5:
@@ -98,7 +100,7 @@ recipedealer:
           cache-write: 0.625
           cache-read: 0.05
           output: 2.50
-      claude-sonnet-5-5:
+      claude-sonnet-5-6:
         input: 2.00
         cache-write: 2.50
         cache-read: 0.10

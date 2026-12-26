@@ -41,6 +41,14 @@ options. The rules hold the current state; read this only when the reason or the
 - 2026-12-17 (release tests, D3-7 / D4-5): AI chats' page images are logos, never the dish: dropped on the server and
   the phone, so such recipes get a sketch. The sketch delay went from 15 to 5 minutes (testers took a 7-minute wait
   for a missing sketch).
+- 2026-12-26 (user): handwritten recipes are read by Sonnet, and the cascade's Sonnet goes from 5.5 to 5.6 (same token
+  prices). Measured on four handwritten family recipes, 94 facts, 3 runs per variant (meta-repo, local only:
+  `experiments/hand-written-hard/`; reference reading by Opus 5.6): Haiku 5.5 73-78 % with every prompt (p7,
+  transcription first, rules for corrections and mixed layout), image size (1600 / 2212 px, two tiles), with or without
+  the phone's OCR text and with effort high; Sonnet 5.5 85 %; Sonnet 5.6 99-100 % with the unchanged p7, about
+  0.02 USD per recipe. Haiku's answers were complete, so validation never escalated them. The flag `handwritten`
+  (p10 = p7 + rule 16) was right in 51 of 51 Haiku readings (4 handwritten, 6 printed photos / screenshots, 7 PDFs,
+  3 runs each). Regression cases `image-handwritten-sernik-owocowy`, `image-handwritten-sernik-wiedenski`.
 
 ## Tags and translation (`tags-translation.md`)
 - 2026-12-26: starter tag catalog for new households (user). Until then a new household had no tags, so automatic

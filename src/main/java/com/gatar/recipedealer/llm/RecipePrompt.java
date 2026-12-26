@@ -19,7 +19,7 @@ import tools.jackson.databind.node.ObjectNode;
  */
 public final class RecipePrompt {
 
-    public static final String VERSION = "p7";
+    public static final String VERSION = "p10";
 
     /** Provenance stage of every field the model produced; a weak stage in {@code ReviewPolicy}. */
     public static final String STAGE = "llm";
@@ -74,7 +74,10 @@ public final class RecipePrompt {
             turned). Fit the box tightly around the photograph and leave out the text around it. When several \
             images show the dish, \
             choose the largest photograph. Otherwise, and when there are no images, set found to false and all \
-            numbers to 0.""";
+            numbers to 0.
+            16. handwritten: true when the recipe itself is written by hand (a handwritten card, letter or notebook \
+            page). False for printed pages, screens, documents and text, also when somebody added handwritten remarks \
+            to a printed page or when a printed font only looks like handwriting.""";
 
     /**
      * Byte-identical across requests: it is the cached prefix (with {@code cache_control} on it). p6 (user,
@@ -82,7 +85,8 @@ public final class RecipePrompt {
      * dish; AI chats hold drafts before the final recipe) and a reason when there is no recipe. The input names the
      * source kind ({@link LlmInputBuilder#sourceKind}). p7 (user, 2026-12-01; compared with p6 on the 28 regression
      * cases as {@code haiku:p7}): in AI chats a later "I don't have X" removes X, and of several offered replacements
-     * the first goes into the recipe (Haiku p6 kept the coconut milk of a Gemini curry).
+     * the first goes into the recipe (Haiku p6 kept the coconut milk of a Gemini curry). p10 (user, 2026-12-26): rule 16,
+     * the {@code handwritten} flag that sends handwritten recipes on to Sonnet (p8 and p9 were experiment drafts).
      */
     public static final String SYSTEM_PROMPT = GENERAL_RULES
             .replace("""
@@ -173,6 +177,7 @@ public final class RecipePrompt {
         Map<String, Object> groups = Map.of("type", "array", "items", Map.of("$ref", "#/$defs/group"));
 
         Map<String, Object> properties = new LinkedHashMap<>();
+        properties.put("handwritten", Map.of("type", "boolean"));
         properties.put("recipeFound", Map.of("type", "boolean"));
         properties.put("title", nullableString);
         properties.put("language", nullableString);
@@ -236,6 +241,7 @@ public final class RecipePrompt {
     }
 
     /**
+     * @param handwritten the recipe is written by hand (rule 16); false for a prompt without it
      * @param recipe     the recipe DTO (only fields the model filled)
      * @param provenance {@link #STAGE} for every filled field
      * @param dishPhoto  where the dish photo is, null when the model found none (or gave an impossible box)
@@ -243,7 +249,7 @@ public final class RecipePrompt {
      *                       for a prompt without it
      * @param noRecipeLink   the address of the recipe the source points to, if any
      */
-    public record Parsed(boolean recipeFound, ObjectNode recipe, Map<String, String> provenance, DishPhoto dishPhoto,
+    public record Parsed(boolean recipeFound, boolean handwritten, ObjectNode recipe, Map<String, String> provenance, DishPhoto dishPhoto,
                          String noRecipeReason, String noRecipeLink) {
     }
 
@@ -326,7 +332,7 @@ public final class RecipePrompt {
         if (reason != null && (reason.equals("none") || !NO_RECIPE_REASONS.contains(reason))) {
             reason = null;
         }
-        return new Parsed(found, recipe, provenance, dishPhoto(root.path("dishPhoto")), reason,
+        return new Parsed(found, root.path("handwritten").asBoolean(false), recipe, provenance, dishPhoto(root.path("dishPhoto")), reason,
                 text(root.path("noRecipe").get("link")));
     }
 

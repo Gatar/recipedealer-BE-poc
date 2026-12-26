@@ -38,8 +38,13 @@ public record LlmProperties(
         return apiKey != null && !apiKey.isBlank();
     }
 
-    /** @param name step name stored on runs and jobs, e.g. {@code haiku}; {@code effort}: low … max */
-    public record Step(String name, String model, @DefaultValue("medium") String effort) {
+    /**
+     * @param name step name stored on runs and jobs, e.g. {@code haiku}; {@code effort}: low … max
+     * @param handwriting whether the model reads handwriting well enough; if not, its reading of a handwritten recipe
+     *                    fails validation ({@link ClaudeExtractor#HANDWRITTEN}) and the next step reads it
+     */
+    public record Step(String name, String model, @DefaultValue("medium") String effort,
+                       @DefaultValue("true") boolean handwriting) {
     }
 
     /**

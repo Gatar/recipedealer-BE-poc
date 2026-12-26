@@ -137,6 +137,7 @@ processing ends and checks the hard expectations:
 | `lastStep` | `{"equals": "heuristic"}` or `{"max": "haiku"}`: the cascade step whose result was applied |
 | `title.containsAny` | words, case-insensitive |
 | `ingredientsExclude` | words no ingredient line of the recipe may contain, case-insensitive (`["kokos"]`: an AI chat's later "no coconut milk") |
+| `ingredientsContain` | words of which each must appear in some ingredient line, case-insensitive (`["krupczat"]`: a handwritten recipe read correctly) |
 | `pending` | known gaps, same keys (now `ingredientsExclude`): reported in italics, never a failure; a draft prompt's comparison is checked against them |
 | `ingredients`, `steps` | `{"min": …, "max": …}` on the recipe's ingredient / step lines (`needs_decision`: the first candidate's) |
 | `needsReview`, `photo` | booleans (`photo`: the recipe has a thumbnail) |

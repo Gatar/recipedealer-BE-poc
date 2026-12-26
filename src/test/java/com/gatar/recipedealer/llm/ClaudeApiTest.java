@@ -29,7 +29,7 @@ import tools.jackson.databind.json.JsonMapper;
 @EnabledIfEnvironmentVariable(named = "CLAUDE_IT", matches = "true")
 class ClaudeApiTest {
 
-    static final LlmProperties.Step HAIKU = new LlmProperties.Step("haiku", "claude-haiku-5-5", "medium");
+    static final LlmProperties.Step HAIKU = new LlmProperties.Step("haiku", "claude-haiku-5-5", "medium", false);
 
     @TempDir
     Path dir;

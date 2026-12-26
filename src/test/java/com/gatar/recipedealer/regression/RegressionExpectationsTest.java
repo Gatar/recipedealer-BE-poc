@@ -59,6 +59,13 @@ class RegressionExpectationsTest {
     }
 
     @Test
+    void missingIngredientFails() {
+        var c = result("""
+                {"outcome": "recipe", "ingredientsContain": ["A", "krupczat"]}""", DONE, RECIPE, "sonnet");
+        assertThat(StageRegressionTest.check(c)).containsExactly("no ingredient contains \"krupczat\"");
+    }
+
+    @Test
     void pendingExpectationsAreOnlyReported() {
         var c = result("""
                 {"outcome": "recipe", "pending": {"ingredientsExclude": ["c"]}}""", DONE, RECIPE, "haiku");

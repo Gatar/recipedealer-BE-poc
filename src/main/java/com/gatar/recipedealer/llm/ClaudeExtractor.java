@@ -20,6 +20,12 @@ public class ClaudeExtractor implements RecipeExtractor {
 
     public static final String NAME = "claude";
 
+    /**
+     * Problem of a handwritten recipe read by a step that does not read handwriting well
+     * ({@link LlmProperties.Step#handwriting()}): the answer looks complete, but words and amounts are often misread.
+     */
+    public static final String HANDWRITTEN = "handwritten";
+
     private final LlmProperties.Step step;
     private final ClaudeClient client;
     private final LlmInputBuilder inputs;
@@ -95,6 +101,8 @@ public class ClaudeExtractor implements RecipeExtractor {
                             capture.body().path("source").path("url").asString(""))) {
                         problems.add("no_recipe_link:" + parsed.noRecipeLink());
                     }
+                } else if (parsed.handwritten() && !step.handwriting()) {
+                    problems.add(HANDWRITTEN);
                 }
                 DishPhotoCropper.Result photo = photos.crop(capture, input.images(), parsed.dishPhoto(), step);
                 dishPhoto = photo.finding();

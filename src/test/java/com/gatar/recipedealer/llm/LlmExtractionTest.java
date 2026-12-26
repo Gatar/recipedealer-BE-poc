@@ -46,7 +46,7 @@ import tools.jackson.databind.node.ObjectNode;
 class LlmExtractionTest {
 
     static final String HAIKU = "claude-haiku-5-5";
-    static final String SONNET = "claude-sonnet-5-5";
+    static final String SONNET = "claude-sonnet-5-6";
 
     @Autowired
     MockMvcTester mvc;
@@ -371,6 +371,31 @@ class LlmExtractionTest {
                 .containsExactly("heuristic:rejected", "haiku:rejected", "sonnet:succeeded");
         assertThat(recipeOf(captureId)).containsEntry("title", "Szarlotka z Sonneta " + suffix);
         assertThat(claude.requests).extracting(ClaudeClient.Request::model).containsExactly(HAIKU, SONNET);
+    }
+
+    @Test
+    void handwrittenRecipeIsReadBySonnet() {
+        claude.willAnswer(HAIKU, StubClaudeClient.handwritten(HAIKU, "Szarlotka odręczna z Haiku"));
+        claude.willAnswer(SONNET, StubClaudeClient.handwritten(SONNET, "Szarlotka odręczna " + suffix));
+
+        UUID captureId = processNew(capture("odreczna", LlmExtractionTest::empty));
+
+        assertThat(runs(captureId)).extracting(run -> run.get("step") + ":" + run.get("status") + ":" + run.get("errors"))
+                .containsExactly("heuristic:rejected:no_ingredients,no_steps", "haiku:rejected:handwritten",
+                        "sonnet:succeeded:null");
+        assertThat(recipeOf(captureId)).containsEntry("title", "Szarlotka odręczna " + suffix)
+                .containsEntry("needs_review", true);
+    }
+
+    @Test
+    void handwrittenRecipeKeepsHaikusReadingWhenSonnetFails() {
+        claude.willAnswer(HAIKU, StubClaudeClient.handwritten(HAIKU, "Szarlotka odręczna awaryjna " + suffix));
+        claude.willAnswer(SONNET, StubClaudeClient.refusal(SONNET, "general_harms"));
+
+        UUID captureId = processNew(capture("odreczna-awaryjna", LlmExtractionTest::empty));
+
+        assertThat(recipeOf(captureId)).containsEntry("title", "Szarlotka odręczna awaryjna " + suffix)
+                .containsEntry("needs_review", true);
     }
 
     @Test

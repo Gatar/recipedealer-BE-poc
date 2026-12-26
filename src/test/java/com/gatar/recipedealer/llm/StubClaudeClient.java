@@ -75,6 +75,11 @@ public class StubClaudeClient implements ClaudeClient {
     }
 
     /** Title and ingredients, no steps. */
+    public static Response handwritten(String model, String title) {
+        Response printed = recipe(model, title, 100, 0, 0, 100);
+        return response(model, "end_turn", printed.text().replaceFirst("\\{", "{\"handwritten\": true, "), 100, 0, 0, 100);
+    }
+
     public static Response withoutSteps(String model, String title) {
         return response(model, "end_turn", """
                 {"recipeFound": true, "title": "%s", "language": "pl", "servings": {"text": null, "count": null},

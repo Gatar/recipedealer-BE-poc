@@ -48,7 +48,7 @@ import tools.jackson.databind.node.ObjectNode;
 class PlanLimitsTest {
 
     static final String HAIKU = "claude-haiku-5-5";
-    static final String SONNET = "claude-sonnet-5-5";
+    static final String SONNET = "claude-sonnet-5-6";
 
     @Autowired
     MockMvcTester mvc;

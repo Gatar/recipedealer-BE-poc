@@ -145,7 +145,9 @@ Every field without a value is *omitted*, not `null` (e.g. `reason` and `message
 
 **Extraction cascade.** Processing tries the steps in order and stops at the first result that passes validation
 (title, at least one ingredient and one step; for LLM steps also a complete, schema-conforming answer):
-the phone's own result (`heuristic`), then Claude Haiku (`haiku`), then Claude Sonnet (`sonnet`). LLM steps read the
+the phone's own result (`heuristic`), then Claude Haiku (`haiku`), then Claude Sonnet (`sonnet`). A
+handwritten recipe always goes on to Sonnet: Haiku's reading of it is rejected with the validation error
+`handwritten` and only used when Sonnet gives no usable result. LLM steps read the
 capture's attachments (photos, screenshots, PDFs) and the text the phone read (`raw`). When no step passes, the best
 non-empty result is used and marked `needsReview`; when every result is empty, the capture waits with
 `AWAITING_EXTRACTION`. LLM results always need review. Fields the user edited on the phone (provenance `user`) are
@@ -1648,7 +1650,7 @@ never applied, they never change the capture's state, and later decisions and re
 {"captureIds": ["…"], "steps": ["haiku", "sonnet"]}
 ```
 
-While a next prompt version is being tried, `steps` may also name it, e.g. `haiku:p8` (none at the moment; p7 was
+While a next prompt version is being tried, `steps` may also name it, e.g. `haiku:p11` (none at the moment; p7 was
 compared as `haiku:p7` before it became the current prompt on 2026-12-01). Without a recipe a run's
 `validationErrors` also hold `no_recipe:<reason>` and `no_recipe_link:<url>`.
 

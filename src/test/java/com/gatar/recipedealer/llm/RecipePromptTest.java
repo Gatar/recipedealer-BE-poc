@@ -116,7 +116,7 @@ class RecipePromptTest {
                 .contains("Never invent a recipe. A recipe is something a person can cook from")
                 .contains("\n\nSource kinds.").contains("\n\nSocial video (").contains("\n\nAI chat (")
                 .doesNotContain("\\");
-        assertThat(RecipePrompt.CURRENT.version()).isEqualTo("p7");
+        assertThat(RecipePrompt.CURRENT.version()).isEqualTo("p10");
         assertThat(RecipePrompt.DRAFT).isNull();
         assertThat(RecipePrompt.CURRENT.sourceKind()).isTrue();
         @SuppressWarnings("unchecked")
@@ -124,6 +124,16 @@ class RecipePromptTest {
         assertThat(properties).containsKey("noRecipe");
         assertThat(RecipePrompt.schema().get("required")).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.LIST)
                 .contains("noRecipe", "recipeFound");
+    }
+
+    @Test
+    void handwrittenFlag() {
+        assertThat(RecipePrompt.SYSTEM_PROMPT).contains("\n16. handwritten: true when the recipe itself is written by hand");
+        assertThat(RecipePrompt.schema().get("required")).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.LIST)
+                .contains("handwritten");
+        assertThat(RecipePrompt.parse("{\"recipeFound\": true, \"handwritten\": true}").handwritten()).isTrue();
+        assertThat(RecipePrompt.parse("{\"recipeFound\": true, \"handwritten\": false}").handwritten()).isFalse();
+        assertThat(RecipePrompt.parse("{\"recipeFound\": true}").handwritten()).isFalse();
     }
 
     @Test

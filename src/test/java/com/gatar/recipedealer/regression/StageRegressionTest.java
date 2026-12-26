@@ -373,6 +373,7 @@ class StageRegressionTest {
                 }
             }
             failures.addAll(excluded(c.recipe.path("recipe"), e.path("ingredientsExclude")));
+            failures.addAll(missing(c.recipe.path("recipe"), e.path("ingredientsContain")));
             int tags = c.recipe.path("tags").size();
             if (e.path("tags").has("min") && tags < e.path("tags").path("min").asInt()) {
                 failures.add("at least " + e.path("tags").path("min").asInt() + " tags expected, got " + tags);
@@ -398,6 +399,21 @@ class StageRegressionTest {
             }
         }
         return found;
+    }
+
+    /** One failure per word that no ingredient line contains (case-insensitive): what a misread recipe loses. */
+    static List<String> missing(JsonNode recipe, JsonNode words) {
+        List<String> lines = new ArrayList<>();
+        recipe.path("ingredientGroups").forEach(group -> group.path("items")
+                .forEach(item -> lines.add(item.asString("").toLowerCase(Locale.ROOT))));
+        List<String> failures = new ArrayList<>();
+        for (JsonNode word : words) {
+            String wanted = word.asString().toLowerCase(Locale.ROOT);
+            if (lines.stream().noneMatch(line -> line.contains(wanted))) {
+                failures.add("no ingredient contains \"" + word.asString() + "\"");
+            }
+        }
+        return failures;
     }
 
     /** Known gaps (`pending` in expect.json, e.g. a prompt that does not handle it yet): reported, never failures. */

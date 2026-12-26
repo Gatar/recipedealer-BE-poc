@@ -24,6 +24,10 @@ Dated history, comparisons and rejected options: `docs/decisions.md` ("LLM").
   `refusal`, `recipeFound` not false). The heuristic needs ≥2 ingredients and ≥2 steps (one of each is a misread;
   `too_few_ingredients` / `too_few_steps`): a partial result goes to Haiku. A `MANUAL` capture never goes to an AI
   (`Capture.manual`): saved as typed with ≥1 ingredient and ≥1 step, no AI ledger usage.
+- Handwriting goes to Sonnet: the model returns `handwritten` (prompt rule 16); a step with `handwriting: false`
+  (Haiku, `application.yaml`) then fails validation with `handwritten` although its answer is complete, because it
+  misreads words and amounts plausibly. Sonnet fails → Haiku's reading is applied. Prompt rules, larger images or
+  leaving out the OCR text do not help Haiku (measured, `docs/decisions.md` 2026-12-26).
 - One job = one step = one `processing_run` (purpose `pipeline | forced | comparison`, `cascade_id` groups a pass);
   the next step is enqueued in the transaction that finishes the previous one. A run failing validation is
   `rejected` (candidates kept, `needs_review` true). All steps fail → the best non-empty run of the cascade is
@@ -42,14 +46,14 @@ Dated history, comparisons and rejected options: `docs/decisions.md` ("LLM").
   to Jackson 3. SDK 3.x sends the key as `Authorization: Bearer`.
 - Input text also carries the phone's own recipe fields (`LlmInputBuilder.phoneRecipe`): Readability leaves the
   recipe card out on some sites (allrecipes: no steps in `readableText`).
-- Request: static English system prompt (`RecipePrompt.SYSTEM_PROMPT`, version `p7` in the extractor version) with
+- Request: static English system prompt (`RecipePrompt.SYSTEM_PROMPT`, version `p10` in the extractor version) with
   `cache_control` ephemeral on it, no top-level caching; structured output schema (internal, from `$defs/recipe`,
   no `images`, plus `recipeFound` and `dishPhoto`); effort `medium` for both models, thinking left at the model
   default; max_tokens 16000. Input: attachments (images, PDFs base64) then the phone's text (`raw.text`, `pdfText`,
   `ocr.text`, `web.readableText`). Images > 2000 px are downscaled, tall screenshots cut into 2000 px tiles; a PDF
   that does not fit into one request (~23 MiB) is left out (no Files API).
 - LLM output has provenance stage `llm`, a weak stage in `ReviewPolicy`: every LLM result `needsReview`.
-- Prompt `p7` (`RecipePrompt.CURRENT`): the input names the source kind (`LlmInputBuilder.sourceKind`: social video,
+- Prompt `p10` (`RecipePrompt.CURRENT`; p8 and p9 were experiment drafts, never deployed): the input names the source kind (`LlmInputBuilder.sourceKind`: social video,
   AI chat, web page, …) with rules per kind: a social video must really hold a recipe (an advert listing products
   is `incomplete`); an AI chat gives the last complete version plus later additions and changes, never mixed drafts:
   a later "I don't have X" removes X from ingredients and steps, of several offered replacements the first /
@@ -60,7 +64,7 @@ Dated history, comparisons and rejected options: `docs/decisions.md` ("LLM").
   (`noRecipeReason`, `noRecipeLink`) for `AWAITING_EXTRACTION`.
 - An AI chat's page images (logos, preview cards: `ogimg.chatgpt.com`, `claude_ogimage.png`, Gemini's) are dropped
   from every candidate (`RecipeContent.withoutWebImages`, `blob:` refs kept), so the recipe gets a dish sketch.
-- A next prompt is tried as `RecipePrompt.DRAFT` in comparison steps (e.g. `haiku:p8`) before it replaces the current
+- A next prompt is tried as `RecipePrompt.DRAFT` in comparison steps (e.g. `haiku:p11`) before it replaces the current
   one; the regression cases run the draft automatically while `RecipePrompt.DRAFT` exists.
 - `POST /v1/captures/{captureId}/llm-extraction`: a device tries a failed reading again (only `needs_attention` with
   `LlmExtractionService.RETRYABLE` reasons, the app's "Try again"; at most 2 per capture, `capture_retry`; 409

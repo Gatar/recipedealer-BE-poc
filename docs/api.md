@@ -303,9 +303,10 @@ A device for a login. Body `{"ticket": "rt_…", "personId": "…", "personName"
   The new household gets the recipes of the current sample pack (`sample: true` in RecipeView and the sync feed;
   ordinary, editable recipes of the founding person, outside the recipe limit also after an edit),
   with their dish sketches when default dish images are on: the first sync already has `thumbnailBlob`.
-  It also gets the starter tag catalog (ordinary tags, English ids such as `meal:breakfast`) with titles in
-  `language` (optional, at most 35 characters, e.g. `pl` or `pl-PL`): Polish for `pl` or when missing (older apps),
-  English for any other language. `language` is ignored when the ticket opens a household.
+  It also gets the starter tag catalog (ordinary tags, English ids such as `meal:breakfast`). `language` (optional,
+  at most 35 characters, e.g. `pl` or `pl-PL`) sets the language of the sample recipes and of the tag titles: Polish
+  for `pl` or when missing (older apps), English for any other language. It is ignored when the ticket opens a
+  household.
 
 `deviceName` 1–100 characters, `deviceModel` optional (at most 100).
 

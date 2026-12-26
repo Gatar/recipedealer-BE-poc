@@ -252,7 +252,7 @@ public class HouseholdService {
     /**
      * A new household founded by a verified login (§2): named "Dom" unless given, its first person (the one logging in)
      * is the owner and the login its primary; it gets the sample pack ({@link SamplePack}) with its sketches and
-     * the starter tag catalog in {@code language} ({@link StarterTags}). The caller holds
+     * the starter tag catalog ({@link StarterTags}), both in {@code language} ({@link StarterLanguage}). The caller holds
      * {@link LoginIdentities#lock} and checked that the login opens no household. Starts with the template for new households and the free AI its logins used before.
      */
     @Transactional
@@ -277,8 +277,9 @@ public class HouseholdService {
         jdbc.sql("UPDATE household SET owner_person_id = :person WHERE id = :id")
                 .param("person", personId).param("id", householdId).update();
         identities.add(householdId, personId, LoginIdentities.PRIMARY, identity);
-        starterTags.copyInto(householdId, language);
-        samples.copyInto(householdId, personId);
+        StarterLanguage starter = StarterLanguage.of(language);
+        starterTags.copyInto(householdId, starter);
+        samples.copyInto(householdId, personId, starter);
         dishImages.assignSamplesOf(householdId);
         return personId;
     }

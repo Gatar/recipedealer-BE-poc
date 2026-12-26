@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpMethod;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -14,6 +16,7 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import com.gatar.recipedealer.IntegrationTest;
 import com.gatar.recipedealer.TestAuth;
 import com.gatar.recipedealer.household.Households;
+import com.gatar.recipedealer.household.StarterLanguage;
 
 /**
  * The sample pack (docs/accounts-simplification.md §3): a household founded by a login gets its recipes, marked by
@@ -46,11 +49,12 @@ class SamplePackTest {
         assertThat(feed).hasStatus(200);
         String body = TestAuth.body(feed);
         List<Boolean> samples = TestAuth.read(body, "$.items[*].sample");
-        assertThat(samples).hasSize(pack.size()).containsOnly(true);
+        SamplePack.Pack polish = pack.pack(StarterLanguage.POLISH);
+        assertThat(samples).hasSize(polish.recipes().size()).containsOnly(true);
         List<String> titles = TestAuth.read(body, "$.items[*].recipe.title");
         assertThat(titles).contains("Placki ziemniaczane");
         assertThat(jdbc.sql("SELECT count(*) FROM recipe WHERE household_id = :h AND sample_pack = :p")
-                .param("h", householdId).param("p", pack.name()).query(Long.class).single()).isEqualTo(pack.size());
+                .param("h", householdId).param("p", polish.name()).query(Long.class).single()).isEqualTo(polish.recipes().size());
 
         String recipeId = TestAuth.<List<String>>read(body, "$.items[*].recipeId").getFirst();
         var view = TestAuth.send(mvc, HttpMethod.GET, "/v1/recipes/" + recipeId, token, null);
@@ -76,6 +80,28 @@ class SamplePackTest {
         assertThat(households.fullRecipeLimit(householdId)).isNull();
         var me = TestAuth.send(mvc, HttpMethod.GET, "/v1/me", token, null);
         assertThat(TestAuth.<Integer>read(TestAuth.body(me), "$.household.usage.recipes")).isZero();
+    }
+
+    /** Polish for {@code pl} and for apps that send no language, English for every other one. */
+    @ParameterizedTest
+    @CsvSource({"pl, POLISH", "pl-PL, POLISH", "en-GB, ENGLISH", "de, ENGLISH", ", POLISH"})
+    void theSamplesAreInTheAppsLanguage(String language, StarterLanguage expected) {
+        var result = TestAuth.session(mvc, """
+                {"ticket": "%s", "personName": "Ania", %s "deviceName": "Pixel"}"""
+                .formatted(TestAuth.ticket(mvc, TestAuth.testEmail("sample-" + UUID.randomUUID())),
+                        language == null ? "" : "\"language\": \"" + language + "\","));
+        assertThat(result).hasStatus(201);
+        String session = TestAuth.body(result);
+        // both packs stay outside the recipe limit
+        assertThat(TestAuth.<Integer>read(session, "$.me.household.usage.recipes")).isZero();
+
+        String body = TestAuth.body(TestAuth.send(mvc, HttpMethod.GET, "/v1/recipes",
+                TestAuth.read(session, "$.token"), null));
+        assertThat(TestAuth.<List<String>>read(body, "$.items[*].recipe.title")).containsExactlyInAnyOrderElementsOf(
+                pack.pack(expected).recipes().stream().map(r -> r.path("title").asString()).toList());
+        assertThat(TestAuth.<List<String>>read(body, "$.items[*].recipe.language"))
+                .containsOnly(expected == StarterLanguage.POLISH ? "pl" : "en");
+        assertThat(TestAuth.<List<Boolean>>read(body, "$.items[*].sample")).containsOnly(true);
     }
 
     @Test

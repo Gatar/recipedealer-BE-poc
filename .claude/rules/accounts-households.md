@@ -59,13 +59,16 @@ The account endpoints of app 1.x (register, login, password, join, invitations, 
   that address (202, no MX check); `verify` accepts the fixed code only while the admin switch `server_setting`
   `review_login_enabled` is on (`PATCH /v1/admin/login-settings` `reviewLoginEnabled`, dashboard "Logowanie"), off by
   default; the usual wrong-code limits apply. The login is an ordinary e-mail login (founds / enters its household).
-- Sample pack (stage 6, V29): `recipe/SamplePack` loads `resources/samples/starter.json` (validated at startup) and
-  `HouseholdService.found` copies it into every household founded by a login (USER revisions of the founder);
-  `recipe.sample_pack` holds the pack name, the only way the server recognizes a sample (never by title / content).
+- Sample pack (stage 6, V29): `recipe/SamplePack` loads `resources/samples/starter.json` (Polish) and
+  `starter-en.json` (English; the same dishes), both validated at startup, and `HouseholdService.found` copies one
+  into every household founded by a login (USER revisions of the founder). `household/StarterLanguage` picks it from
+  the app's `language`, for the starter tag titles too: Polish for `pl` or none (older apps), else English.
+  `recipe.sample_pack` holds the pack name (`starter-1` in both files), the only way the server recognizes a sample
+  (never by title / content). A new or changed sample title needs its sketch key in `dish-catalog/catalog.json`.
   Samples are outside the recipe limit, also after an edit (`Households.fullRecipeLimit`, `AiLedger.liveRecipes`,
-  `usage.recipes`); RecipeView and the sync feed say `sample: true`. Admin-made households get none. The app bundles a
-  byte-identical copy (`RecipeDealerAndroid/app/src/main/assets/samples/starter.json`) for its preview mode: change
-  both. The regression run deletes them from its household first (a szarlotka case would wait for a decision).
+  `usage.recipes`); RecipeView and the sync feed say `sample: true`. Admin-made households get none. The app bundles
+  byte-identical copies of both files (`RecipeDealerAndroid/app/src/main/assets/samples/`) for its preview mode:
+  change them together. The regression run deletes them from its household first (a szarlotka case would wait for a decision).
 - Restore keys (V30; Block Store is not used, see decisions): `auth/RestoreKeys` + `auth/WebAuthn`
   (minimal CBOR, COSE → SPKI, ES256). The device registers the public half (`POST /v1/me/restore-key/options`,
   `PUT /v1/me/restore-key`, one per device); a new phone signs a stateless HMAC challenge (`POST /v1/auth/restore/

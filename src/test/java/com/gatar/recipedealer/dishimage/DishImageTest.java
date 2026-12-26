@@ -9,6 +9,8 @@ import java.util.concurrent.ThreadLocalRandom;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -436,9 +438,14 @@ class DishImageTest {
     }
 
     /** The app syncs right after the login: the first feed already has the sketches, before any round ran. */
-    @Test
-    void aNewHouseholdsFirstSyncHasTheSampleSketches() {
-        String session = TestAuth.found(mvc, TestAuth.testEmail("sketches-" + UUID.randomUUID()), "Ania");
+    @ParameterizedTest
+    @ValueSource(strings = {"pl", "en"})
+    void aNewHouseholdsFirstSyncHasTheSampleSketches(String language) {
+        var founded = TestAuth.session(mvc, """
+                {"ticket": "%s", "personName": "Ania", "language": "%s", "deviceName": "Pixel"}"""
+                .formatted(TestAuth.ticket(mvc, TestAuth.testEmail("sketches-" + UUID.randomUUID())), language));
+        assertThat(founded).hasStatus(201);
+        String session = TestAuth.body(founded);
 
         String feed = TestAuth.body(mvc.get().uri("/v1/recipes").header(HttpHeaders.AUTHORIZATION,
                 TestAuth.bearer(JsonPath.read(session, "$.token"))).exchange());

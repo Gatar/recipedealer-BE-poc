@@ -5,13 +5,14 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.UUID;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+
+import com.gatar.recipedealer.household.StarterLanguage;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -31,8 +32,8 @@ public class StarterTags {
 
     record Item(String name, String polish, String english) {
 
-        String title(String language) {
-            return POLISH.equals(language) ? polish : english;
+        String title(StarterLanguage language) {
+            return language == StarterLanguage.POLISH ? polish : english;
         }
     }
 
@@ -74,32 +75,23 @@ public class StarterTags {
     }
 
     /**
-     * Copies the catalog into a new household without tags. {@code language}: a language tag such as {@code pl} or
-     * {@code en-GB}; none means Polish (apps from before the field), one without titles means English.
+     * Copies the catalog into a new household without tags, with titles in {@code language}.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void copyInto(UUID householdId, String language) {
-        String titles = language(language);
+    public void copyInto(UUID householdId, StarterLanguage language) {
         for (int c = 0; c < categories.size(); c++) {
             Category category = categories.get(c);
             jdbc.sql("INSERT INTO tag_category (household_id, name, title, position) VALUES (:household, :name, :title, :position)")
                     .param("household", householdId).param("name", category.item().name())
-                    .param("title", category.item().title(titles)).param("position", c).update();
+                    .param("title", category.item().title(language)).param("position", c).update();
             for (int t = 0; t < category.tags().size(); t++) {
                 Item tag = category.tags().get(t);
                 jdbc.sql("""
                                 INSERT INTO tag (household_id, category, name, title, position)
                                 VALUES (:household, :category, :name, :title, :position)""")
                         .param("household", householdId).param("category", category.item().name())
-                        .param("name", tag.name()).param("title", tag.title(titles)).param("position", t).update();
+                        .param("name", tag.name()).param("title", tag.title(language)).param("position", t).update();
             }
         }
-    }
-
-    private static String language(String tag) {
-        if (tag == null || tag.isBlank()) {
-            return POLISH;
-        }
-        return POLISH.equals(tag.strip().split("[-_]", 2)[0].toLowerCase(Locale.ROOT)) ? POLISH : ENGLISH;
     }
 }

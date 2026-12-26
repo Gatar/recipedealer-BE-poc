@@ -1,0 +1,64 @@
+{
+  "pack": "starter-1",
+  "recipes": [
+    {
+      "title": "Crêpes with sweet cheese filling",
+      "language": "en",
+      "servings": {"text": "4 servings (about 12 crêpes)", "count": 4},
+      "times": {"prepMinutes": 15, "cookMinutes": 30, "totalMinutes": 45},
+      "ingredientGroups": [
+        {"name": "Batter", "items": ["250 g plain flour", "2 eggs", "300 ml milk", "250 ml sparkling water", "a pinch of salt", "2 tbsp oil, plus extra for frying"]},
+        {"name": "Filling", "items": ["500 g quark or curd cheese", "2 tbsp caster sugar", "1 sachet of vanilla sugar", "1 egg yolk", "2 tbsp soured cream"]}
+      ],
+      "stepGroups": [
+        {"name": "Batter", "items": ["Blend the flour, eggs, milk, water and salt into a smooth, thin batter. Add the oil and leave it to rest for 15 minutes.", "Heat a frying pan, wipe it with a little oil and pour in just enough batter to thinly cover the base.", "Fry for about a minute until the edges turn golden, flip and fry for another half a minute. Repeat until the batter is used up."]},
+        {"name": "Filling and serving", "items": ["Mash the quark with a fork together with the sugar, vanilla sugar, egg yolk and soured cream.", "Spread the filling over the crêpes, then roll them up or fold them into triangles.", "Warm them in butter on both sides and serve with soured cream or fruit."]}
+      ],
+      "notes": ["Sample recipe: you can change or delete it."],
+      "images": []
+    },
+    {
+      "title": "Tomato soup with rice",
+      "language": "en",
+      "servings": {"text": "4 servings", "count": 4},
+      "times": {"prepMinutes": 15, "cookMinutes": 40, "totalMinutes": 55},
+      "ingredientGroups": [
+        {"name": null, "items": ["1.5 l vegetable or chicken stock", "1 carrot", "1 parsley root", "a piece of celeriac", "500 ml tomato passata", "2 tbsp tomato purée", "100 ml single cream", "100 g rice", "salt, pepper, a pinch of sugar", "fresh parsley"]}
+      ],
+      "stepGroups": [
+        {"name": null, "items": ["Peel and dice the vegetables, then simmer them in the stock for about 20 minutes until soft.", "Cook the rice separately according to the packet instructions.", "Add the passata and tomato purée to the soup and simmer for another 10 minutes. Season with salt, pepper and sugar.", "Mix the cream with a ladleful of the hot soup and stir it into the pan, without boiling it again.", "Serve with the rice and chopped parsley."]}
+      ],
+      "notes": ["Sample recipe: you can change or delete it."],
+      "images": []
+    },
+    {
+      "title": "Potato pancakes",
+      "language": "en",
+      "servings": {"text": "4 servings", "count": 4},
+      "times": {"prepMinutes": 20, "cookMinutes": 25, "totalMinutes": 45},
+      "ingredientGroups": [
+        {"name": null, "items": ["1 kg potatoes", "1 onion", "1 egg", "2 tbsp plain flour", "1 tsp salt", "pepper", "oil for frying"]}
+      ],
+      "stepGroups": [
+        {"name": null, "items": ["Peel the potatoes and the onion and grate them finely.", "Pour off the excess liquid, leaving the starch at the bottom.", "Add the egg, flour, salt and pepper and mix well.", "Spoon small portions into the hot oil and flatten them.", "Fry for 3–4 minutes on each side until golden, then drain on kitchen paper.", "Serve straight away with soured cream, sugar or goulash."]}
+      ],
+      "notes": ["Sample recipe: you can change or delete it."],
+      "images": []
+    },
+    {
+      "title": "Quick apple pie",
+      "language": "en",
+      "servings": {"text": "24 × 24 cm tin, 12 pieces", "count": 12},
+      "times": {"prepMinutes": 25, "cookMinutes": 50, "totalMinutes": 75},
+      "ingredientGroups": [
+        {"name": "Pastry", "items": ["300 g plain flour", "200 g cold butter", "100 g icing sugar", "2 egg yolks", "1 tsp baking powder"]},
+        {"name": "Apples", "items": ["1.5 kg tart cooking apples", "2 tbsp sugar", "1 tsp ground cinnamon", "1 tbsp lemon juice"]}
+      ],
+      "stepGroups": [
+        {"name": null, "items": ["Rub the butter into the flour, add the icing sugar, egg yolks and baking powder and quickly knead into a dough.", "Divide the dough in two and chill it for 30 minutes.", "Peel the apples, grate them coarsely and mix with the sugar, cinnamon and lemon juice.", "Line the tin with one half of the dough and bake it for 10 minutes at 180°C.", "Spread the apples over the base and grate the other half of the dough on top.", "Bake for about 40 minutes at 180°C until the top is golden. Once cool, dust with icing sugar."]}
+      ],
+      "notes": ["Sample recipe: you can change or delete it."],
+      "images": []
+    }
+  ]
+}

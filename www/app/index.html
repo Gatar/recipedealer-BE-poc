@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="pl">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Pobierz RecipeDealer</title>
+    <meta name="description" content="Aplikacja na telefony i tablety z Androidem.">
+    <!-- link preview in Messenger, WhatsApp etc. -->
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://recipedealer.com/app">
+    <meta property="og:title" content="Pobierz RecipeDealer">
+    <meta property="og:description" content="Zapisz przepis ze strony, rolki, zdjęcia lub PDF-a. AI go uporządkuje.">
+    <meta property="og:image" content="https://recipedealer.com/app/preview.png">
+    <link rel="icon" href="/app/icon.svg">
+    <link rel="stylesheet" href="/style.css">
+    <style>
+        html[lang="pl"] [lang="en"], html[lang="en"] [lang="pl"] { display: none; }
+        .icon { width: 6rem; height: 6rem; border-radius: 22%; }
+        .hero { padding-top: 2rem; }
+        .hero .button {
+            display: inline-block; padding: .85rem 1.6rem; border-radius: 999px;
+            background: var(--accent); color: var(--bg); font-weight: 600; text-decoration: none;
+        }
+        .qr { width: 12rem; height: 12rem; border-radius: 12px; }
+        .android .desktop, html:not(.android) .phone { display: none; }
+        .phone { max-width: 26rem; text-align: left; }
+    </style>
+    <script>
+        // Runs before the first paint, so neither the language nor the layout flickers.
+        if (!/^pl\b/i.test(navigator.language || 'pl')) {
+            document.documentElement.lang = 'en';
+            document.title = 'Get RecipeDealer';
+        }
+        if (/Android/i.test(navigator.userAgent)) document.documentElement.classList.add('android');
+    </script>
+</head>
+<body>
+<main class="hero">
+    <div>
+        <img class="icon" src="/app/icon.svg" alt="">
+        <h1>RecipeDealer</h1>
+        <p lang="pl">Zapisz przepis ze strony, rolki, zdjęcia lub PDF-a. AI go uporządkuje.</p>
+        <p lang="en">Save a recipe from a web page, reel, photo or PDF. AI puts it in order.</p>
+        <p><a class="button" id="store" href="https://play.google.com/store/apps/details?id=com.gatar.recipedealer">
+            <span lang="pl">Otwórz w Sklepie Play</span><span lang="en">Open in Google Play</span></a></p>
+        <div class="desktop">
+            <p lang="pl">Albo zeskanuj kod aparatem telefonu:</p>
+            <p lang="en">Or scan the code with your phone’s camera:</p>
+            <img class="qr" src="/app/qr.svg" alt="QR: recipedealer.com/app">
+        </div>
+        <div class="phone card">
+            <div lang="pl"><strong>Przycisk nie działa?</strong> Otwórz przeglądarkę Chrome i wpisz adres
+                <strong>recipedealer.com/app</strong>. Messenger i Facebook otwierają linki we własnym oknie, które
+                czasem blokuje przejście do sklepu.</div>
+            <div lang="en"><strong>Button not working?</strong> Open Chrome and type
+                <strong>recipedealer.com/app</strong>. Messenger and Facebook open links in their own window, which
+                sometimes blocks the way to the store.</div>
+        </div>
+        <p lang="pl">Na telefony i tablety z Androidem 11 lub nowszym.</p>
+        <p lang="en">For phones and tablets with Android 11 or later.</p>
+    </div>
+</main>
+<footer>
+    <a href="/privacy.html"><span lang="pl">Polityka prywatności</span><span lang="en">Privacy policy</span></a>
+    <a href="/terms.html"><span lang="pl">Regulamin</span><span lang="en">Terms</span></a>
+    <a href="/delete-account.html"><span lang="pl">Usuwanie konta i danych</span><span lang="en">Deleting your account and data</span></a>
+</footer>
+<script>
+    // On Android open the Play Store app itself, where the user is signed in; an in-app browser (Messenger) is not.
+    // The fallback is the plain store page.
+    if (document.documentElement.classList.contains('android')) {
+        const store = document.getElementById('store');
+        store.href = 'intent://details?id=com.gatar.recipedealer#Intent;scheme=market;package=com.android.vending;'
+            + 'S.browser_fallback_url=' + encodeURIComponent(store.href) + ';end';
+    }
+</script>
+</body>
+</html>

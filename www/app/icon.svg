@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="18 18 72 72">
+  <!-- Rendered from RecipeDealerAndroid/app/src/main/res/drawable/ic_launcher_{background,foreground}.xml;
+       viewBox = the adaptive icon's visible 72dp of 108dp, as a launcher shows it. Play rounds the corners itself. -->
+  <rect x="0" y="0" width="108" height="108" fill="#6E8462"/>
+  <g transform="translate(48 56) rotate(-14)">
+    <path fill="#C9D3BE" d="M-12,-20H12A3,3 0,0 1,15 -17V17A3,3 0,0 1,12 20H-12A3,3 0,0 1,-15 17V-17A3,3 0,0 1,-12 -20Z"/>
+  </g>
+  <g transform="translate(59 53) rotate(8)" fill="none" stroke-linecap="round">
+    <path fill="#F3EEDC" d="M-12,-20H12A3,3 0,0 1,15 -17V17A3,3 0,0 1,12 20H-12A3,3 0,0 1,-15 17V-17A3,3 0,0 1,-12 -20Z"/>
+    <path d="M-4,-14V-8M0,-14V-8M4,-14V-8M-4,-8C-4,-4 4,-4 4,-8" stroke="#2B2622" stroke-width="1.8"/>
+    <path d="M0,-5V6" stroke="#2B2622" stroke-width="2.6"/>
+    <path d="M-9,11H9M-9,15H4" stroke="#9AAE8E" stroke-width="1.8"/>
+  </g>
+</svg>

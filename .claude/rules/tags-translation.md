@@ -22,9 +22,10 @@ Dated history and effort comparisons: `docs/decisions.md` ("Tags and translation
   no ingredient tags (ingredient search covers that).
 - Starter catalog: `StarterTags` loads `resources/tags/starter.json` (checked at startup) and `HouseholdService.found`
   copies it into every household founded by a login; English ids, titles by the request's `language` (`pl`, or none:
-  Polish; any other: English). Ordinary tags afterwards. Admin-made and older households get none; the default
-  household keeps its own Polish ids. Titles stay short: a filter pill shows two lines at most. The regression run
-  deletes the starter catalog first and uses `regression/tags.json`.
+  Polish; any other: English). Ordinary tags afterwards. Admin-made households get none; the production
+  households founded before it got it by hand on 2026-12-26; the default household keeps its own Polish ids. Titles
+  stay short: a filter pill shows two lines at most. The regression run deletes the starter catalog first and uses
+  `regression/tags.json`.
 - Recipe merge does not exist yet; when it comes, the target gets the union of both recipes' tags.
 
 ## Tagging of new recipes

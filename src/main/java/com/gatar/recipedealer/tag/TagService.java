@@ -384,7 +384,7 @@ public class TagService {
         }
     }
 
-    private static String name(String name) {
+    static String name(String name) {
         if (name == null || name.length() > MAX_NAME || !NAME.matcher(name).matches()) {
             throw ApiException.badRequest("name must be lower-case letters, digits and single hyphens, at most "
                     + MAX_NAME + " characters: " + name);
@@ -392,7 +392,7 @@ public class TagService {
         return name;
     }
 
-    private static String title(String title) {
+    static String title(String title) {
         String stripped = title == null ? "" : title.strip();
         if (stripped.isEmpty()) {
             throw ApiException.badRequest("title is required");

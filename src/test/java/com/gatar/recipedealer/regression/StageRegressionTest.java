@@ -85,6 +85,7 @@ class StageRegressionTest {
         admin("PATCH", "/v1/admin/households/" + householdId + "/limits", (ObjectNode) regressionLimits());
         deviceAuth = "Bearer " + session.path("token").asString();
         removeSampleRecipes();
+        removeStarterTags();
         seedTagCatalog();
 
         for (Case c : cases) {
@@ -131,7 +132,14 @@ class StageRegressionTest {
         }
     }
 
-    /** A new household has an empty catalog, and automatic tagging only uses catalog tags. */
+    /** The cases expect the ids of {@code regression/tags.json}; the starter tags would compete with them. */
+    private void removeStarterTags() throws IOException, InterruptedException {
+        for (JsonNode category : call("GET", "/v1/tags", null, deviceAuth).path("categories")) {
+            call("DELETE", "/v1/tags/categories/" + category.path("name").asString(), null, deviceAuth);
+        }
+    }
+
+    /** Automatic tagging only uses catalog tags. */
     private void seedTagCatalog() throws IOException, InterruptedException {
         for (JsonNode category : JSON.readTree(TAGS.toFile()).path("categories")) {
             String name = category.path("name").asString();

@@ -203,7 +203,7 @@
             "description": "Ticket → device. Household opened: personId (or personName for a new person). No household: founds one (personName required). 201 Session; 409 device_limit_reached (send replaceDeviceId), email_has_household, household_limit_reached.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"ticket\": \"{{ticket}}\",\n  \"personName\": \"Ania\",\n  \"householdName\": \"Dom\",\n  \"deviceName\": \"{{deviceName}}\"\n}",
+              "raw": "{\n  \"ticket\": \"{{ticket}}\",\n  \"personName\": \"Ania\",\n  \"householdName\": \"Dom\",\n  \"language\": \"pl\",\n  \"deviceName\": \"{{deviceName}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

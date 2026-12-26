@@ -111,10 +111,11 @@ public class SessionService {
      * ({@code personId}, or a new person {@code personName}); a device of the owner gets the owner's confirmation. No
      * household → a new one (§2) with the caller as its owner; an address that belongs to a household but does not
      * open it (a Google account's address outside Gmail and Workspace) → 409 {@code email_has_household}.
+     * {@code language}: of a new household's starter tags, ignored otherwise.
      */
     @Transactional
-    public SessionView logIn(String ticket, UUID personId, String personName, String householdName, String deviceName,
-                             String deviceModel, UUID replaceDeviceId) {
+    public SessionView logIn(String ticket, UUID personId, String personName, String householdName, String language,
+                             String deviceName, String deviceModel, UUID replaceDeviceId) {
         VerifiedIdentity identity = tickets.consume(ticket);
         identities.lock();
         var match = identities.match(identity);
@@ -123,7 +124,7 @@ public class SessionService {
             if (personName == null || personName.isBlank()) {
                 throw ApiException.badRequest("personName is required for a new household");
             }
-            UUID owner = households.found(identity, personName, householdName);
+            UUID owner = households.found(identity, personName, householdName, language);
             Session session = tokens.issue(owner, deviceName, deviceModel);
             guard.confirm(session.deviceId());
             return view(session);

@@ -32,6 +32,7 @@ import com.gatar.recipedealer.plan.FreeAiTrace;
 import com.gatar.recipedealer.plan.Limit;
 import com.gatar.recipedealer.plan.Limits;
 import com.gatar.recipedealer.recipe.SamplePack;
+import com.gatar.recipedealer.tag.StarterTags;
 import com.gatar.recipedealer.web.ApiException;
 import com.gatar.recipedealer.web.NotFoundException;
 
@@ -66,6 +67,7 @@ public class HouseholdService {
     private final FreeAiTrace trace;
     private final DeviceSlots slots;
     private final SamplePack samples;
+    private final StarterTags starterTags;
     private final DishImageService dishImages;
     private final HouseholdSources sources;
     private static final java.time.format.DateTimeFormatter DATE = java.time.format.DateTimeFormatter
@@ -76,7 +78,8 @@ public class HouseholdService {
     public HouseholdService(JdbcClient jdbc, DeviceTokenService tokens, Tickets tickets, LoginIdentities identities,
                             OwnerGuard guard, IdentityChanges changes, AuthProperties auth,
                             HouseholdProperties properties, Limits limits, AiLedger ledger, FreeAiTrace trace,
-                            DeviceSlots slots, SamplePack samples, DishImageService dishImages,
+                            DeviceSlots slots, SamplePack samples, StarterTags starterTags,
+                            DishImageService dishImages,
                             HouseholdSources sources) {
         this.jdbc = jdbc;
         this.tokens = tokens;
@@ -91,6 +94,7 @@ public class HouseholdService {
         this.trace = trace;
         this.slots = slots;
         this.samples = samples;
+        this.starterTags = starterTags;
         this.dishImages = dishImages;
         this.sources = sources;
         this.creations = Bucket.builder()
@@ -247,11 +251,12 @@ public class HouseholdService {
 
     /**
      * A new household founded by a verified login (§2): named "Dom" unless given, its first person (the one logging in)
-     * is the owner and the login its primary; it gets the sample pack ({@link SamplePack}) with its sketches. The caller holds
+     * is the owner and the login its primary; it gets the sample pack ({@link SamplePack}) with its sketches and
+     * the starter tag catalog in {@code language} ({@link StarterTags}). The caller holds
      * {@link LoginIdentities#lock} and checked that the login opens no household. Starts with the template for new households and the free AI its logins used before.
      */
     @Transactional
-    public UUID found(VerifiedIdentity identity, String personName, String householdName) {
+    public UUID found(VerifiedIdentity identity, String personName, String householdName, String language) {
         String name = householdName == null || householdName.isBlank() ? DEFAULT_NAME : name(householdName);
         String person = DeviceTokenService.personName(personName);
         jdbc.sql("SELECT pg_advisory_xact_lock(hashtext('household_registration'))").query().singleRow();
@@ -272,6 +277,7 @@ public class HouseholdService {
         jdbc.sql("UPDATE household SET owner_person_id = :person WHERE id = :id")
                 .param("person", personId).param("id", householdId).update();
         identities.add(householdId, personId, LoginIdentities.PRIMARY, identity);
+        starterTags.copyInto(householdId, language);
         samples.copyInto(householdId, personId);
         dishImages.assignSamplesOf(householdId);
         return personId;

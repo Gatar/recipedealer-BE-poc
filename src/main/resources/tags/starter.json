@@ -1,0 +1,100 @@
+{"categories": [
+  {"name": "meal", "titles": {"pl": "Posiłek", "en": "Meal"}, "tags": [
+    {"name": "breakfast", "titles": {"pl": "Śniadanie", "en": "Breakfast"}},
+    {"name": "dinner", "titles": {"pl": "Obiad", "en": "Main meal"}},
+    {"name": "supper", "titles": {"pl": "Kolacja", "en": "Supper"}},
+    {"name": "afternoon-snack", "titles": {"pl": "Podwieczorek", "en": "Afternoon tea"}}
+  ]},
+  {"name": "dish", "titles": {"pl": "Typ", "en": "Dish"}, "tags": [
+    {"name": "soup", "titles": {"pl": "Zupa", "en": "Soup"}},
+    {"name": "salad", "titles": {"pl": "Sałatka / surówka", "en": "Salad"}},
+    {"name": "meat", "titles": {"pl": "Danie mięsne", "en": "Meat dish"}},
+    {"name": "fish", "titles": {"pl": "Ryba i owoce morza", "en": "Fish & seafood"}},
+    {"name": "meat-free", "titles": {"pl": "Danie wege", "en": "Meat-free dish"}},
+    {"name": "pasta", "titles": {"pl": "Makaron", "en": "Pasta"}},
+    {"name": "dumplings-pancakes", "titles": {"pl": "Mączne", "en": "Dumplings"}},
+    {"name": "bake", "titles": {"pl": "Zapiekanka", "en": "Bake"}},
+    {"name": "one-pot", "titles": {"pl": "Jednogarnkowe", "en": "One-pot"}},
+    {"name": "bread", "titles": {"pl": "Pieczywo", "en": "Bread"}},
+    {"name": "pizza", "titles": {"pl": "Pizza", "en": "Pizza"}},
+    {"name": "snack", "titles": {"pl": "Przekąska", "en": "Snack"}},
+    {"name": "side", "titles": {"pl": "Dodatek", "en": "Side dish"}},
+    {"name": "sauce", "titles": {"pl": "Sos", "en": "Sauce"}},
+    {"name": "preserves", "titles": {"pl": "Przetwory", "en": "Preserves"}},
+    {"name": "porridge", "titles": {"pl": "Owsianka", "en": "Porridge"}},
+    {"name": "savoury-baking", "titles": {"pl": "Słone wypieki", "en": "Savoury bakes"}},
+    {"name": "sandwiches", "titles": {"pl": "Kanapki", "en": "Sandwiches"}},
+    {"name": "rice-grains", "titles": {"pl": "Ryż i kasze", "en": "Rice & grains"}},
+    {"name": "potatoes", "titles": {"pl": "Ziemniaki", "en": "Potatoes"}},
+    {"name": "cured-meat", "titles": {"pl": "Wędliny", "en": "Cured meats"}},
+    {"name": "eggs", "titles": {"pl": "Jajka", "en": "Eggs"}}
+  ]},
+  {"name": "drink", "titles": {"pl": "Napój", "en": "Drink"}, "tags": [
+    {"name": "cocktail", "titles": {"pl": "Drink", "en": "Cocktail"}},
+    {"name": "non-alcoholic", "titles": {"pl": "Bezalkoholowy", "en": "Alcohol-free"}},
+    {"name": "hot-drink", "titles": {"pl": "Na ciepło", "en": "Hot drink"}},
+    {"name": "liqueur", "titles": {"pl": "Nalewki", "en": "Liqueur"}},
+    {"name": "smoothie", "titles": {"pl": "Smoothie", "en": "Smoothie"}}
+  ]},
+  {"name": "sweet", "titles": {"pl": "Słodkie", "en": "Sweet"}, "tags": [
+    {"name": "cake", "titles": {"pl": "Ciasto", "en": "Cake"}},
+    {"name": "cheesecake", "titles": {"pl": "Sernik", "en": "Cheesecake"}},
+    {"name": "biscuits", "titles": {"pl": "Ciasteczka", "en": "Biscuits"}},
+    {"name": "no-bake", "titles": {"pl": "Deser bez pieczenia", "en": "No-bake dessert"}},
+    {"name": "ice-cream", "titles": {"pl": "Lody", "en": "Ice cream"}},
+    {"name": "layer-cake", "titles": {"pl": "Tort", "en": "Layer cake"}},
+    {"name": "waffles-pancakes", "titles": {"pl": "Gofry", "en": "Waffles"}},
+    {"name": "muffins", "titles": {"pl": "Babeczki", "en": "Muffins"}},
+    {"name": "tart", "titles": {"pl": "Tarta", "en": "Sweet tart"}},
+    {"name": "yeast-bakes", "titles": {"pl": "Drożdżowe", "en": "Yeast bakes"}}
+  ]},
+  {"name": "cuisine", "titles": {"pl": "Kuchnia", "en": "Cuisine"}, "tags": [
+    {"name": "polish", "titles": {"pl": "Polska", "en": "Polish"}},
+    {"name": "italian", "titles": {"pl": "Włoska", "en": "Italian"}},
+    {"name": "french", "titles": {"pl": "Francuska", "en": "French"}},
+    {"name": "spanish", "titles": {"pl": "Hiszpańska", "en": "Spanish"}},
+    {"name": "greek", "titles": {"pl": "Grecka", "en": "Greek"}},
+    {"name": "eastern-european", "titles": {"pl": "Wschodnioeuropejska", "en": "Eastern European"}},
+    {"name": "middle-eastern", "titles": {"pl": "Bliskowschodnia", "en": "Middle Eastern"}},
+    {"name": "indian", "titles": {"pl": "Indyjska", "en": "Indian"}},
+    {"name": "chinese", "titles": {"pl": "Chińska", "en": "Chinese"}},
+    {"name": "japanese", "titles": {"pl": "Japońska", "en": "Japanese"}},
+    {"name": "korean", "titles": {"pl": "Koreańska", "en": "Korean"}},
+    {"name": "thai", "titles": {"pl": "Tajska", "en": "Thai"}},
+    {"name": "vietnamese", "titles": {"pl": "Wietnamska", "en": "Vietnamese"}},
+    {"name": "mexican", "titles": {"pl": "Meksykańska", "en": "Mexican"}},
+    {"name": "american", "titles": {"pl": "Amerykańska", "en": "American"}},
+    {"name": "scandinavian", "titles": {"pl": "Skandynawska", "en": "Scandinavian"}},
+    {"name": "german", "titles": {"pl": "Niemiecka", "en": "German"}},
+    {"name": "british", "titles": {"pl": "Brytyjska", "en": "British"}},
+    {"name": "latin-american", "titles": {"pl": "Latynoska", "en": "Latin American"}},
+    {"name": "african", "titles": {"pl": "Afrykańska", "en": "African"}}
+  ]},
+  {"name": "occasion", "titles": {"pl": "Okazja", "en": "Occasion"}, "tags": [
+    {"name": "for-guests", "titles": {"pl": "Dla gości", "en": "For guests"}},
+    {"name": "party", "titles": {"pl": "Impreza", "en": "Party"}},
+    {"name": "barbecue", "titles": {"pl": "Grill", "en": "Barbecue"}},
+    {"name": "christmas", "titles": {"pl": "Święta BN", "en": "Christmas"}},
+    {"name": "easter", "titles": {"pl": "Wielkanoc", "en": "Easter"}},
+    {"name": "for-children", "titles": {"pl": "Dla dzieci", "en": "For children"}},
+    {"name": "hot-days", "titles": {"pl": "Na upały", "en": "Hot days"}}
+  ]},
+  {"name": "feature", "titles": {"pl": "Cechy", "en": "Features"}, "tags": [
+    {"name": "quick", "titles": {"pl": "Szybkie (do 30 min)", "en": "Quick (30 min)"}},
+    {"name": "light", "titles": {"pl": "Fit / lekkie", "en": "Light"}},
+    {"name": "vegan", "titles": {"pl": "Wegańskie", "en": "Vegan"}},
+    {"name": "gluten-free", "titles": {"pl": "Bezglutenowe", "en": "Gluten-free"}},
+    {"name": "make-ahead", "titles": {"pl": "Na zapas", "en": "Make ahead"}},
+    {"name": "vegetarian", "titles": {"pl": "Wege", "en": "Vegetarian"}},
+    {"name": "lactose-free", "titles": {"pl": "Bez laktozy", "en": "Lactose-free"}},
+    {"name": "high-protein", "titles": {"pl": "Białkowe", "en": "High-protein"}},
+    {"name": "spicy", "titles": {"pl": "Pikantne", "en": "Spicy"}},
+    {"name": "takeaway-lunch", "titles": {"pl": "Na wynos", "en": "Packed lunch"}}
+  ]},
+  {"name": "equipment", "titles": {"pl": "Sprzęt", "en": "Equipment"}, "tags": [
+    {"name": "air-fryer", "titles": {"pl": "Air fryer", "en": "Air fryer"}},
+    {"name": "slow-cooker", "titles": {"pl": "Wolnowar", "en": "Slow cooker"}},
+    {"name": "pressure-cooker", "titles": {"pl": "Szybkowar", "en": "Pressure cooker"}},
+    {"name": "steamer", "titles": {"pl": "Na parze", "en": "Steamed"}}
+  ]}
+]}

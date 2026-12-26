@@ -43,6 +43,9 @@ options. The rules hold the current state; read this only when the reason or the
   for a missing sketch).
 
 ## Tags and translation (`tags-translation.md`)
+- 2026-12-26: starter tag catalog for new households (user). Until then a new household had no tags, so automatic
+  tagging never ran there (6 of 7 production households). 82 tags from the default household's catalog plus common
+  gaps; short titles, because long ones are cut in the app's filter (user).
 - 2026-10-25: tags agreed (two levels, catalog order = user's order).
 - 2026-11-03: tagging of new recipes agreed. `t2` (user) after `t1` over-tagged on production: 11 tags on
   guacamole, "American" for an American website. Haiku effort `high` (user). Compared on 5 web recipes with `t2`:

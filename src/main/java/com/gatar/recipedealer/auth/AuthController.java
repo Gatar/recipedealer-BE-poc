@@ -59,8 +59,9 @@ public class AuthController {
     }
 
     public record SessionRequest(@NotBlank String ticket, UUID personId, @Size(max = 50) String personName,
-                                 @Size(max = 100) String householdName, @NotBlank @Size(max = 100) String deviceName,
-                                 @Size(max = 100) String deviceModel, UUID replaceDeviceId) {
+                                 @Size(max = 100) String householdName, @Size(max = 35) String language,
+                                 @NotBlank @Size(max = 100) String deviceName, @Size(max = 100) String deviceModel,
+                                 UUID replaceDeviceId) {
     }
 
     public record PreviewRequest(@NotBlank @Size(max = 30) String code) {
@@ -119,7 +120,7 @@ public class AuthController {
     @ResponseStatus(HttpStatus.CREATED)
     public SessionService.SessionView session(@Valid @RequestBody SessionRequest request) {
         return sessions.logIn(request.ticket(), request.personId(), request.personName(), request.householdName(),
-                request.deviceName(), request.deviceModel(), request.replaceDeviceId());
+                request.language(), request.deviceName(), request.deviceModel(), request.replaceDeviceId());
     }
 
     @PostMapping("/v1/auth/pair/preview")

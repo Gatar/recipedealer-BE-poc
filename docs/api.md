@@ -130,7 +130,7 @@ Every field without a value is *omitted*, not `null` (e.g. `reason` and `message
     social video posts that only advertise a dish), `not_food`.
   - `PROCESSING_FAILED`: processing failed after its retries.
   - `LLM_UNAVAILABLE`: automatic extraction could not run (the server's Claude API key is missing or invalid, or the
-    account has no credit). Not retried; force extraction again once it is fixed.
+    account has no credit or reached its spend limit). Not retried; force extraction again once it is fixed.
   - `LLM_REQUEST_REJECTED`: the Claude API refused this capture's request (e.g. an attachment it cannot read).
   - `LLM_BUDGET_EXCEEDED`: the capture had no result without AI, and AI may not read it now (Households, "Plans and
     limits"; `message` says which limit): the household used the AI recipes of its plan, too many AI readings found
@@ -1226,22 +1226,25 @@ characters.
              "capturesPerDay": {…}, "aiMissesPerDay": {…}, "devices": {…}, "llmBudgetUsd": {…}},
   "usage": UsageView, "ownerPersonId": "…", "ownerName": "Bartek",
   "ownerLogins": ["bartek@example.org (email, primary)"], "persons": 3, "devices": 4, "captures": 30,
-  "createdAt": "…", "deletedAt": null, "purgeAfter": null}]
+  "createdAt": "…", "deletedAt": null, "purgeAfter": null, "tester": false}]
 ```
 
 Changed 2026-12-08 (was `recipeLimit`, `llmBudgetUsd`, `llmSpentUsd`, `devices`, `recipes`): `limits` holds the
 effective value of every limit (`null` = no limit), `source` `plan | override`, `overrideUntil` the end of an
 override (`null`: none or no end). UsageView as in `GET /v1/admin/households/{householdId}/limits`. `ownerName`
 `null`: no owner (migrated and not claimed yet, or created by the admin); `persons` counts live persons, `devices`
-working devices. `purgeAfter`: a deleted household is restorable until then and purged after it.
+working devices. `purgeAfter`: a deleted household is restorable until then and purged after it. `tester` (since
+2026-12-27): the admin marked it as a household of Google Play's testers, so measurements can leave it out; never sent
+to the app, no effect on limits or behaviour.
 
 ### PATCH /v1/admin/households/{householdId}
 
-Renames a household. Body `{"name": "Dom"}` (a missing name changes nothing). Limits:
+Renames a household or marks it as a tester's. Body `{"name": "Dom", "tester": true}`, each optional (a missing one
+stays; `tester` since 2026-12-27). Limits:
 `PATCH /v1/admin/households/{householdId}/limits` (since 2026-12-08; `recipeLimit` and `llmBudgetUsd` are ignored here).
 
 - **200** the household, as in `GET /v1/admin/households`.
-- **400** `invalid_request`: a name of 0 or over 100 characters.
+- **400** `invalid_request`: a name of 0 or over 100 characters, `tester` not a boolean.
 - **404**.
 
 ### POST /v1/admin/households
@@ -1382,7 +1385,7 @@ whole number 1–10000, `note` optional, at most 500 characters).
 
 ### GET /v1/admin/alarms
 
-**200** `[{"alarmId": "…", "kind": "hanging_ai_reservation | login_traffic", "householdId": "… | null",
+**200** `[{"alarmId": "…", "kind": "hanging_ai_reservation | login_traffic | anthropic_credit", "householdId": "… | null",
 "captureId": "… | null", "message": "…", "createdAt": "…", "resolvedAt": null}]`, open ones first, then newest, at
 most 200. Kinds:
 - `hanging_ai_reservation`: an AI reading was reserved over 30 minutes ago with no job running; the server released
@@ -1390,6 +1393,11 @@ most 200. Kinds:
 - `login_traffic` (no household or capture): unusually many login e-mails (100) or wrong e-mail codes (200) within
   an hour on the whole server, at most one alarm of each per hour; consider the e-mail login switch
   (`PATCH /v1/admin/login-settings`).
+- `anthropic_credit` (no household or capture; since 2026-12-27): Claude refuses every request because the credit is
+  used up or a spend limit is reached. At most one open; also mailed to `ADMIN_ALARM_MAIL_TO` (at the start, once a
+  day while open, at the end). The server tries a minimal request every 15 minutes and resolves the alarm once Claude
+  answers; captures that failed meanwhile (`LLM_UNAVAILABLE`) are read again only with
+  `POST /v1/admin/llm-extractions`.
 
 ### POST /v1/admin/alarms/{alarmId}/resolve
 
@@ -1691,5 +1699,6 @@ the daily scheduled check. Every check is recorded.
 
 **200** `{"id": "…", "checkedAt": "…", "success": true, "model": "claude-haiku-5-5", "errorType": null,
 "httpStatus": null, "inputTokens": 8, "outputTokens": 0, "costUsd": 0.000001, "latencyMs": 450, "pinged": true}`;
-on failure `success: false` with `errorType` (e.g. `authentication_error`, `billing_error`, `no_api_key`) and
+on failure `success: false` with `errorType` (e.g. `authentication_error`, `credit_exhausted`,
+`spend_limit_reached`, `billing_error`, `no_api_key`) and
 `httpStatus`.

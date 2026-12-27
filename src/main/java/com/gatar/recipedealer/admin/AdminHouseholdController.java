@@ -68,14 +68,15 @@ public class AdminHouseholdController {
     /**
      * {@code limits}: effective limits by key ({@link Limit#key()}); {@code usage}: what the household used;
      * {@code ownerName} null: no owner (a migrated household until a former owner claims it, or one the admin created);
-     * counts are of live persons, working devices and captures.
+     * counts are of live persons, working devices and captures; {@code tester}: a Google Play tester's household, ticked by
+     * the admin (only here, never sent to the app, no effect on limits).
      */
     @JsonInclude(JsonInclude.Include.ALWAYS)
     public record AdminHousehold(UUID householdId, String name, String plan, Instant premiumUntil,
                                  Map<String, EffectiveLimit> limits, AdminPlanController.UsageView usage,
                                  UUID ownerPersonId, String ownerName, List<String> ownerLogins, int persons,
                                  int devices, int captures, Instant createdAt, Instant deletedAt,
-                                 Instant purgeAfter) {
+                                 Instant purgeAfter, boolean tester) {
     }
 
     @GetMapping
@@ -83,7 +84,7 @@ public class AdminHouseholdController {
         return query(null);
     }
 
-    /** Body: {@code name}. Limits: {@code PATCH /v1/admin/households/{householdId}/limits}. */
+    /** Body, each optional: {@code name}, {@code tester}. Limits: {@code PATCH /v1/admin/households/{householdId}/limits}. */
     @PatchMapping("/{householdId}")
     @Transactional
     public AdminHousehold update(@PathVariable UUID householdId, @RequestBody JsonNode body) {
@@ -96,6 +97,13 @@ public class AdminHouseholdController {
         if (body.has("name")) {
             jdbc.sql("UPDATE household SET name = :name WHERE id = :id")
                     .param("name", name(body.get("name"))).param("id", householdId).update();
+        }
+        if (body.has("tester")) {
+            if (!body.get("tester").isBoolean()) {
+                throw ApiException.badRequest("tester must be true or false");
+            }
+            jdbc.sql("UPDATE household SET tester = :tester WHERE id = :id")
+                    .param("tester", body.get("tester").asBoolean()).param("id", householdId).update();
         }
         return query(householdId).getFirst();
     }
@@ -200,12 +208,12 @@ public class AdminHouseholdController {
     }
 
     private record Row(UUID id, String name, UUID owner, String ownerName, List<String> logins, int persons,
-                       int devices, int captures, Instant createdAt, Instant deletedAt, Instant purgeAfter) {
+                       int devices, int captures, Instant createdAt, Instant deletedAt, Instant purgeAfter, boolean tester) {
     }
 
     private List<AdminHousehold> query(UUID householdId) {
         return jdbc.sql("""
-                        SELECT h.id, h.name, h.created_at, h.deleted_at, coalesce(h.purge_after, h.deleted_at) AS purge_after,
+                        SELECT h.id, h.name, h.tester, h.created_at, h.deleted_at, coalesce(h.purge_after, h.deleted_at) AS purge_after,
                                h.owner_person_id, o.name AS owner_name,
                                ARRAY(SELECT l.email || ' (' || l.kind || ', ' || l.role || ')' FROM login_identity l
                                      WHERE l.household_id = h.id AND l.retired_at IS NULL ORDER BY l.role DESC) AS logins,
@@ -221,7 +229,7 @@ public class AdminHouseholdController {
                         Jdbc.uuid(rs, "owner_person_id"), rs.getString("owner_name"),
                         List.of((String[]) rs.getArray("logins").getArray()), rs.getInt("persons"),
                         rs.getInt("devices"), rs.getInt("captures"), Jdbc.instant(rs, "created_at"), Jdbc.instant(rs, "deleted_at"),
-                        Jdbc.instant(rs, "purge_after")))
+                        Jdbc.instant(rs, "purge_after"), rs.getBoolean("tester")))
                 .list()
                 .stream()
                 .map(row -> {
@@ -234,7 +242,7 @@ public class AdminHouseholdController {
                     return new AdminHousehold(row.id(), row.name(), effective.plan().plan(),
                             effective.plan().premiumUntil(), byKey, plans.usage(row.id()), row.owner(), row.ownerName(),
                             row.logins(), row.persons(), row.devices(), row.captures(),
-                            row.createdAt(), row.deletedAt(), row.purgeAfter());
+                            row.createdAt(), row.deletedAt(), row.purgeAfter(), row.tester());
                 })
                 .toList();
     }

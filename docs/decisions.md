@@ -49,6 +49,11 @@ options. The rules hold the current state; read this only when the reason or the
   0.02 USD per recipe. Haiku's answers were complete, so validation never escalated them. The flag `handwritten`
   (p10 = p7 + rule 16) was right in 51 of 51 Haiku readings (4 handwritten, 6 printed photos / screenshots, 7 PDFs,
   3 runs each). Regression cases `image-handwritten-sernik-owocowy`, `image-handwritten-sernik-wiedenski`.
+- 2026-12-27 (user): alarm by e-mail when the Anthropic credit is used up (prepaid, no auto-reload; it would have
+  stopped AI for every household silently). The credit error was classified as `REJECTED` until then: the docs list 402
+  `billing_error`, but an empty balance is a 400 `invalid_request_error` (docs give only the message; status and type
+  from public reports of the response body). The incident lives in `admin_alarm`, not in memory (restarts). Waiting
+  captures stay a manual re-read (user's choice over an automatic resume).
 
 ## Tags and translation (`tags-translation.md`)
 - 2026-12-26: starter tag catalog for new households (user). Until then a new household had no tags, so automatic
@@ -130,3 +135,6 @@ options. The rules hold the current state; read this only when the reason or the
 - 2026-12-17 (user): minimum age stays 16 (terms §5, privacy §9), but a younger person can be a Member with a
   parent's or guardian's consent (household apps have children in the household); only someone aged 16+ can own or
   be handed the household. No age check in code: the clause is the rule.
+- 2026-12-27 (user): tester households are ticked by hand in the dashboard: over a third of the production households
+  are Google's testers, which made a measurement of new users misleading. Not in the household export or the privacy
+  policy: an admin's label, nothing collected from the user.

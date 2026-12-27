@@ -65,6 +65,8 @@ services:
       BFL_API_KEY: ${BFL_API_KEY:-}
       # Default dish images on/off (docs: dish images); off until the backfill was counted on production.
       DISH_IMAGES_ENABLED: ${DISH_IMAGES_ENABLED:-false}
+      # Alarm mail when the Anthropic credit is used up; empty: only the alarm in the dashboard and a log line.
+      ADMIN_ALARM_MAIL_TO: ${ADMIN_ALARM_MAIL_TO:-}
       # Dead man's switch pinged after each successful daily API key check; empty disables the check.
       DEADMAN_API_KEY_URL: ${DEADMAN_API_KEY_URL:-}
     volumes:

@@ -111,6 +111,9 @@ The account endpoints of app 1.x (register, login, password, join, invitations, 
   `social_video_media_disabled` / `crash_reports_disabled` / `feedback_enabled`, `/v1/admin/client-settings`, partial updates; the app
   reads them from the public `GET /v1/client-config`, `ClientConfigController`). The admin assigns no logins or owners. Content edits (recipes, tags, captures) are
   deliberately not in the dashboard.
+- `household.tester`: a Google Play tester's household, ticked by hand in the "Domy" tab (`PATCH
+  /v1/admin/households/{householdId}` `tester`), for measurements to leave out; the server cannot know who is a
+  tester. Admin only: not in `GET /v1/me` or the export, no effect on limits.
 - A household the admin creates has no persons and no owner (owner actions 409 `owner_missing`); devices come from
   admin enrollments.
 - Admin Basic login: the admin chain has its own `DaoAuthenticationProvider` with `VerifiedPasswordCache` (a matching

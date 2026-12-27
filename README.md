@@ -69,7 +69,9 @@ characters, `openssl rand -hex 32`; different on stage: signs Google nonces, key
 free AI trace), `PUBLIC_URL` (links in mails and pairing QR codes),
 `GOOGLE_CLIENT_ID` (web client id; without it Google sign-in answers 503), `AUTH_TEST_TICKETS` (stage only),
 `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, `MAIL_SUBJECT_PREFIX` (without `MAIL_HOST`
-mails are only logged), `ANTHROPIC_API_KEY`, `MISTRAL_API_KEY`, `BFL_API_KEY` and `DISH_IMAGES_ENABLED` (default dish images), `DEADMAN_API_KEY_URL`. The admin credentials never
+mails are only logged), `ANTHROPIC_API_KEY`, `MISTRAL_API_KEY`, `BFL_API_KEY` and `DISH_IMAGES_ENABLED` (default dish images), `DEADMAN_API_KEY_URL`,
+`ADMIN_ALARM_MAIL_TO` (alarm mail when the Anthropic credit is used up; empty: dashboard and log only). The admin
+credentials never
 live in the database; without them the admin endpoints answer 401. Without
 `ANTHROPIC_API_KEY` the LLM extraction steps are disabled (one WARN at startup); without `MISTRAL_API_KEY`
 `POST /v1/transcriptions` answers 503.
@@ -375,3 +377,6 @@ Set up by hand on the server (not part of the promotion); redo it after rebuildi
 - Failed processing jobs end in capture status `needs_attention` with reason `PROCESSING_FAILED`; a Claude key or
   credit problem with `LLM_UNAVAILABLE` (not retried: fix the key, then reprocess with
   `{"reason": "LLM_UNAVAILABLE"}`).
+- Used-up Anthropic credit or a reached spend limit: alarm `anthropic_credit` in the dashboard and a mail to
+  `ADMIN_ALARM_MAIL_TO` from `.env`. It ends by itself within 15 minutes of a top-up; then read the waiting captures
+  again (dashboard tab "Zrzuty", or the reprocessing above).

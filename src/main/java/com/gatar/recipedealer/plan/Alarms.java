@@ -21,6 +21,9 @@ public class Alarms {
     /** Unusually many login e-mails or wrong codes within an hour (an attack on sending or guessing, §4–§5). */
     public static final String LOGIN_TRAFFIC = "login_traffic";
 
+    /** Claude refuses requests: no credit or spend limit reached ({@code llm/CreditAlarm}, which also resolves it). */
+    public static final String ANTHROPIC_CREDIT = "anthropic_credit";
+
     private final JdbcClient jdbc;
 
     public Alarms(JdbcClient jdbc) {

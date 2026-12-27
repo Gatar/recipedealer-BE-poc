@@ -145,6 +145,9 @@ recipedealer:
     new-keys-per-household-month: 30
     # Where reports of a sketch from the app are mailed (DishImageReports).
     report-mail-to: ${DISH_IMAGE_REPORT_MAIL_TO:contact@recipedealer.com}
+  alarms:
+    # The admin's address for alarms by mail (used-up Anthropic credit, llm/CreditAlarm); empty: dashboard and log only.
+    mail-to: ${ADMIN_ALARM_MAIL_TO:}
   deadman:
     api-key:
       # e.g. a healthchecks.io check URL, pinged after each successful API key check; empty disables the check.

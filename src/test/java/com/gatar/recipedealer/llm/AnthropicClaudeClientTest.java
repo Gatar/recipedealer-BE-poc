@@ -138,8 +138,13 @@ class AnthropicClaudeClientTest {
     }
 
     private LlmException failure(int status, String type) {
+        return failure(status, type, "something", "null");
+    }
+
+    private LlmException failure(int status, String type, String message, String details) {
         respond(status, """
-                {"type": "error", "error": {"type": "%s", "message": "something"}}""".formatted(type));
+                {"type": "error", "error": {"type": "%s", "message": "%s", "details": %s}, "request_id": "req_1"}"""
+                .formatted(type, message, details));
         try {
             client().ping("claude-haiku-5-5");
         } catch (LlmException e) {
@@ -154,6 +159,31 @@ class AnthropicClaudeClientTest {
                 LlmException::httpStatus).containsExactly(LlmException.Kind.UNAVAILABLE, "authentication_error", 401);
         assertThat(failure(402, "billing_error").kind()).isEqualTo(LlmException.Kind.UNAVAILABLE);
         assertThat(failure(403, "permission_error").kind()).isEqualTo(LlmException.Kind.UNAVAILABLE);
+    }
+
+    @Test
+    void usedUpCreditIsToldApartFromABadRequestByItsMessage() {
+        var credit = failure(400, "invalid_request_error", "Your credit balance is too low to access the Anthropic API. "
+                + "Please go to Plans & Billing to upgrade or purchase credits.", "null");
+        assertThat(credit).extracting(LlmException::kind, LlmException::errorType, LlmException::httpStatus,
+                LlmException::outOfCredit).containsExactly(LlmException.Kind.UNAVAILABLE, "credit_exhausted", 400, true);
+        assertThat(failure(402, "billing_error").outOfCredit()).isTrue();
+        assertThat(failure(401, "authentication_error").outOfCredit()).isFalse();
+        assertThat(failure(400, "invalid_request_error").outOfCredit()).isFalse();
+    }
+
+    @Test
+    void reachedSpendLimitsMakeTheApiUnavailable() {
+        for (String limit : List.of("You have reached your specified API usage limits. You will regain access on 2027-01-01.",
+                "You have reached your specified workspace API usage limits. You will regain access on 2027-01-01.")) {
+            assertThat(failure(400, "invalid_request_error", limit, "null")).extracting(LlmException::kind,
+                    LlmException::errorType).containsExactly(LlmException.Kind.UNAVAILABLE, "spend_limit_reached");
+        }
+        assertThat(failure(429, "rate_limit_error", "You have reached your API usage limits: …",
+                "{\"error_code\": \"enforced_spend_limit_reached\"}")).extracting(LlmException::kind,
+                LlmException::errorType).containsExactly(LlmException.Kind.UNAVAILABLE, "spend_limit_reached");
+        assertThat(failure(429, "rate_limit_error", "slow down", "{\"error_code\": \"ramp_limit_exceeded\"}").kind())
+                .isEqualTo(LlmException.Kind.TRANSIENT);
     }
 
     @Test

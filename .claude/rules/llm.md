@@ -34,8 +34,9 @@ Dated history, comparisons and rejected options: `docs/decisions.md` ("LLM").
   applied (promoted to `succeeded`, later steps win ties); all empty → `AWAITING_EXTRACTION`. A forced cascade
   without a valid result never replaces what a capture already applied.
 - Transient API errors (5xx, 529, 429, timeouts) retry the same step (SDK `max-retries` 2, then job backoff); auth /
-  permission / credit (401/402/403) end the job at once (`NonRetryableProcessingException`, capture
-  `needs_attention` / `LLM_UNAVAILABLE`); other 4xx → `LLM_REQUEST_REJECTED`. SDK timeout 150 s × 3 < lease 10 min.
+  permission / credit (401/402/403, and the credit / spend limit errors below) end the job at once
+  (`NonRetryableProcessingException`, capture `needs_attention` / `LLM_UNAVAILABLE`, never resumed by the server); other
+  4xx → `LLM_REQUEST_REJECTED`. SDK timeout 150 s × 3 < lease 10 min.
 - Recipes without an ingredient list (ingredients only named in the steps): Haiku returns no ingredients and the
   cascade escalates to Sonnet, which lists them. Do not add a prompt rule to derive ingredients from the steps (it
   pushes the model to make ingredients up); Sonnet handles these.
@@ -76,6 +77,16 @@ Dated history, comparisons and rejected options: `docs/decisions.md` ("LLM").
   `GET /v1/recipes/{recipeId}/extraction-stats`, aggregated from the run rows on every request.
 - Admin: comparison runs (`/v1/admin/llm-comparisons`) are never applied and never change `capture_state`;
   `latestCompletedRun` ignores them. Reprocessing: `/v1/admin/llm-extractions` (capture ids or a state reason).
+- Used-up credit has no error type of its own: 400 `invalid_request_error`, only the message differs ("Your credit
+  balance is too low…"); a spend limit set in the Console is a 400 too, the tier's cap a 429 with `error_code`
+  `enforced_spend_limit_reached`. `AnthropicClaudeClient.spent` turns them into `credit_exhausted` /
+  `spend_limit_reached` (kind `UNAVAILABLE`); `LlmException.outOfCredit()` adds 402 `billing_error`.
+- Credit alarm (`CreditAlarm`): the `ClaudeClient` bean is wrapped in `CreditMonitoringClaudeClient`, so every call
+  (extraction, tags, translation, dish names, key check) reports. Incident = the open `admin_alarm` row
+  `anthropic_credit` (at most one, unique index; `mailed_at` = last mail): mail to `recipedealer.alarms.mail-to`
+  (`ADMIN_ALARM_MAIL_TO`) at the start, every 24 h and at the end; no address → dashboard and log only. A successful
+  call that started after the incident ends it; `CreditPoller` pings every 15 min while it is open. An invalid key
+  (401) raises nothing here. `LlmTestConfiguration` replaces the wrapped client; `CreditAlarmTest` wraps the stub.
 - API key dead man's switch: daily `max_tokens: 0` request to Haiku (`ApiKeyCheck`, own schedule, not the job
   queue), recorded in `api_key_check`, pings `DEADMAN_API_KEY_URL` only on success; `POST /v1/admin/api-key-check`
   runs it now. The provider's `/fail` endpoint is not used.

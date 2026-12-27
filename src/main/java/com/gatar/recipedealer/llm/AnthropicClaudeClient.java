@@ -3,6 +3,8 @@ package com.gatar.recipedealer.llm;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 import com.anthropic.client.AnthropicClient;
@@ -109,8 +111,9 @@ public class AnthropicClaudeClient implements ClaudeClient {
 
     static LlmException classify(AnthropicServiceException e) {
         int status = e.statusCode();
-        String type = e.errorType().map(ErrorType::asString).orElse("http_" + status);
-        boolean unavailable = status == 401 || status == 402 || status == 403
+        String spent = spent(e);
+        String type = spent != null ? spent : e.errorType().map(ErrorType::asString).orElse("http_" + status);
+        boolean unavailable = spent != null || status == 401 || status == 402 || status == 403
                 || e.errorType().filter(t -> t.equals(ErrorType.AUTHENTICATION_ERROR) || t.equals(ErrorType.BILLING_ERROR)
                 || t.equals(ErrorType.PERMISSION_ERROR)).isPresent();
         LlmException.Kind kind;
@@ -122,6 +125,46 @@ public class AnthropicClaudeClient implements ClaudeClient {
             kind = LlmException.Kind.REJECTED;
         }
         return new LlmException(kind, type, status, "Claude API error " + status + " (" + type + "): " + e.getMessage(), e);
+    }
+
+    /**
+     * {@link LlmException#CREDIT_EXHAUSTED} / {@link LlmException#SPEND_LIMIT_REACHED}, or null. Used-up credit and a
+     * spend limit set in the Console are 400 {@code invalid_request_error} without an error code, so only the message
+     * tells them from a bad request; the tier's spend cap is a 429 with a code (docs: api/errors, api/rate-limits).
+     */
+    private static String spent(AnthropicServiceException e) {
+        if (e.statusCode() != 400 && e.statusCode() != 429) {
+            return null;
+        }
+        Map<String, JsonValue> error = fields(fields(e.body()).get("error"));
+        String message = text(error.get("message"));
+        if (e.statusCode() == 400 && message.startsWith("Your credit balance is too low")) {
+            return LlmException.CREDIT_EXHAUSTED;
+        }
+        boolean ownLimit = e.statusCode() == 400 && message.startsWith("You have reached your specified")
+                && message.contains("API usage limits");
+        boolean tierCap = "enforced_spend_limit_reached".equals(text(fields(error.get("details")).get("error_code")));
+        return ownLimit || tierCap ? LlmException.SPEND_LIMIT_REACHED : null;
+    }
+
+    /** The fields of a JSON object; none for null or anything else. */
+    private static Map<String, JsonValue> fields(JsonValue object) {
+        if (object == null) {
+            return Map.of();
+        }
+        // JsonValue is a raw JsonField to Java, so its Optionals lose their type
+        @SuppressWarnings("unchecked")
+        Optional<Map<String, JsonValue>> fields = object.asObject();
+        return fields.orElse(Map.of());
+    }
+
+    private static String text(JsonValue value) {
+        if (value == null) {
+            return "";
+        }
+        @SuppressWarnings("unchecked")
+        Optional<String> text = value.asString();
+        return text.orElse("");
     }
 
     private static List<ContentBlockParam> blocks(List<Part> parts) {

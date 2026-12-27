@@ -190,6 +190,16 @@ function renderHouseholds() {
             await run(() => api('/households/' + h.householdId, {method: 'PATCH', body}), 'Zapisano dom „' + body.name + '”.');
             await refresh('households');
         }}, 'Zapisz');
+        const tester = el('label', {class: 'nowrap', title: 'Do pomijania w pomiarach; aplikacja tego nie widzi'},
+            el('input', {type: 'checkbox', checked: h.tester, onchange: async e => {
+                const body = {tester: e.target.checked};
+                try {
+                    await run(() => api('/households/' + h.householdId, {method: 'PATCH', body}), 'Dom „' + h.name + '”: '
+                        + (body.tester ? 'oznaczony jako tester Google.' : 'bez oznaczenia testera Google.'));
+                } finally {
+                    await refresh('households');
+                }
+            }}), ' tester Google');
         const limits = el('button', {class: 'secondary', onclick: () => openLimits(h.householdId, h.name)}, 'Limity');
         const remove = h.householdId === DEFAULT_HOUSEHOLD ? null : el('button', {class: 'danger', onclick: async () => {
             if (!confirm('Usunąć dom „' + h.name + '” razem z ' + h.persons + ' osobami? Ich urządzenia zostaną wstrzymane, '
@@ -228,7 +238,8 @@ function renderHouseholds() {
         const ai = h.limits.aiMonthly.value !== null || h.limits.aiTotal.value === null
             ? limitCell(h, 'aiMonthly', h.usage.aiThisMonth) : limitCell(h, 'aiTotal', h.usage.aiTotal);
         return el('tr', {class: h.deletedAt ? 'deleted' : null},
-            el('td', {}, name, el('div', {class: 'muted'}, short(h.householdId))),
+            el('td', {}, name, el('div', {class: 'muted'}, short(h.householdId)),
+                el('div', {class: h.tester ? 'badge warn' : 'muted'}, tester)),
             el('td', {}, h.ownerName || el('span', {class: 'muted'}, 'brak'),
                 ...h.ownerLogins.map(login => el('div', {class: 'muted'}, login))),
             el('td', {}, el('span', {class: 'badge' + (h.plan === 'premium' ? ' warn' : '')}, PLAN_NAMES[h.plan] || h.plan),

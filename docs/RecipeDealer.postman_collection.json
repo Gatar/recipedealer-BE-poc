@@ -2481,10 +2481,10 @@
                 "{{householdId}}"
               ]
             },
-            "description": "Renames a household (name). Limits: PATCH /v1/admin/households/{householdId}/limits. 200; 400; 404.",
+            "description": "Renames a household (name) or marks it as a Google tester's (tester, admin only); each optional. Limits: PATCH /v1/admin/households/{householdId}/limits. 200; 400; 404.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Dom\"\n}",
+              "raw": "{\n  \"name\": \"Dom\",\n  \"tester\": false\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2942,7 +2942,7 @@
                 "alarms"
               ]
             },
-            "description": "Admin alarms (e.g. hanging_ai_reservation), open first."
+            "description": "Admin alarms (hanging_ai_reservation, login_traffic, anthropic_credit), open first."
           }
         },
         {

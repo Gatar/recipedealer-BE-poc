@@ -151,4 +151,35 @@ class AdminDashboardTest {
         assertThat(get("/v1/admin/blobs/{sha}", "a".repeat(64))).hasStatus(404);
         assertThat(get("/v1/admin/blobs/{sha}", "nope")).hasStatus(404);
     }
+
+    @Test
+    void theAdminMarksATesterHouseholdAndTheAppDoesNotSeeIt() {
+        String created = TestAuth.body(admin(mvc.post().uri("/v1/admin/households"), "{\"name\": \"Tester " + sfx + "\"}"));
+        String id = JsonPath.read(created, "$.householdId");
+        assertThat(JsonPath.<Boolean>read(created, "$.tester")).as("off by default").isFalse();
+
+        var marked = admin(mvc.patch().uri("/v1/admin/households/{id}", id), "{\"tester\": true}");
+        assertThat(marked).hasStatusOk();
+        assertThat(JsonPath.<Boolean>read(TestAuth.body(marked), "$.tester")).isTrue();
+        assertThat(JsonPath.<String>read(TestAuth.body(marked), "$.name")).isEqualTo("Tester " + sfx);
+        // another edit keeps the mark
+        assertThat(admin(mvc.patch().uri("/v1/admin/households/{id}", id), "{\"name\": \"Inny " + sfx + "\"}")).hasStatusOk();
+        assertThat(JsonPath.<List<Boolean>>read(TestAuth.body(get("/v1/admin/households")),
+                "$[?(@.householdId == '" + id + "')].tester")).containsExactly(true);
+
+        for (String wrong : List.of("\"yes\"", "null", "1")) {
+            assertThat(admin(mvc.patch().uri("/v1/admin/households/{id}", id), "{\"tester\": " + wrong + "}")).hasStatus(400);
+        }
+        assertThat(JsonPath.<Boolean>read(TestAuth.body(
+                admin(mvc.patch().uri("/v1/admin/households/{id}", id), "{\"tester\": false}")), "$.tester")).isFalse();
+
+        var me = mvc.get().uri("/v1/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + token).exchange();
+        assertThat(me).hasStatusOk();
+        assertThat(TestAuth.body(me)).doesNotContain("\"tester\"");
+    }
+
+    private MvcTestResult admin(MockMvcTester.MockMvcRequestBuilder request, String body) {
+        return request.header(HttpHeaders.AUTHORIZATION, TestAuth.adminBasic()).contentType(MediaType.APPLICATION_JSON)
+                .content(body).exchange();
+    }
 }

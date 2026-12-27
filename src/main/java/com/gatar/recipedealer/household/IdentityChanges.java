@@ -148,15 +148,21 @@ public class IdentityChanges {
         jdbc.sql("DELETE FROM login_identity WHERE household_id = :household AND created_at >= :at AND id NOT IN " + snapshot)
                 .param("household", change.householdId()).param("at", Jdbc.timestamp(change.createdAt()))
                 .param("change", change.id()).update();
+        // a login that came back (LoginIdentities.add) is kept as long as an older link can still restore it
         jdbc.sql("""
-                        UPDATE login_identity SET retired_at = now(), retired_until = now()
-                        WHERE household_id = :household AND retired_at IS NULL AND id NOT IN """ + snapshot)
-                .param("household", change.householdId()).param("change", change.id()).update();
+                        UPDATE login_identity i SET retired_at = now(), retired_until = greatest(now(),
+                            (SELECT max(o.revert_until) FROM identity_change o
+                             WHERE o.household_id = i.household_id AND o.reverted_at IS NULL AND o.created_at < :at
+                               AND o.before->'identities' @> jsonb_build_array(jsonb_build_object('id', i.id))))
+                        WHERE i.household_id = :household AND i.retired_at IS NULL AND i.id NOT IN """ + snapshot)
+                .param("household", change.householdId()).param("at", Jdbc.timestamp(change.createdAt()))
+                .param("change", change.id()).update();
         // the snapshot's rows leave the one-live-login-per-role index first, so restoring swapped roles cannot collide
         jdbc.sql("UPDATE login_identity SET retired_at = now() WHERE retired_at IS NULL AND id IN " + snapshot)
                 .param("change", change.id()).update();
         jdbc.sql("""
-                        UPDATE login_identity i SET retired_at = NULL, retired_until = NULL, role = s.role
+                        UPDATE login_identity i SET retired_at = NULL, retired_until = NULL, role = s.role,
+                            person_id = coalesce((c.before->>'ownerPersonId')::uuid, i.person_id)
                         FROM identity_change c, jsonb_to_recordset(c.before->'identities') AS s(id uuid, role text)
                         WHERE c.id = :change AND i.id = s.id""")
                 .param("change", change.id()).update();

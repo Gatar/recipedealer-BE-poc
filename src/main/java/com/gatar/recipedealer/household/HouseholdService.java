@@ -8,6 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
@@ -440,7 +441,8 @@ public class HouseholdService {
     /**
      * A new login of the owner (ticket of the new address or Google account): {@code primary} replaces the primary,
      * {@code backup} (an e-mail address only) adds or replaces the backup. Always needs a fresh confirmation, mails the
-     * previous addresses with the "Not me" link. 409 {@code email_has_household}.
+     * previous addresses with the "Not me" link. The login that already has this role changes nothing (no mail). 409
+     * {@code email_has_household}.
      */
     @Transactional
     public List<LoginIdentities.LoginView> addLogin(DevicePrincipal caller, String ticket, String role) {
@@ -455,6 +457,12 @@ public class HouseholdService {
             throw ApiException.badRequest("the backup login is an e-mail address (log in with a code sent to it)");
         }
         identities.requireFree(identity, caller.householdId());
+        boolean current = identities.live(caller.householdId()).stream().anyMatch(l -> l.role().equals(role)
+                && l.kind().equals(identity.kind()) && Objects.equals(l.googleSub(), identity.googleSub())
+                && l.emailKey().equals(identity.emailKey()));
+        if (current) {
+            return identities.views(caller.householdId());
+        }
         changes.record(caller, LoginIdentities.PRIMARY.equals(role) ? IdentityChanges.PRIMARY_CHANGED
                         : IdentityChanges.BACKUP_ADDED,
                 (LoginIdentities.PRIMARY.equals(role) ? "zmieniono główny sposób logowania właściciela na "

@@ -38,6 +38,8 @@ The account endpoints of app 1.x (register, login, password, join, invitations, 
 - Identity changes (`IdentityChanges`): recorded **before** the change (snapshot of owner + logins), mail with a
   "To nie ja" link (`/revert#token`, 7 days) to the previous addresses; revert restores the snapshot, cancels
   handovers, drops all confirmations. Replaced logins stay `retired_until` 7 days so their address stays taken.
+  `google_sub` is unique over retired rows too: a Google account coming back revives its old row (`LoginIdentities.add`,
+  same id, so older links still work); setting the login that already has the role changes nothing and sends no mail.
 - Devices (`DeviceSlots`): limit `devices` (plan, 10) under the household row lock; full → 409
   `device_limit_reached` with `replaceCandidate` (least recently used); `replaceDeviceId` revokes it. Revoked →
   401 `device_revoked` with `reason` (`person_removed`, `household_deleted`, else `device_revoked`) so the app can
@@ -85,12 +87,13 @@ The account endpoints of app 1.x (register, login, password, join, invitations, 
 - Tests: `HouseholdRightsTest` (rights, confirmations, handover, revert, parallel joins), `LoginTest`,
   `HouseholdMigrationTest` (checksums of untouched tables across V28). Test doubles `TestMail`, `TestGoogle`,
   `TestDomains` (`.invalid` has no MX); helpers in `TestAuth`.
-- Households: at most `MAX_HOUSEHOLDS` (20) live, 10 new per hour (in memory); the default household cannot be
+- Households: at most `MAX_HOUSEHOLDS` (default 20, production 40 in `.env`) live, 10 new per hour (in memory); the default household cannot be
   deleted. Deleting (V32, `data-lifecycle.md`): `HouseholdService.deleteHousehold(id, how[, forGood])` sets
   `purge_after` = now + `HOUSEHOLD_RESTORE_DAYS` (30); devices are **paused**, not revoked
   (`DeviceTokenService.Paused` → `BearerTokenFilter.PAUSED` → 403 `household_deleted` with `householdName`,
   `restorableUntil`, written by `SecurityConfig`'s entry point); empty household (no own recipe, no capture) or the
-  admin's purge: `purge_after` = now, devices revoked. A login of the owner gets `deletedHousehold` in the Ticket
+  admin's purge: `purge_after` = now, devices revoked, and the next ticket frees the logins without waiting for the purge
+  (`LoginIdentities.releaseDeleted`), so the owner can found a new household at once. A login of the owner gets `deletedHousehold` in the Ticket
   (`household` null) and only `POST /v1/auth/household/restore` (`SessionService.restoreHousehold`: a paused device of
   the household goes on, token null; else a new owner device; `freshStart` deletes recipes + unapplied captures after
   the commit, `HouseholdSources.deleteUnapplied`). Founding with that login: 409 `household_deleted`. Website deletion:

@@ -626,7 +626,8 @@ Body `{"ticket": "rt_…"}`: a ticket of one of the owner's logins. **200** `{"c
 
 A new login of the owner (owner, confirmation used up). Body `{"ticket": "rt_…", "role": "primary | backup"}`: the
 ticket of the new Google account or address. `primary` replaces the primary login, `backup` (an e-mail address only)
-adds or replaces the backup. The replaced login stops working but keeps its address taken for 7 days ("To nie ja").
+adds or replaces the backup. The replaced login stops working but keeps its address taken for 7 days ("To nie ja");
+the same household may set it again. The login that already has the role changes nothing (no mail).
 
 - **200** the logins.
 - **400** `invalid_request`: another role, a Google account as backup.

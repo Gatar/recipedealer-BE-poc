@@ -81,6 +81,7 @@ public class Tickets {
                 .param("sub", identity.googleSub()).param("email", identity.email()).param("key", identity.emailKey())
                 .param("hd", identity.hostedDomain()).param("ttl", (double) properties.ticketTtl().toSeconds())
                 .query((rs, n) -> Jdbc.instant(rs, "expires_at")).single();
+        identities.releaseDeleted();
         var match = identities.match(identity);
         DeletedRef deleted = match.householdId() == null ? null : deleted(match.householdId());
         return new TicketView(ticket, identity.email(), expiresAt,

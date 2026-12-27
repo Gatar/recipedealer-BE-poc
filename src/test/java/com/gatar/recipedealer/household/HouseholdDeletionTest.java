@@ -240,6 +240,24 @@ class HouseholdDeletionTest {
     }
 
     @Test
+    void theLoginOfAHouseholdDeletedForGoodFoundsANewOneBeforeThePurge() {
+        assertThat(send(HttpMethod.DELETE, "/v1/household", owner, null)).hasStatus(204);
+        var ticket = mvc.post().uri("/v1/admin/test-tickets").header(HttpHeaders.AUTHORIZATION, TestAuth.adminBasic())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"email\": \"%s\"}".formatted(email)).exchange();
+        assertThat(ticket).hasStatusOk();
+        String body = TestAuth.body(ticket);
+        assertThat(TestAuth.<Object>read(body, "$.household")).isNull();
+        assertThat(TestAuth.<Object>read(body, "$.deletedHousehold")).isNull();
+        assertThat(TestAuth.<Boolean>read(body, "$.addressTaken")).isFalse();
+        var founded = TestAuth.session(mvc, """
+                {"ticket": "%s", "personName": "Ewa", "deviceName": "Pixel"}""".formatted(TestAuth.<String>read(body, "$.ticket")));
+        assertThat(founded).hasStatus(201);
+        assertThat(TestAuth.<String>read(TestAuth.body(founded), "$.me.household.householdId"))
+                .isNotEqualTo(household.toString());
+        assertThat(purge.purgeHousehold(household)).isTrue();
+    }
+
+    @Test
     void afterAFreshStartTheHouseholdIsEmptyAndADeleteIsForGoodAtOnce() throws IOException {
         photoRecipe(owner);
         assertThat(send(HttpMethod.DELETE, "/v1/household", owner, null)).hasStatus(204);

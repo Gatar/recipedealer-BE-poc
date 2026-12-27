@@ -119,9 +119,27 @@ public class LoginIdentities {
                 .query(UUID.class).optional();
     }
 
-    /** A new live login of the household's owner; the caller holds {@link #lock} and checked {@link #requireFree}. */
+    /**
+     * A new live login of the household's owner; the caller holds {@link #lock} and checked {@link #requireFree}. A
+     * Google account the household replaced within the revert window still has its row ({@code google_sub} is unique,
+     * retired rows included): that row comes back with its id, which older "Not me" links refer to.
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     public UUID add(UUID householdId, UUID personId, String role, VerifiedIdentity identity) {
+        if (identity.google()) {
+            Optional<UUID> back = jdbc.sql("""
+                            UPDATE login_identity
+                            SET retired_at = NULL, retired_until = NULL, person_id = :person, role = :role,
+                                email = :email, email_key = :key, hosted_domain = :hd, verified_at = now()
+                            WHERE household_id = :household AND google_sub = :sub RETURNING id""")
+                    .param("person", personId).param("role", role).param("email", identity.email())
+                    .param("key", identity.emailKey()).param("hd", identity.hostedDomain())
+                    .param("household", householdId).param("sub", identity.googleSub())
+                    .query(UUID.class).optional();
+            if (back.isPresent()) {
+                return back.get();
+            }
+        }
         UUID id = Ids.newId();
         jdbc.sql("""
                         INSERT INTO login_identity (id, household_id, person_id, kind, role, google_sub, email, email_key,
@@ -132,6 +150,18 @@ public class LoginIdentities {
                 .param("email", identity.email()).param("key", identity.emailKey())
                 .param("hd", identity.hostedDomain()).update();
         return id;
+    }
+
+    /**
+     * Frees the logins of households deleted for good that the purge has not removed yet (it runs every few minutes),
+     * so their owner can found a new household at once instead of being shown the old one.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void releaseDeleted() {
+        jdbc.sql("""
+                        DELETE FROM login_identity WHERE household_id IN (
+                            SELECT id FROM household
+                            WHERE deleted_at IS NOT NULL AND coalesce(purge_after, deleted_at) <= now())""").update();
     }
 
     /** Takes a login out of use; it keeps its address until {@code until} (the revert window), then it is deleted. */

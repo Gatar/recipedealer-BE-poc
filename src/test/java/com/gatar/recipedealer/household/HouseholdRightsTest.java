@@ -21,8 +21,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.gatar.recipedealer.IntegrationTest;
 import com.gatar.recipedealer.TestAuth;
+import com.gatar.recipedealer.TestGoogle;
 import com.gatar.recipedealer.TestMail;
 import com.gatar.recipedealer.auth.DeviceTokenService;
+import com.gatar.recipedealer.auth.LoginIdentities;
 import com.gatar.recipedealer.auth.LoginRateLimiter;
 import com.gatar.recipedealer.common.Hashing;
 import com.gatar.recipedealer.common.Ids;
@@ -48,6 +50,9 @@ class HouseholdRightsTest {
     TestMail mail;
 
     @Autowired
+    TestGoogle google;
+
+    @Autowired
     LoginRateLimiter rateLimiter;
 
     @Autowired
@@ -55,6 +60,9 @@ class HouseholdRightsTest {
 
     @Autowired
     FreeAiTrace trace;
+
+    @Autowired
+    LoginIdentities identities;
 
     @Autowired
     PurgeService purge;
@@ -331,6 +339,80 @@ class HouseholdRightsTest {
         assertThat(TestAuth.<List<String>>read(logins, "$[?(@.role == 'primary')].email")).containsExactly(a);
         assertThat(TestAuth.<List<String>>read(logins, "$[*].email")).doesNotContain(b);
         assertThat(TestAuth.<Object>read(me(owner), "$.ownerConfirmedUntil")).isNull();
+    }
+
+    private String googleTicket(String sub, String email) {
+        String nonce = TestAuth.read(TestAuth.body(mvc.post().uri("/v1/auth/google/nonce").exchange()), "$.nonce");
+        var signedIn = mvc.post().uri("/v1/auth/google").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"idToken\": \"%s\"}".formatted(google.token(sub, email, true, null, nonce))).exchange();
+        assertThat(signedIn).hasStatusOk();
+        return TestAuth.read(TestAuth.body(signedIn), "$.ticket");
+    }
+
+    private MvcTestResult newPrimary(String token, String ticket) {
+        return send(HttpMethod.POST, "/v1/household/logins", token,
+                "{\"ticket\": \"%s\", \"role\": \"primary\"}".formatted(ticket));
+    }
+
+    /** The newest mailed "To nie ja" token to the address. */
+    private String revertToken(String email) {
+        String token = null;
+        for (var m : mail.to(email)) {
+            if (m.text().contains("/revert#")) {
+                token = m.text().replaceAll("(?s).*?/revert#([A-Za-z0-9_-]+).*", "$1");
+            }
+        }
+        assertThat(token).as("revert link in a mail to " + email).isNotNull();
+        return token;
+    }
+
+    private void revert(String token) {
+        assertThat(mvc.post().uri("/v1/auth/identity-change/revert").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"token\": \"%s\"}".formatted(token))).hasStatus(204);
+    }
+
+    private List<String> primary(String token) {
+        return TestAuth.read(TestAuth.body(send(HttpMethod.GET, "/v1/household/logins", token, null)),
+                "$[?(@.role == 'primary')].kind");
+    }
+
+    /** Production, 2026-12-26: 500, the replaced Google login keeps its row (and unique {@code sub}) for 7 days. */
+    @Test
+    void aReplacedGoogleAccountCanBecomeThePrimaryAgain() {
+        String sub = "again-" + sfx;
+        String gmail = "again." + sfx + "@gmail.com";
+        String a = "miedzy-" + sfx + "@example.org";
+        String owner = TestAuth.read(TestAuth.body(TestAuth.session(mvc, """
+                {"ticket": "%s", "personName": "Iza", "deviceName": "Pixel"}""".formatted(googleTicket(sub, gmail)))),
+                "$.token");
+        assertThat(newPrimary(owner, codeTicket(a))).hasStatusOk();
+        String undoFirst = revertToken(gmail);
+        assertThat(primary(owner)).containsExactly("email");
+
+        assertThat(confirm(owner, codeTicket(a))).hasStatusOk();
+        assertThat(newPrimary(owner, googleTicket(sub, gmail))).hasStatusOk();
+        assertThat(primary(owner)).containsExactly("google");
+
+        // undoing the second change brings the address back; the link of the first one still finds the Google login
+        revert(revertToken(a));
+        assertThat(primary(owner)).containsExactly("email");
+        identities.deleteExpired();
+        revert(undoFirst);
+        assertThat(primary(owner)).containsExactly("google");
+        assertThat(confirm(owner, googleTicket(sub, gmail))).hasStatusOk();
+    }
+
+    @Test
+    void theCurrentGoogleAccountAsTheNewPrimaryChangesNothing() {
+        String sub = "same-" + sfx;
+        String gmail = "same." + sfx + "@gmail.com";
+        String owner = TestAuth.read(TestAuth.body(TestAuth.session(mvc, """
+                {"ticket": "%s", "personName": "Iza", "deviceName": "Pixel"}""".formatted(googleTicket(sub, gmail)))),
+                "$.token");
+        int mails = mail.to(gmail).size();
+        assertThat(newPrimary(owner, googleTicket(sub, gmail))).hasStatusOk();
+        assertThat(primary(owner)).containsExactly("google");
+        assertThat(mail.to(gmail)).hasSize(mails);
     }
 
     @Test
